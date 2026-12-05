@@ -49,12 +49,10 @@ function searchLocations(query) {
     const delay = Math.max(0, 1000 - (Date.now() - lastLocationRequest));
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
     lastLocationRequest = Date.now();
-    const endpoint = new URL("https://nominatim.openstreetmap.org/search");
+    const endpoint = new URL("https://photon.komoot.io/api/");
     endpoint.searchParams.set("q", query);
-    endpoint.searchParams.set("format", "jsonv2");
-    endpoint.searchParams.set("addressdetails", "1");
     endpoint.searchParams.set("limit", "8");
-    endpoint.searchParams.set("featuretype", "city");
+    endpoint.searchParams.set("lang", "en");
     const response = await fetch(endpoint, {
       headers: {
         "User-Agent":
@@ -69,20 +67,15 @@ function searchLocations(query) {
       );
     const data = await response.json(),
       seen = new Set(),
-      results = data
+      results = (data.features || [])
         .map((item) => {
-          const latitude = Number(item.lat),
-            longitude = Number(item.lon),
-            address = item.address || {},
-            primary =
-              address.city ||
-              address.town ||
-              address.village ||
-              address.municipality ||
-              address.county ||
-              String(item.display_name || "").split(",")[0],
-            region = address.state || address.state_district || "",
-            country = address.country || "",
+          const properties = item.properties || {},
+            coordinates = item.geometry?.coordinates || [],
+            latitude = Number(coordinates[1]),
+            longitude = Number(coordinates[0]),
+            primary = properties.name || properties.city || properties.county,
+            region = properties.state || properties.county || "",
+            country = properties.country || "",
             label = [primary, region, country]
               .filter(
                 (part, index, list) => part && list.indexOf(part) === index,
@@ -105,7 +98,7 @@ function searchLocations(query) {
             latitude,
             longitude,
             timeZone,
-            countryCode: String(address.country_code || "").toUpperCase(),
+            countryCode: String(properties.countrycode || "").toUpperCase(),
           };
         })
         .filter(Boolean);
