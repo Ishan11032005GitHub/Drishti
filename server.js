@@ -14,7 +14,6 @@ const { createStorage } = require("./src/platform/storage");
 const { createRepository } = require("./src/platform/repository");
 const { createPlatformApi } = require("./src/platform/api");
 const { createSemanticConsultation } = require("./src/ai/consultation-engine");
-const tzlookup = require("tz-lookup");
 
 const ROOT = __dirname;
 function loadLocalEnv(file = path.join(ROOT, ".env.local")) {
@@ -49,10 +48,11 @@ function searchLocations(query) {
     const delay = Math.max(0, 1000 - (Date.now() - lastLocationRequest));
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
     lastLocationRequest = Date.now();
-    const endpoint = new URL("https://photon.komoot.io/api/");
-    endpoint.searchParams.set("q", query);
-    endpoint.searchParams.set("limit", "8");
-    endpoint.searchParams.set("lang", "en");
+    const endpoint = new URL("https://geocoding-api.open-meteo.com/v1/search");
+    endpoint.searchParams.set("name", query);
+    endpoint.searchParams.set("count", "8");
+    endpoint.searchParams.set("language", "en");
+    endpoint.searchParams.set("format", "json");
     const response = await fetch(endpoint, {
       headers: {
         "User-Agent":
@@ -67,15 +67,13 @@ function searchLocations(query) {
       );
     const data = await response.json(),
       seen = new Set(),
-      results = (data.features || [])
+      results = (data.results || [])
         .map((item) => {
-          const properties = item.properties || {},
-            coordinates = item.geometry?.coordinates || [],
-            latitude = Number(coordinates[1]),
-            longitude = Number(coordinates[0]),
-            primary = properties.name || properties.city || properties.county,
-            region = properties.state || properties.county || "",
-            country = properties.country || "",
+          const latitude = Number(item.latitude),
+            longitude = Number(item.longitude),
+            primary = item.name,
+            region = item.admin1 || item.admin2 || "",
+            country = item.country || "",
             label = [primary, region, country]
               .filter(
                 (part, index, list) => part && list.indexOf(part) === index,
@@ -89,16 +87,12 @@ function searchLocations(query) {
           )
             return null;
           seen.add(label);
-          let timeZone = "";
-          try {
-            timeZone = tzlookup(latitude, longitude);
-          } catch {}
           return {
             label,
             latitude,
             longitude,
-            timeZone,
-            countryCode: String(properties.countrycode || "").toUpperCase(),
+            timeZone: item.timezone || "",
+            countryCode: String(item.country_code || "").toUpperCase(),
           };
         })
         .filter(Boolean);
