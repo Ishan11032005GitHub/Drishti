@@ -7,16 +7,16 @@ services:
       PRODUCTION_MODE: "true"
       DATABASE_URL: postgresql://jeevaniti:${POSTGRES_PASSWORD}@postgres:5432/jeevaniti
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
-      S3_ENDPOINT: http://minio:9000
-      S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
-      S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      S3_ENDPOINT: http://object-storage:9090
+      S3_ACCESS_KEY_ID: test
+      S3_SECRET_ACCESS_KEY: test
       S3_BUCKET: jeevaniti-private
     ports:
       - "${APP_PORT:-8081}:8081"
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
-      minio-init: {condition: service_completed_successfully}
+      object-storage: {condition: service_started}
     read_only: true
     tmpfs: [/tmp]
     security_opt: [no-new-privileges:true]
@@ -29,14 +29,14 @@ services:
       PRODUCTION_MODE: "true"
       DATABASE_URL: postgresql://jeevaniti:${POSTGRES_PASSWORD}@postgres:5432/jeevaniti
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
-      S3_ENDPOINT: http://minio:9000
-      S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
-      S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      S3_ENDPOINT: http://object-storage:9090
+      S3_ACCESS_KEY_ID: test
+      S3_SECRET_ACCESS_KEY: test
       S3_BUCKET: jeevaniti-private
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
-      minio-init: {condition: service_completed_successfully}
+      object-storage: {condition: service_started}
     read_only: true
     tmpfs: [/tmp]
     security_opt: [no-new-privileges:true]
@@ -55,19 +55,16 @@ services:
     command: [redis-server, --appendonly, "yes", --requirepass, "${REDIS_PASSWORD}"]
     volumes: [redis_data:/data]
     healthcheck: {test: [CMD, redis-cli, -a, "${REDIS_PASSWORD}", ping], interval: 10s, timeout: 5s, retries: 10}
-  minio:
-    image: quay.io/minio/minio:latest
+  object-storage:
+    image: adobe/s3mock:5.1.0
     restart: unless-stopped
-    command: server /data --console-address :9001
-    environment: {MINIO_ROOT_USER: "${MINIO_ROOT_USER}", MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD}"}
-    volumes: [minio_data:/data]
-  minio-init:
-    image: quay.io/minio/mc:latest
-    depends_on: {minio: {condition: service_started}}
-    entrypoint: [/bin/sh, -c]
-    command: ["until mc alias set local http://minio:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD; do sleep 2; done; mc mb --ignore-existing local/jeevaniti-private; mc anonymous set none local/jeevaniti-private"]
-    environment: {MINIO_ROOT_USER: "${MINIO_ROOT_USER}", MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD}"}
+    environment:
+      COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: jeevaniti-private
+      COM_ADOBE_TESTING_S3MOCK_STORE_ROOT: /s3mockroot
+      COM_ADOBE_TESTING_S3MOCK_STORE_RETAIN_FILES_ON_EXIT: "true"
+    volumes:
+      - object_storage_data:/s3mockroot
 volumes:
   postgres_data:
   redis_data:
-  minio_data:
+  object_storage_data:
