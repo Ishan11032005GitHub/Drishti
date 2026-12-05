@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=4.6.2">
+  <link rel="stylesheet" href="styles.css?v=4.7.0">
 </head>
 <body>
   <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
@@ -42,9 +42,13 @@
             <label>Birth time<input id="birthTime" type="time"></label>
           </div>
           <label>Birthplace
-            <select id="birthPlace">
-              <option value="">Choose a city</option><option>Raipur, Chhattisgarh, India</option><option>Delhi, India</option><option>Gurugram, Haryana, India</option><option>Mumbai, Maharashtra, India</option><option>Kolkata, West Bengal, India</option><option>Chennai, Tamil Nadu, India</option><option>Bengaluru, Karnataka, India</option><option>Hyderabad, Telangana, India</option><option>Pune, Maharashtra, India</option><option>Jaipur, Rajasthan, India</option><option>Lucknow, Uttar Pradesh, India</option><option>Ahmedabad, Gujarat, India</option><option>Chandigarh, India</option><option>Bhopal, Madhya Pradesh, India</option><option>Patna, Bihar, India</option><option>Ranchi, Jharkhand, India</option><option>Indore, Madhya Pradesh, India</option><option>Nagpur, Maharashtra, India</option><option>Varanasi, Uttar Pradesh, India</option>
-            </select>
+            <div class="city-combobox" id="cityCombobox">
+              <input id="birthPlace" type="search" autocomplete="off" placeholder="Type your city" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cityResults">
+              <span class="city-search-icon" aria-hidden="true">⌕</span>
+              <div id="cityResults" class="city-results" role="listbox" hidden></div>
+            </div>
+            <small class="city-help" id="cityHelp">Start typing, then select the correct city from the results.</small>
+            <small class="city-attribution">City search © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></small>
           </label>
           <div class="form-grid sign-grid">
           <label>Lagna / Ascendant
@@ -175,6 +179,6 @@
   </dialog>
   <script src="knowledge.js?v=2.0.0"></script>
   <script src="consultation-policy.js?v=5.1.0"></script>
-  <script src="app.js?v=5.11.0"></script>
+  <script src="app.js?v=5.12.0"></script>
 </body>
 </html>
