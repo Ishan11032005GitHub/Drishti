@@ -18,7 +18,6 @@ fi
 if [[ ! -f .env ]]; then
   postgres_password="$(openssl rand -hex 32)"
   redis_password="$(openssl rand -hex 32)"
-  minio_password="$(openssl rand -hex 32)"
   auth_secret="$(openssl rand -hex 48)"
   field_key="$(openssl rand -base64 32 | tr -d '\n')"
 
@@ -26,7 +25,6 @@ if [[ ! -f .env ]]; then
   sed \
     -e "s|replace-with-a-long-random-password|${postgres_password}|" \
     -e "s|replace-with-a-different-long-random-password|${redis_password}|" \
-    -e "s|replace-with-another-long-random-password|${minio_password}|" \
     -e "s|replace-with-at-least-32-random-characters|${auth_secret}|" \
     -e "s|replace-with-base64-encoded-32-byte-key|${field_key}|" \
     .env.example > .env
@@ -50,5 +48,5 @@ for attempt in $(seq 1 60); do
 done
 
 echo "The stack did not become healthy. Recent logs:" >&2
-docker compose logs --tail=100 app postgres redis minio >&2
+docker compose logs --tail=100 app postgres redis object-storage >&2
 exit 1
