@@ -1,0 +1,17 @@
+{
+  "scripts": {
+    "start": "node server.js",
+    "start:production": "node server.js",
+    "migrate": "node scripts/migrate.js",
+    "test": "node --test tests/*.test.js",
+    "check": "node --check server.js && node --check app.js && node --check src/ai/consultation-engine.js && node --check src/platform/api.js && node --check src/platform/repository.js && node --check scripts/report-worker.js",
+    "verify:production": "node scripts/verify-production.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1183.0",
+    "astronomy-engine": "^2.1.19",
+    "astrosk-wasm": "^0.3.1",
+    "pg": "^8.23.1",
+    "redis": "^6.4.0"
+  }
+}
