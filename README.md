@@ -60,6 +60,10 @@ Restart `START-JEEVANITI.cmd`. The key is read only by the Node server and is ex
 - In-app AI architecture explanation
 - Deterministic chart calculation works locally; semantic consultation requires a server-side model API key and internet access
 
+## Render deployment
+
+For the easiest managed deployment, use the included Render Blueprint. See [Render deployment](docs/RENDER_DEPLOYMENT.md).
+
 ## Production integration boundary
 
 For commercial production, complete the Swiss Ephemeris licensing review, expand independently verified golden charts, and add audited divisional-chart and transit calculations. Semantic generation remains downstream from calculated chart data and validated safety rules.
