@@ -52,23 +52,19 @@
           </label>
           <div class="form-grid sign-grid">
           <label>Lagna / Ascendant
-            <select id="lagna"><option value="">Calculate automatically</option><option>Mesha (Aries)</option><option>Vrishabha (Taurus)</option><option>Mithuna (Gemini)</option><option>Karka (Cancer)</option><option>Simha (Leo)</option><option>Kanya (Virgo)</option><option>Tula (Libra)</option><option>Vrischika (Scorpio)</option><option>Dhanu (Sagittarius)</option><option>Makara (Capricorn)</option><option>Kumbha (Aquarius)</option><option>Meena (Pisces)</option></select>
+            <input id="lagna" class="searchable-choice" type="search" list="signOptions" autocomplete="off" placeholder="Calculate automatically">
           </label>
           <label>Sun sign
-            <select id="sunSign"><option value="">Calculate automatically</option><option>Mesha (Aries)</option><option>Vrishabha (Taurus)</option><option>Mithuna (Gemini)</option><option>Karka (Cancer)</option><option>Simha (Leo)</option><option>Kanya (Virgo)</option><option>Tula (Libra)</option><option>Vrischika (Scorpio)</option><option>Dhanu (Sagittarius)</option><option>Makara (Capricorn)</option><option>Kumbha (Aquarius)</option><option>Meena (Pisces)</option></select>
+            <input id="sunSign" class="searchable-choice" type="search" list="signOptions" autocomplete="off" placeholder="Calculate automatically">
           </label></div>
           <label>Moon sign / Raashi
-            <select id="raashi">
-              <option value="">Not sure</option>
-              <option>Mesha (Aries)</option><option>Vrishabha (Taurus)</option><option>Mithuna (Gemini)</option>
-              <option>Karka (Cancer)</option><option>Simha (Leo)</option><option>Kanya (Virgo)</option>
-              <option>Tula (Libra)</option><option>Vrischika (Scorpio)</option><option>Dhanu (Sagittarius)</option>
-              <option>Makara (Capricorn)</option><option>Kumbha (Aquarius)</option><option>Meena (Pisces)</option>
-            </select>
+            <input id="raashi" class="searchable-choice" type="search" list="signOptions" autocomplete="off" placeholder="Not sure">
           </label>
           <label>Consultation language
-            <select id="languageMode"><option value="english">English</option><option value="hindi">हिन्दी</option><option value="hinglish">Hinglish</option><option value="marathi">मराठी</option><option value="bengali">বাংলা</option><option value="gujarati">ગુજરાતી</option><option value="tamil">தமிழ்</option><option value="telugu">తెలుగు</option></select>
+            <input id="languageMode" class="searchable-choice" type="search" list="languageOptions" autocomplete="off" placeholder="English">
           </label>
+          <datalist id="signOptions"><option value="Mesha (Aries)"></option><option value="Vrishabha (Taurus)"></option><option value="Mithuna (Gemini)"></option><option value="Karka (Cancer)"></option><option value="Simha (Leo)"></option><option value="Kanya (Virgo)"></option><option value="Tula (Libra)"></option><option value="Vrischika (Scorpio)"></option><option value="Dhanu (Sagittarius)"></option><option value="Makara (Capricorn)"></option><option value="Kumbha (Aquarius)"></option><option value="Meena (Pisces)"></option></datalist>
+          <datalist id="languageOptions"><option value="English"></option><option value="हिन्दी"></option><option value="Hinglish"></option><option value="मराठी"></option><option value="বাংলা"></option><option value="ગુજરાતી"></option><option value="தமிழ்"></option><option value="తెలుగు"></option></datalist>
           <button class="save-details" type="submit">Save & begin consultation</button>
           <div class="privacy" id="storageStatus">Checking secure storage…</div>
         </form>
@@ -179,6 +175,6 @@
   </dialog>
   <script src="knowledge.js?v=2.0.0"></script>
   <script src="consultation-policy.js?v=5.1.0"></script>
-  <script src="app.js?v=5.12.0"></script>
+  <script src="app.js?v=5.13.0"></script>
 </body>
 </html>
