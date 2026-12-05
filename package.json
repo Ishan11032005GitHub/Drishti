@@ -12,7 +12,6 @@
     "astronomy-engine": "^2.1.19",
     "astrosk-wasm": "^0.3.1",
     "pg": "^8.23.1",
-    "redis": "^6.4.0",
-    "tz-lookup": "^6.1.25"
+    "redis": "^6.4.0"
   }
 }
