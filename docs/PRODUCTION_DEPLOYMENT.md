@@ -20,6 +20,26 @@
 
 The production health response must report PostgreSQL, Redis and object storage as `true`.
 
+## Windows + WSL quick start
+
+Open Ubuntu and run:
+
+```bash
+cd /mnt/c/Users/demoi/Desktop/JEEVANITI/Jeevaniti-Astrology-AI
+bash scripts/install-docker-ubuntu.sh
+```
+
+When it finishes, close Ubuntu. In **PowerShell**, run `wsl --shutdown`, then reopen Ubuntu and run:
+
+```bash
+cd /mnt/c/Users/demoi/Desktop/JEEVANITI/Jeevaniti-Astrology-AI
+bash scripts/deploy-local-production.sh
+```
+
+The deployment script creates `.env` with strong random infrastructure secrets when it is missing, validates the Compose file, builds the images, starts the services and waits for `/api/health`. The Gemini key remains a placeholder and must be supplied separately in `.env`. Never commit `.env`.
+
+This WSL deployment is suitable for local production-stack testing. A public deployment still needs a Linux server or managed container host, a domain, HTTPS termination and off-machine backups.
+
 ## TLS and public deployment
 
 Do not expose port 8081 directly to the internet. Put Caddy, Nginx, a managed load balancer or a zero-trust tunnel in front of it and terminate HTTPS there. Set `TRUST_PROXY=true` only when the proxy sanitizes forwarded headers. Keep PostgreSQL, Redis, MinIO API and MinIO Console on the private network.
