@@ -44,6 +44,22 @@ This WSL deployment is suitable for local production-stack testing and uses Adob
 
 Do not expose port 8081 directly to the internet. Put Caddy, Nginx, a managed load balancer or a zero-trust tunnel in front of it and terminate HTTPS there. Set `TRUST_PROXY=true` only when the proxy sanitizes forwarded headers. Keep PostgreSQL, Redis and the S3 endpoint on the private network.
 
+## Cloud VPS deployment
+
+The repository includes `docker-compose.cloud.yml`, which runs Drishti, its worker, PostgreSQL/pgvector, Redis and Caddy. Caddy exposes only ports 80 and 443 and automatically provisions HTTPS after the domain points to the VPS.
+
+1. Create an Ubuntu VPS with at least 2 vCPU, 4 GB RAM and 40 GB SSD.
+2. Add DNS `A` and `AAAA` records for the selected domain to the VPS.
+3. Create a private production S3 bucket and a restricted access key permitted only to that bucket.
+4. Install Docker Engine and the Compose plugin from Docker's official Ubuntu repository.
+5. Clone the repository and enter it.
+6. Run `cp .env.cloud.example .env.cloud`, replace every placeholder, and keep that file private.
+7. Generate `FIELD_ENCRYPTION_KEY` with `openssl rand -base64 32`, and generate the other secrets with `openssl rand -hex 48`.
+8. Run `bash scripts/deploy-cloud.sh`.
+9. Verify `https://YOUR_DOMAIN/api/health`; PostgreSQL, Redis and object storage must all be `true`.
+
+Firewall policy: allow SSH from a trusted address where possible, and public TCP 80/443 plus UDP 443. Do not expose 5432, 6379 or 8081.
+
 ## First administrator
 
 Create an account through the UI, then run `UPDATE users SET role='admin' WHERE email='owner@example.com';` from a trusted database console. Sign in again after promotion.

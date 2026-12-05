@@ -1,0 +1,79 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: ${DRISHTI_ENV_FILE:-.env.cloud}
+    environment:
+      PRODUCTION_MODE: "true"
+      TRUST_PROXY: "true"
+      DATABASE_URL: postgresql://drishti:${POSTGRES_PASSWORD}@postgres:5432/drishti
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+
+  worker:
+    build: .
+    restart: unless-stopped
+    command: [node, scripts/report-worker.js]
+    healthcheck: {disable: true}
+    env_file: ${DRISHTI_ENV_FILE:-.env.cloud}
+    environment:
+      PRODUCTION_MODE: "true"
+      DATABASE_URL: postgresql://drishti:${POSTGRES_PASSWORD}@postgres:5432/drishti
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: drishti
+      POSTGRES_USER: drishti
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: [postgres_cloud_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U drishti -d drishti"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: [redis-server, --appendonly, "yes", --requirepass, "${REDIS_PASSWORD}"]
+    volumes: [redis_cloud_data:/data]
+    healthcheck:
+      test: [CMD, redis-cli, -a, "${REDIS_PASSWORD}", ping]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    env_file: ${DRISHTI_ENV_FILE:-.env.cloud}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app: {condition: service_started}
+
+volumes:
+  postgres_cloud_data:
+  redis_cloud_data:
+  caddy_data:
+  caddy_config:
