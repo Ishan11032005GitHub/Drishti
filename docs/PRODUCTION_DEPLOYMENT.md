@@ -1,0 +1,52 @@
+# Drishti Production Deployment
+
+## Implemented architecture
+
+- Node.js 24 application container running as an unprivileged user with a read-only filesystem.
+- PostgreSQL 17 with pgvector and versioned, automatically applied migrations.
+- Redis 7.4 with authentication, append-only persistence, API rate limits and token revocation.
+- Private S3-compatible MinIO bucket. Report bytes are encrypted with AES-256-GCM before upload.
+- Scrypt password hashes, signed short-lived access tokens, role checks and append-only audit records.
+- AES-256-GCM field encryption for birth-profile payloads. The encryption key never enters PostgreSQL.
+- Browser local mode remains available; signed-in users synchronize through authenticated APIs.
+
+## Start the stack
+
+1. Install Docker Engine/Desktop with Docker Compose v2.
+2. Copy `.env.example` to `.env`.
+3. Replace every placeholder. Generate the field key with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`.
+4. Run `docker compose up -d --build`.
+5. Run `docker compose ps` and request `http://localhost:8081/api/health`.
+
+The production health response must report PostgreSQL, Redis and object storage as `true`.
+
+## TLS and public deployment
+
+Do not expose port 8081 directly to the internet. Put Caddy, Nginx, a managed load balancer or a zero-trust tunnel in front of it and terminate HTTPS there. Set `TRUST_PROXY=true` only when the proxy sanitizes forwarded headers. Keep PostgreSQL, Redis, MinIO API and MinIO Console on the private network.
+
+## First administrator
+
+Create an account through the UI, then run `UPDATE users SET role='admin' WHERE email='owner@example.com';` from a trusted database console. Sign in again after promotion.
+
+## Backups and keys
+
+- Schedule encrypted PostgreSQL backups and periodic restore drills.
+- Enable MinIO bucket versioning and replication or snapshots to a second failure domain.
+- Redis is not the system of record; PostgreSQL remains authoritative.
+- Back up `FIELD_ENCRYPTION_KEY` in a secrets manager. Losing it makes encrypted profiles and reports unrecoverable.
+- Token-secret rotation invalidates active tokens. Field-key rotation requires controlled decrypt/re-encrypt migration.
+
+## Verification
+
+Run `npm run verify:production`, `npm test`, and `npm run check`. Before real users, also perform authorization-matrix tests, backup restoration, dependency/secret scanning, load tests and an external TLS/security scan.
+
+## API surface
+
+- `/api/auth/register`, `/api/auth/login`, `/api/auth/logout`, `/api/me`
+- `/api/profiles`, `/api/profiles/:id`
+- `/api/consultations`, `/api/consultations/:id/messages`
+- `/api/consents`, `/api/reports`, `/api/reports/:id`
+- `/api/knowledge`, `/api/knowledge/search`, `/api/admin/audit`
+- `/api/account` for account deletion
+
+Profile, consultation, message and report queries enforce authenticated ownership. Administrative APIs additionally require the `admin` role.

@@ -1,0 +1,7 @@
+const SIGNS=['Mesha (Aries)','Vrishabha (Taurus)','Mithuna (Gemini)','Karka (Cancer)','Simha (Leo)','Kanya (Virgo)','Tula (Libra)','Vrischika (Scorpio)','Dhanu (Sagittarius)','Makara (Capricorn)','Kumbha (Aquarius)','Meena (Pisces)'];
+const SIGN_LORDS=['Mars','Venus','Mercury','Moon','Sun','Mercury','Venus','Mars','Jupiter','Saturn','Saturn','Jupiter'];
+const NAKSHATRAS=['Ashwini','Bharani','Krittika','Rohini','Mrigashira','Ardra','Punarvasu','Pushya','Ashlesha','Magha','Purva Phalguni','Uttara Phalguni','Hasta','Chitra','Swati','Vishakha','Anuradha','Jyeshtha','Mula','Purva Ashadha','Uttara Ashadha','Shravana','Dhanishta','Shatabhisha','Purva Bhadrapada','Uttara Bhadrapada','Revati'];
+const DASHA_ORDER=['Ketu','Venus','Sun','Moon','Mars','Rahu','Jupiter','Saturn','Mercury'];
+const DASHA_YEARS={Ketu:7,Venus:20,Sun:6,Moon:10,Mars:7,Rahu:18,Jupiter:16,Saturn:19,Mercury:17};
+const CITIES={raipur:[21.2514,81.6296],delhi:[28.6139,77.209],gurgaon:[28.4595,77.0266],gurugram:[28.4595,77.0266],mumbai:[19.076,72.8777],kolkata:[22.5726,88.3639],chennai:[13.0827,80.2707],bengaluru:[12.9716,77.5946],bangalore:[12.9716,77.5946],hyderabad:[17.385,78.4867],pune:[18.5204,73.8567],jaipur:[26.9124,75.7873],lucknow:[26.8467,80.9462],ahmedabad:[23.0225,72.5714],chandigarh:[30.7333,76.7794],bhopal:[23.2599,77.4126],patna:[25.5941,85.1376],ranchi:[23.3441,85.3096],indore:[22.7196,75.8577],nagpur:[21.1458,79.0882],varanasi:[25.3176,82.9739]};
+module.exports={SIGNS,SIGN_LORDS,NAKSHATRAS,DASHA_ORDER,DASHA_YEARS,CITIES};
