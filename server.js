@@ -4,6 +4,7 @@ const path = require("path");
 const {
   calculateChart,
   calculateTransit,
+  calculateTransitTimeline,
 } = require("./src/astrology/chart-engine");
 const { ValidationError } = require("./src/contracts/chart-contract");
 const { FEATURES } = require("./src/config/features");
@@ -262,6 +263,26 @@ async function handleApi(req, res, url) {
         error: error.statusCode
           ? error.message
           : "Semantic consultation failed safely.",
+      });
+    }
+    return true;
+  }
+  if (
+    req.method === "POST" &&
+    url.pathname === "/api/transit-timeline"
+  ) {
+    try {
+      const input = await readJson(req),
+        timeline = await calculateTransitTimeline(input, { rootDir: ROOT });
+      json(res, 200, { ok: true, timeline });
+    } catch (error) {
+      const status =
+        error.statusCode || (error instanceof ValidationError ? 422 : 400);
+      console.error(url.pathname, error.message);
+      json(res, status, {
+        ok: false,
+        error: error.message,
+        details: error.details || [],
       });
     }
     return true;

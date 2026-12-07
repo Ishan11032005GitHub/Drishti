@@ -20,7 +20,9 @@ Double-click `START-JEEVANITI.cmd`, then visit `http://localhost:8081`. Alternat
 8. **Privacy-preserving local memory** - profile and consultation state remain in browser storage and can be cleared by the user.
 9. **Astronomical birth-chart calculation** - Swiss Ephemeris WASM calculates Lahiri sidereal positions, whole-sign houses, Lagna, Nakshatra and a three-level Vimshottari hierarchy.
 
-The deterministic calculation engine remains authoritative for chart facts. Drishti uses Nirayana sidereal positions with Lahiri/Chitrapaksha ayanamsha, whole-sign Rashi houses, backend Parashari aspects and Vimshottari Dasha; the language model cannot replace or alter calculated values. Transit questions retrieve ephemeris snapshots daily for a requested month and weekly for a requested year. These samples help check sign changes and motion but are not exact ingress or station-event times; Drishti must disclose when sampling cannot verify a requested event sequence. Corrections to chart positions and transit dates trigger a fresh calculation. General conversation does not require birth details; they are requested only for explicit Kundli generation or a personalized calculation that needs them.
+The deterministic calculation engine remains authoritative for chart facts. Drishti uses Swiss Ephemeris with Nirayana sidereal positions, Lahiri/Chitrapaksha ayanamsha, whole-sign Rashi houses, encoded Parashari aspects and Vimshottari Dasha; the language model cannot replace or alter calculated values. Requested transit periods use server-side ephemeris searches for ingress, re-entry, direct/retrograde stations and natal conjunctions. Crossings are refined by bisection and returned with local timestamps, Lagna/Moon/Sun reference houses and active Dasha periods. The engine supports date ranges up to five years; current snapshots use the server clock. A post-generation validator checks chart and transit claims, retries a rejected draft once and falls back to a calculation-backed limitation when claims remain unsupported. Corrections trigger a fresh calculation.
+
+The calculation response explicitly reports whole-sign Rashi houses; Bhava Chalit is not currently calculated. Encoded dignity rules include exaltation, debilitation, own signs and Moolatrikona ranges. Functional roles expose house lordships without reducing them to a universal benefic/malefic label. Yoga evaluation is deliberately limited to the named Viparita Raja Yoga rules and cancellation candidates in the code; it is not an exhaustive classical-yoga engine. Divisional-chart placement formulas and dasha conventions still require independent golden-chart validation. Jyotish interpretation remains traditional and is not a scientifically established prediction method.
 
 ## Enable semantic reasoning locally
 
@@ -39,7 +41,7 @@ Restart `START-JEEVANITI.cmd`. The key is read only by the Node server and is ex
 - Ten consultation domains with progressive follow-up stages
 - Context-aware, non-repeating multi-turn answers
 - Responsible remedy selection; no unverified gemstones or costly rituals
-- Calculated sidereal planets, Lagna, houses, Moon sign, Nakshatra and current Mahadasha
+- Calculated sidereal planets, Lagna, whole-sign houses, Nakshatra, dignity, lordships, aspects, exchanges and Vimshottari periods
 - Sixteen calculated Parāśari divisional charts in a North Indian visual layout with PNG download
 - Date/time-selectable transit explorer with animated rectangular and circular charts, pause controls and PNG downloads
 - Light/dark themes, city-based birthplace selection and optional Lagna/Sun/Moon selectors
@@ -52,6 +54,9 @@ Restart `START-JEEVANITI.cmd`. The key is read only by the Node server and is ex
 - Niche-question evidence routing that identifies the relevant Varga, houses, signs, lords, occupants, Dasha and saved transit triggers
 - Chandra Lagna and Surya Lagna reference charts alongside the sixteen Vargas
 - Per-planet transit impact cards referenced from both natal Lagna and natal Moon
+- Event-based transit timelines for sign ingresses/re-entries, planetary stations, natal conjunctions and Dasha transitions
+- Expandable consultation evidence for D1, relevant Vargas, active Dashas, transit events, encoded combinations and calculation limitations
+- Post-generation validation and one controlled regeneration when a response makes unsupported chart claims
 - Structured debility-cancellation candidates, sign exchanges and Viparita Yoga formation/modifier evidence
 - Long local consultation memory with challenge handling, Dasha hierarchy, retrospective event checks and concise modes
 - Session restoration after refresh
@@ -68,7 +73,7 @@ For the easiest managed deployment, use the included Render Blueprint. See [Rend
 
 ## Production integration boundary
 
-For commercial production, complete the Swiss Ephemeris licensing review, expand independently verified golden charts, and add audited divisional-chart and transit calculations. Semantic generation remains downstream from calculated chart data and validated safety rules.
+For commercial production, complete the Swiss Ephemeris licensing review, expand independently verified golden charts, and independently audit divisional-chart formulas, dignity conventions, combustion thresholds and every implemented yoga rule. The current transit event engine uses Swiss Ephemeris samples with root-refined events but still needs a broader external event-time comparison suite before commercial ephemeris certification. Semantic generation remains downstream from calculated chart data and post-generation claim validation.
 
 ## Engineering commands
 

@@ -1,4 +1,5 @@
-const {SIGNS}=require('./constants');
+const {SIGNS,SIGN_LORDS}=require('./constants');
+const {dignity}=require('./derived-facts');
 
 const VARGAS=Object.freeze([
   {key:'D1',division:1,name:'Rashi',focus:'Natal foundation'},
@@ -49,7 +50,8 @@ function vargaPosition(longitude,division){const signIndex=Math.floor(longitude/
 }
 
 function buildDivisionalChart(definition,ascendant,placements){const asc=vargaPosition(ascendant.longitude,definition.division),mapped={};for(const[name,planet]of Object.entries(placements)){const position=vargaPosition(planet.longitude,definition.division);mapped[name]={...position,sign:SIGNS[position.signIndex],house:mod(position.signIndex-asc.signIndex)+1}}
-  return{...definition,ascendant:{...asc,sign:SIGNS[asc.signIndex]},placements:mapped,rulesVersion:'parashara-shodashavarga-1.0.0'};
+  const lordships=SIGN_LORDS.reduce((map,lord,signIndex)=>{(map[lord]??=[]).push(mod(signIndex-asc.signIndex)+1);return map},{}),derived={planets:Object.fromEntries(Object.entries(mapped).map(([name,planet])=>[name,{dignity:dignity(name,planet.signIndex*30+planet.degree)}])),lordships,scope:'Divisional-chart sign dignity and whole-sign lordships only; D1 combustion, aspects and Yoga rules are not projected onto divisional charts.'};
+  return{...definition,ascendant:{...asc,sign:SIGNS[asc.signIndex]},placements:mapped,derived,rulesVersion:'parashara-shodashavarga-1.0.0'};
 }
 
 function calculateShodashavarga(ascendant,placements){return Object.fromEntries(VARGAS.map(definition=>[definition.key,buildDivisionalChart(definition,ascendant,placements)]))}
