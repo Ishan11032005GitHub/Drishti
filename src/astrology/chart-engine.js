@@ -27,9 +27,10 @@ async function calculateTransit(raw,options={}){
   return{schemaVersion:chart.schemaVersion,rulesVersion:chart.rulesVersion,type:'sidereal-transit-snapshot',targetUtc:chart.utc,coordinates:chart.coordinates,ayanamsa:chart.ayanamsa,conventions:ASTROLOGY_CONVENTIONS,ascendant:chart.ascendant,moonSign:chart.moonSign,nakshatra:chart.nakshatra,placements,derived:{aspects},houseSystem:chart.houseSystem,engine:chart.engine}
 }
 async function calculateTransitTimeline(raw,options={}){
+  if(raw.includeNakshatra!==undefined&&typeof raw.includeNakshatra!=='boolean')throw new Error('includeNakshatra must be a boolean');
   const profile=validateBirthInput(raw),rootDir=options.rootDir||path.resolve(__dirname,'../..'),natal=await calculateChart(profile,{rootDir,at:options.at||new Date()}),{swe,SE}=await getSwiss(rootDir),planetIds={Sun:SE.SUN,Moon:SE.MOON,Mercury:SE.MERCURY,Venus:SE.VENUS,Mars:SE.MARS,Jupiter:SE.JUPITER,Saturn:SE.SATURN,Rahu:SE.MEAN_NODE,Ketu:{id:SE.MEAN_NODE,opposite:true}};
   const references={lagnaSignIndex:natal.ascendant.signIndex,moonSignIndex:natal.placements.Moon.signIndex,sunSignIndex:natal.placements.Sun.signIndex},birthLocal=new Date(`${profile.dob}T${profile.time}:00Z`),birthUtc=new Date(birthLocal.getTime()-profile.utcOffset*3600000);
-  const timeline=findTransitTimeline({swe,SE,planetIds,startDate:raw.startDate,endDate:raw.endDate,utcOffset:profile.utcOffset,focusPlanets:raw.focusPlanets||[],natalReferenceSigns:references,natalPlacements:natal.placements,natalMoonLongitude:natal.placements.Moon.longitude,birthDate:birthUtc});
+  const timeline=findTransitTimeline({swe,SE,planetIds,startDate:raw.startDate,endDate:raw.endDate,utcOffset:profile.utcOffset,focusPlanets:raw.focusPlanets||[],includeNakshatra:raw.includeNakshatra===true,natalReferenceSigns:references,natalPlacements:natal.placements,natalMoonLongitude:natal.placements.Moon.longitude,birthDate:birthUtc});
   return{...timeline,conventions:ASTROLOGY_CONVENTIONS,engine:natal.engine,natalReferenceSigns:references};
 }
 module.exports={calculateChart,calculateTransit,calculateTransitTimeline,resolvePlace,buildReferenceChart};

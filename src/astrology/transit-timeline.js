@@ -1,4 +1,4 @@
-const {SIGNS}=require('./constants');
+const {SIGNS,NAKSHATRAS}=require('./constants');
 const {calculateVimshottari,calculateVimshottariTimeline}=require('./vimshottari');
 
 const PLANET_ORDER=['Sun','Moon','Mercury','Venus','Mars','Jupiter','Saturn','Rahu','Ketu'];
@@ -84,9 +84,10 @@ function transitContext(signIndex,planet,natalReferenceSigns,natalPlacements){
   };
 }
 
-function findTransitTimeline({swe,SE,planetIds,startDate,endDate,utcOffset=5.5,focusPlanets=[],natalReferenceSigns={},natalPlacements={},natalMoonLongitude,birthDate}){
+function findTransitTimeline({swe,SE,planetIds,startDate,endDate,utcOffset=5.5,focusPlanets=[],includeNakshatra=false,natalReferenceSigns={},natalPlacements={},natalMoonLongitude,birthDate}){
   if(!Number.isFinite(utcOffset)||utcOffset<-12||utcOffset>14)throw new Error('utcOffset must be between -12 and +14');
   for(const[name,value]of Object.entries(natalReferenceSigns))if(!['lagnaSignIndex','moonSignIndex','sunSignIndex'].includes(name)||!Number.isInteger(value)||value<0||value>11)throw new Error(`${name} must be an integer from 0 to 11`);
+  if(typeof includeNakshatra!=='boolean')throw new Error('includeNakshatra must be a boolean');
   const localStart=parseLocalDate(startDate,'startDate'),localEnd=parseLocalDate(endDate,'endDate');
   if(localStart>localEnd)throw new Error('startDate must be on or before endDate');
   const rangeDays=(localEnd-localStart)/86400000+1;
@@ -133,6 +134,21 @@ function findTransitTimeline({swe,SE,planetIds,startDate,endDate,utcOffset=5.5,f
         }
         boundary+=direction*30;
       }
+      if(includeNakshatra){
+        const nakshatraSpan=360/NAKSHATRAS.length;
+        let nakshatraBoundary=direction>0?(Math.floor(previous.longitude/nakshatraSpan)+1)*nakshatraSpan:Math.floor(previous.longitude/nakshatraSpan)*nakshatraSpan;
+        while(direction>0?nakshatraBoundary<=unwrapped+1e-8:nakshatraBoundary>=unwrapped-1e-8){
+          const alreadyAtStart=Math.abs(nakshatraBoundary-previous.longitude)<1e-8;
+          if(!alreadyAtStart&&((direction>0&&nakshatraBoundary>previous.longitude)||(direction<0&&nakshatraBoundary<previous.longitude))){
+            const at=bisectCrossing(swe,SE,planetId,previousAt,currentAt,previous.longitude,nakshatraBoundary,direction);
+            if(at.getTime()>=startUtcMs&&at.getTime()<endUtcMs){
+              const fromNakshatraIndex=Math.floor(norm(nakshatraBoundary-direction*1e-7)/nakshatraSpan),toNakshatraIndex=Math.floor(norm(nakshatraBoundary+direction*1e-7)/nakshatraSpan),toLongitude=norm(nakshatraBoundary+direction*1e-7),signIndex=Math.floor(toLongitude/30),context=transitContext(signIndex,name,natalReferenceSigns,natalPlacements);
+              events.push(addDasha({type:'nakshatra-ingress',planet:name,fromNakshatra:NAKSHATRAS[fromNakshatraIndex],toNakshatra:NAKSHATRAS[toNakshatraIndex],fromNakshatraIndex,toNakshatraIndex,direction:direction>0?'direct':'retrograde',atUtc:at.toISOString(),atLocal:localDateTime(at,utcOffset),...context},natalMoonLongitude,birth));
+            }
+          }
+          nakshatraBoundary+=direction*nakshatraSpan;
+        }
+      }
       if(!['Sun','Moon','Rahu','Ketu'].includes(name)&&previous.speed!==0&&current.speed!==0&&Math.sign(previous.speed)!==Math.sign(current.speed)){
         const startsDirect=previous.speed>0,at=bisectStation(swe,SE,planetId,previousAt,currentAt,startsDirect);
         if(at.getTime()>=startUtcMs&&at.getTime()<endUtcMs){
@@ -158,7 +174,7 @@ function findTransitTimeline({swe,SE,planetIds,startDate,endDate,utcOffset=5.5,f
   }
   const deduplicated=new Map();
   for(const event of events){
-    const key=event.type==='sign-ingress'?`${event.type}:${event.planet}:${event.toSignIndex}:${event.atUtc.slice(0,16)}`:event.type==='station'?`${event.type}:${event.planet}:${event.state}:${event.atUtc.slice(0,16)}`:event.type==='natal-conjunction'?`${event.type}:${event.planet}:${event.natalPlanet}:${event.atUtc.slice(0,16)}`:`${event.type}:${event.level}:${event.atUtc.slice(0,16)}`;
+    const key=event.type==='sign-ingress'?`${event.type}:${event.planet}:${event.toSignIndex}:${event.atUtc.slice(0,16)}`:event.type==='nakshatra-ingress'?`${event.type}:${event.planet}:${event.toNakshatraIndex}:${event.atUtc.slice(0,16)}`:event.type==='station'?`${event.type}:${event.planet}:${event.state}:${event.atUtc.slice(0,16)}`:event.type==='natal-conjunction'?`${event.type}:${event.planet}:${event.natalPlanet}:${event.atUtc.slice(0,16)}`:`${event.type}:${event.level}:${event.atUtc.slice(0,16)}`;
     if(!deduplicated.has(key))deduplicated.set(key,event);
   }
   return{
@@ -167,6 +183,7 @@ function findTransitTimeline({swe,SE,planetIds,startDate,endDate,utcOffset=5.5,f
     endDate,
     timezoneOffset:localOffsetLabel(utcOffset),
     sampling:'Swiss Ephemeris positions sampled every 6 hours for Moon and daily for other requested planets; crossings and stations refined by bisection to approximately 1 second.',
+    includeNakshatra,
     focusPlanets:selected,
     startPositions,
     endPositions,

@@ -26,7 +26,7 @@ function isTransitContext(sentence){return/\b(?:transit|transiting|gochar)\b/i.t
 function isD9Context(sentence){return/\b(?:D9|Navamsa|Navamsha)\b/i.test(sentence)}
 function sourceFor(payload,sentence){
   const transitQuestion=isTransitContext(payload.message)||(payload.requestedTransits?.timeline&&/\b20\d{2}\b/.test(String(payload.message||'')));
-  if(isTransitContext(sentence)||(transitQuestion&&!/\b(?:natal|birth chart|D1)\b/i.test(sentence))){
+  if(isTransitContext(sentence)||(transitQuestion&&!/\b(?:birth chart|D1)\b/i.test(sentence))){
     const request=payload.requestedTransits||{};
     if(Array.isArray(request.timeline?.events))return{kind:'timeline',timeline:request.timeline};
     if(Array.isArray(request.snapshots)&&request.snapshots.length)return{kind:'transit',snapshots:request.snapshots,dates:request.dates||[]};
@@ -64,6 +64,11 @@ function placementsFor(source,planet,sentence){
   const date=sentence.match(/\b20\d{2}-\d{2}-\d{2}\b/)?.[0];
   const snapshots=date&&source.dates.length?source.snapshots.filter((_,index)=>source.dates[index]===date):source.snapshots;
   return snapshots.map(snapshot=>snapshot.placements?.[planet]).filter(Boolean);
+}
+function timelineHasRetrogradeEvent(source,planet,sentence){
+  if(source.kind!=='timeline')return false;
+  const date=sentence.match(/\b20\d{2}-\d{2}-\d{2}\b/)?.[0],year=sentence.match(/\b20\d{2}\b/)?.[0];
+  return(source.timeline.events||[]).some(event=>event.planet===planet&&['sign-ingress','nakshatra-ingress'].includes(event.type)&&event.direction==='retrograde'&&(!date||String(event.atLocal||event.atUtc).slice(0,10)===date)&&(!year||String(event.atLocal||event.atUtc).startsWith(year)));
 }
 function recordIssue(issues,issue){if(!issues.includes(issue))issues.push(issue)}
 function claimIsNegated(text,index){return/\b(?:not|never|isn't|isnt|wasn't|was not|no longer)\s*$/i.test(text.slice(Math.max(0,index-24),index))}
@@ -113,7 +118,7 @@ function checkPlanetClaims(sentence,payload,issues){
         if(term==='exalted')actual=details?.dignity==='exalted';
         else if(term==='debilitated'||term==='debility')actual=details?.dignity==='debilitated';
         else if(term==='combust')actual=details?.combust;
-        else actual=source.kind==='timeline'?places.some(place=>place.longitudeSpeed<0):source.kind==='transit'?places.some(place=>place.longitudeSpeed<0):details?.retrograde;
+        else actual=source.kind==='timeline'?places.some(place=>place.longitudeSpeed<0)||timelineHasRetrogradeEvent(source,planet,sentence):source.kind==='transit'?places.some(place=>place.longitudeSpeed<0):details?.retrograde;
         if(actual===undefined||(negative?actual===true:actual!==true))recordIssue(issues,`${planet} ${term} claim is not supported by backend-computed dignity or condition data`);
       }
       if(source.kind==='chart'){
@@ -143,9 +148,14 @@ function requestedTransitFocus(payload){
   const selected=fromQuery.length?fromQuery:fromPlan;
   return selected.length?selected.slice(0,2):['Saturn','Jupiter'];
 }
+function transitEventTypes(payload){
+  return payload.requestedTransits?.timeline?.includeNakshatra
+    ?['sign-ingress','nakshatra-ingress','station','natal-conjunction']
+    :['sign-ingress','station','natal-conjunction'];
+}
 function transitEvents(payload,planet){
   const request=payload.requestedTransits||{};
-  if(Array.isArray(request.timeline?.events))return request.timeline.events.filter(event=>event.planet===planet&&['sign-ingress','station','natal-conjunction'].includes(event.type)).map(event=>({date:String(event.atLocal||event.atUtc||'').slice(0,10),type:event.type,sign:event.toSign||event.sign,fromSign:event.fromSign,direction:event.direction,state:event.state,house:event.houses?.fromNatalLagna,natalPlanet:event.natalPlanet}));
+  if(Array.isArray(request.timeline?.events))return request.timeline.events.filter(event=>event.planet===planet&&transitEventTypes(payload).includes(event.type)).map(event=>({date:String(event.atLocal||event.atUtc||'').slice(0,10),type:event.type,sign:event.toSign||event.sign,fromSign:event.fromSign,nakshatra:event.toNakshatra,fromNakshatra:event.fromNakshatra,direction:event.direction,state:event.state,house:event.houses?.fromNatalLagna,natalPlanet:event.natalPlanet}));
   const snapshots=request.snapshots||[];
   let priorSign=-1;const events=[];
   snapshots.forEach((snapshot,index)=>{
@@ -164,16 +174,16 @@ function hasSamplingDate(answer,date){
   return[String(answer).includes(parsed.toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'})),String(answer).includes(parsed.toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric',timeZone:'UTC'}))].some(Boolean);
 }
 function verifyTransitCoverage(answer,payload,issues){
-  if(!/\b(?:transit|gochar|current|today|right now|timing|20\d{2}|ingress|station|retrograde)\b/i.test(String(payload.message||'')))return;
+  if(!/\b(?:transit|gochar|current|today|right now|timing|20\d{2}|ingress|station|retrograde|nakshatra|lunar mansion)\b/i.test(String(payload.message||'')))return;
   const request=payload.requestedTransits||{};
   if(request.status==='unavailable'){
     if(!/\b(?:unavailable|could not|cannot|can't|unable to)\b/i.test(answer))recordIssue(issues,'answer omits the unavailable verified-transit calculation');
     return;
   }
   if(Array.isArray(request.timeline?.events)){
-    const planets=requestedTransitFocus(payload),events=request.timeline.events.filter(event=>planets.includes(event.planet)&&['sign-ingress','station','natal-conjunction'].includes(event.type));
+    const planets=requestedTransitFocus(payload),events=request.timeline.events.filter(event=>planets.includes(event.planet)&&transitEventTypes(payload).includes(event.type));
     for(const event of events){
-      const details=event.type==='sign-ingress'?shortSign(event.toSign):event.type==='station'?event.state:event.natalPlanet;
+      const details=event.type==='sign-ingress'?shortSign(event.toSign):event.type==='nakshatra-ingress'?event.toNakshatra:event.type==='station'?event.state:event.natalPlanet;
       if(!hasSamplingDate(answer,String(event.atLocal||event.atUtc||'').slice(0,10))||!new RegExp(`\\b${event.planet}\\b`,'i').test(answer)||!new RegExp(`\\b${escapeRegex(details||'') }\\b`,'i').test(answer))recordIssue(issues,`${event.planet} exact transit event on ${String(event.atLocal||event.atUtc||'').slice(0,10)} is missing or misstated`);
     }
     return;
@@ -207,9 +217,9 @@ function verifiedTransitSummary(payload){
   if(request.status==='unavailable')return'Verified transit data is unavailable for this request, so I cannot state positions or dates.';
   if(Array.isArray(request.timeline?.events)){
     const timeline=request.timeline,planets=requestedTransitFocus(payload).filter(name=>timeline.focusPlanets?.includes(name)).slice(0,3),lines=planets.map(planet=>{
-      const initial=timeline.startPositions?.[planet],events=(timeline.events||[]).filter(event=>event.planet===planet&&['sign-ingress','station','natal-conjunction'].includes(event.type));
+      const initial=timeline.startPositions?.[planet],events=(timeline.events||[]).filter(event=>event.planet===planet&&transitEventTypes(payload).includes(event.type));
       const start=initial?`${shortSign(initial.sign)} at the start`:'initial sign unavailable';
-      const entries=events.map(event=>`${sampleDateLabel(String(event.atLocal||event.atUtc||'').slice(0,10))} ${event.type==='sign-ingress'?`${event.direction} ingress ${shortSign(event.toSign)} (${event.fromSign} to ${event.toSign})`:event.type==='station'?`${event.state} station in ${shortSign(event.sign)}`:`conjunction with natal ${event.natalPlanet} in ${shortSign(event.sign)}`}${Number.isInteger(event.houses?.fromNatalLagna)?`, ${HOUSE_ORDINALS[event.houses.fromNatalLagna]} from natal Lagna`:''}`);
+      const entries=events.map(event=>`${sampleDateLabel(String(event.atLocal||event.atUtc||'').slice(0,10))} ${event.type==='sign-ingress'?`${event.direction} ingress ${shortSign(event.toSign)} (${event.fromSign} to ${event.toSign})`:event.type==='nakshatra-ingress'?`${event.direction} Nakshatra ingress ${event.fromNakshatra} to ${event.toNakshatra}`:event.type==='station'?`${event.state} station in ${shortSign(event.sign)}`:`conjunction with natal ${event.natalPlanet} in ${shortSign(event.sign)}`}${Number.isInteger(event.houses?.fromNatalLagna)?`, ${HOUSE_ORDINALS[event.houses.fromNatalLagna]} from natal Lagna`:''}`);
       return`${planet}: ${start}${entries.length?`; ${entries.join('; ')}`:''}`;
     }).filter(Boolean);
     if(lines.length)return`The Swiss Ephemeris sidereal timeline for ${timeline.startDate} through ${timeline.endDate} is ${lines.join('. ')}. Event times are refined by the calculation engine; house references are from natal Lagna unless stated otherwise. The active Dasha at the period start is ${timeline.activeDashaAtStart?.mahadasha?.lord||'unavailable'}.`;

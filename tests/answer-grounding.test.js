@@ -26,6 +26,14 @@ test('annual transit claims require all calculated ingress and station dates',as
   assert.deepEqual(verifyAnswer(answer,payload),[]);
 });
 
+test('requested Nakshatra transit claims require the complete calculated event sequence',async()=>{
+  const timeline=await calculateTransitTimeline({...profile,startDate:'2027-01-01',endDate:'2027-12-31',focusPlanets:['Jupiter'],includeNakshatra:true},{rootDir}),payload={message:'Jupiter Nakshatra transits in 2027',requestedTransits:{focusPlanets:['Jupiter'],timeline}},answer=buildVerifiedAnswer(payload,[]);
+  assert.ok(timeline.events.some(event=>event.type==='nakshatra-ingress'&&event.planet==='Jupiter'));
+  assert.match(answer,/Nakshatra ingress/);
+  assert.deepEqual(verifyAnswer(answer,payload),[]);
+  assert.ok(verifyAnswer('Jupiter enters a new Nakshatra during 2027.',payload).length>0);
+});
+
 test('grounding fallback reports only calculated chart facts and verified timelines',async()=>{
   const chart=await calculateChart(profile,{rootDir,at:new Date('2026-12-01T00:00:00Z')}),timeline=await calculateTransitTimeline({...profile,startDate:'2027-01-01',endDate:'2027-12-31',focusPlanets:['Jupiter']},{rootDir}),payload={message:'Jupiter in Cancer in 2027',chart,requestedTransits:{focusPlanets:['Jupiter'],timeline}},answer=buildVerifiedAnswer(payload,['unsupported model claim']);
   assert.match(answer,/Jupiter is in Virgo/);
