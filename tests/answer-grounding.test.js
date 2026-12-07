@@ -1,0 +1,35 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const {calculateChart,calculateTransitTimeline}=require('../src/astrology/chart-engine');
+const {verifyAnswer,buildVerifiedAnswer}=require('../src/ai/answer-grounding');
+
+const rootDir=path.resolve(__dirname,'..');
+const profile={dob:'2005-03-11',time:'19:20',place:'Raipur, Chhattisgarh, India',utcOffset:5.5};
+
+test('answer validation rejects false dignity and lordship claims while accepting corrections',async()=>{
+  const chart=await calculateChart(profile,{rootDir,at:new Date('2026-12-01T00:00:00Z')}),payload={message:'Check my chart',chart};
+  assert.ok(verifyAnswer('Jupiter is exalted in Virgo in the first house. Mercury rules the seventh house.',payload).length>=2);
+  assert.deepEqual(verifyAnswer('Jupiter is not exalted in Virgo. Mercury rules the first and tenth houses.',payload),[]);
+});
+
+test('answer validation keeps natal D1 distinct from supplied D9 facts',async()=>{
+  const chart=await calculateChart(profile,{rootDir,at:new Date('2026-12-01T00:00:00Z')}),payload={message:'Explain D1 and D9',chart};
+  assert.deepEqual(verifyAnswer('In D9, Jupiter is in Cancer in the third house.',payload),[]);
+  assert.ok(verifyAnswer('In D1, Jupiter is in Cancer.',payload).length>0);
+});
+
+test('annual transit claims require all calculated ingress and station dates',async()=>{
+  const timeline=await calculateTransitTimeline({...profile,startDate:'2027-01-01',endDate:'2027-12-31',focusPlanets:['Jupiter']},{rootDir}),payload={message:'Jupiter in Cancer in 2027',requestedTransits:{focusPlanets:['Jupiter'],timeline}};
+  assert.ok(verifyAnswer('Jupiter is in Cancer in 2027.',payload).length>0);
+  const events=timeline.events.filter(event=>event.planet==='Jupiter'&&['sign-ingress','station','natal-conjunction'].includes(event.type)),answer=events.map(event=>`${event.planet} ${event.atLocal.slice(0,10)} ${event.toSign||event.sign} ${event.direction||event.state||''}`).join('. ');
+  assert.deepEqual(verifyAnswer(answer,payload),[]);
+});
+
+test('grounding fallback reports only calculated chart facts and verified timelines',async()=>{
+  const chart=await calculateChart(profile,{rootDir,at:new Date('2026-12-01T00:00:00Z')}),timeline=await calculateTransitTimeline({...profile,startDate:'2027-01-01',endDate:'2027-12-31',focusPlanets:['Jupiter']},{rootDir}),payload={message:'Jupiter in Cancer in 2027',chart,requestedTransits:{focusPlanets:['Jupiter'],timeline}},answer=buildVerifiedAnswer(payload,['unsupported model claim']);
+  assert.match(answer,/Jupiter is in Virgo/);
+  assert.match(answer,/Jan 25, 2027/);
+  assert.match(answer,/Jun 26, 2027/);
+  assert.match(answer,/won't build on the earlier interpretation/);
+});

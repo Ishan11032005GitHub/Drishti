@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=4.10.0">
+  <link rel="stylesheet" href="styles.css?v=4.11.0">
 </head>
 <body>
   <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
@@ -92,6 +92,10 @@
         </div>
         <div class="profile-summary" id="profileSummary" hidden></div>
         <div class="chart-summary" id="chartSummary" hidden></div>
+        <details id="consultationEvidence" class="consultation-evidence" hidden>
+          <summary>Verified astrology evidence and timeline</summary>
+          <div id="evidenceContent" class="evidence-content"></div>
+        </details>
 
         <div class="messages" id="messages" aria-live="polite"></div>
         <section id="visitorPrompt" class="visitor-prompt" aria-label="Optional contact details" hidden>
@@ -185,6 +189,6 @@
   </dialog>
   <script src="knowledge.js?v=2.0.0"></script>
   <script src="consultation-policy.js?v=5.1.0"></script>
-  <script src="app.js?v=5.15.0"></script>
+  <script src="app.js?v=5.16.0"></script>
 </body>
 </html>
