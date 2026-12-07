@@ -20,7 +20,7 @@ Double-click `START-JEEVANITI.cmd`, then visit `http://localhost:8081`. Alternat
 8. **Privacy-preserving local memory** - profile and consultation state remain in browser storage and can be cleared by the user.
 9. **Astronomical birth-chart calculation** - Swiss Ephemeris WASM calculates Lahiri sidereal positions, whole-sign houses, Lagna, Nakshatra and a three-level Vimshottari hierarchy.
 
-The deterministic calculation engine remains authoritative for chart facts. The language model interprets those facts but cannot replace or alter them.
+The deterministic calculation engine remains authoritative for chart facts. Drishti uses Nirayana sidereal positions with Lahiri/Chitrapaksha ayanamsha, whole-sign Rashi houses, backend Parashari aspects and Vimshottari Dasha; the language model cannot replace or alter calculated values. Transit questions retrieve ephemeris snapshots daily for a requested month and weekly for a requested year. These samples help check sign changes and motion but are not exact ingress or station-event times; Drishti must disclose when sampling cannot verify a requested event sequence. Corrections to chart positions and transit dates trigger a fresh calculation. General conversation does not require birth details; they are requested only for explicit Kundli generation or a personalized calculation that needs them.
 
 ## Enable semantic reasoning locally
 
