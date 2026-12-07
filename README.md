@@ -47,6 +47,8 @@ Restart `START-JEEVANITI.cmd`. The key is read only by the Node server and is ex
 - Human-astrologer handoff brief with copy and download controls; nothing is sent automatically
 - Complete private-data reset returning the interface to its first-use state
 - ChatGPT-style local consultation history with independent sessions, automatic titles, switching, renaming and deletion
+- Viewport-anchored chat composer with inline voice control, gradual replies, and distinct system notices
+- Optional name and phone prompt offered after the conversation begins
 - Niche-question evidence routing that identifies the relevant Varga, houses, signs, lords, occupants, Dasha and saved transit triggers
 - Chandra Lagna and Surya Lagna reference charts alongside the sixteen Vargas
 - Per-planet transit impact cards referenced from both natal Lagna and natal Moon

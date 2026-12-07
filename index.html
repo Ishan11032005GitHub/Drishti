@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=4.9.0">
+  <link rel="stylesheet" href="styles.css?v=4.10.0">
 </head>
 <body>
   <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
@@ -90,16 +90,16 @@
           <div><h2>Drishti</h2><p><i></i> Astrology intelligence online</p></div>
           <div class="chat-head-actions"><button id="chatKundliButton" class="chat-kundli-button" type="button">Generate Kundli</button><button id="infoButton" class="icon-button" aria-label="About this consultation">i</button></div>
         </div>
-        <section id="visitorPrompt" class="visitor-prompt" aria-label="Save conversations on this device">
-          <div><strong>Save your conversations</strong><span>Optional. Add your name and phone to recognise this profile on this browser.</span></div>
-          <label><span>Name</span><input id="visitorName" autocomplete="name" placeholder="Your name"></label>
-          <label><span>Phone</span><input id="visitorPhone" type="tel" autocomplete="tel" inputmode="tel" placeholder="Phone number"></label>
-          <button id="saveVisitor" type="button">Save</button><button id="skipVisitor" type="button" aria-label="Continue without saving">Not now</button>
-        </section>
         <div class="profile-summary" id="profileSummary" hidden></div>
         <div class="chart-summary" id="chartSummary" hidden></div>
 
         <div class="messages" id="messages" aria-live="polite"></div>
+        <section id="visitorPrompt" class="visitor-prompt" aria-label="Optional contact details" hidden>
+          <div><strong>Want me to remember how to address you?</strong><span>Optional—your name and phone number stay in this browser so it’s easier to recognise your consultation.</span></div>
+          <label><span>Name</span><input id="visitorName" autocomplete="name" placeholder="Your name"></label>
+          <label><span>Phone</span><input id="visitorPhone" type="tel" autocomplete="tel" inputmode="tel" placeholder="Phone number"></label>
+          <button id="saveVisitor" type="button">Save</button><button id="skipVisitor" type="button" aria-label="Continue without saving">Not now</button>
+        </section>
 
         <div class="quick-prompts" id="quickPrompts">
           <button type="button" data-question="I feel stuck in my career and want to understand the way forward."><span>*</span> Career & growth</button>
@@ -110,10 +110,10 @@
 
         <form class="composer" id="chatForm">
           <textarea id="messageInput" rows="1" placeholder="Tell me what is concerning you..." aria-label="Your message"></textarea>
-          <button type="button" class="voice-button" id="voiceAgentToggle" aria-label="Use voice agent" title="Use voice agent">Use voice agent</button>
+          <button type="button" class="voice-button" id="voiceAgentToggle" aria-label="Start voice consultation" title="Start voice consultation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0M12 17v4m-4 0h8"/></svg></button>
           <button type="submit" aria-label="Send message">Send</button>
         </form>
-        <p class="composer-help" id="voiceStatus" aria-live="polite">Choose Use voice agent for a full-screen, hands-free consultation.</p>
+        <p class="composer-help" id="voiceStatus" aria-live="polite">Your consultation stays here. Share only what feels comfortable.</p>
         <p class="disclaimer">Jyotish guidance is interpretive, not a guarantee. For medical, legal or financial decisions, consult a qualified professional.</p>
       </section>
     </section>
@@ -185,6 +185,6 @@
   </dialog>
   <script src="knowledge.js?v=2.0.0"></script>
   <script src="consultation-policy.js?v=5.1.0"></script>
-  <script src="app.js?v=5.14.0"></script>
+  <script src="app.js?v=5.15.0"></script>
 </body>
 </html>
