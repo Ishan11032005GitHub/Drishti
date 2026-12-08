@@ -51,7 +51,7 @@ function searchLocations(query) {
     lastLocationRequest = Date.now();
     const endpoint = new URL("https://geocoding-api.open-meteo.com/v1/search");
     endpoint.searchParams.set("name", query);
-    endpoint.searchParams.set("count", "8");
+    endpoint.searchParams.set("count", "20");
     endpoint.searchParams.set("language", "en");
     endpoint.searchParams.set("format", "json");
     const response = await fetch(endpoint, {
@@ -96,7 +96,23 @@ function searchLocations(query) {
             countryCode: String(item.country_code || "").toUpperCase(),
           };
         })
-        .filter(Boolean);
+        .filter(Boolean)
+        .sort((a, b) => {
+          const aIndia = a.countryCode === "IN" ? 1 : 0,
+            bIndia = b.countryCode === "IN" ? 1 : 0;
+          if (aIndia !== bIndia) return bIndia - aIndia;
+          const normalizedQuery = key,
+            aPrimary = a.label.split(",")[0].trim().toLowerCase(),
+            bPrimary = b.label.split(",")[0].trim().toLowerCase(),
+            aExact = aPrimary === normalizedQuery ? 1 : 0,
+            bExact = bPrimary === normalizedQuery ? 1 : 0;
+          if (aExact !== bExact) return bExact - aExact;
+          const aPrefix = aPrimary.startsWith(normalizedQuery) ? 1 : 0,
+            bPrefix = bPrimary.startsWith(normalizedQuery) ? 1 : 0;
+          if (aPrefix !== bPrefix) return bPrefix - aPrefix;
+          return a.label.localeCompare(b.label);
+        })
+        .slice(0, 8);
     locationCache.set(key, results);
     if (locationCache.size > 200)
       locationCache.delete(locationCache.keys().next().value);
