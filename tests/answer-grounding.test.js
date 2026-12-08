@@ -39,5 +39,14 @@ test('grounding fallback reports only calculated chart facts and verified timeli
   assert.match(answer,/Jupiter is in Virgo/);
   assert.match(answer,/Jan 25, 2027/);
   assert.match(answer,/Jun 26, 2027/);
-  assert.match(answer,/won't build on the earlier interpretation/);
+  assert.match(answer,/verified basis instead/);
+});
+
+test('career grounding fallback gives a useful concise reading instead of a mismatch dump',async()=>{
+  const chart=await calculateChart(profile,{rootDir,at:new Date('2026-12-01T00:00:00Z')}),payload={message:'I feel stuck in my career and want to understand the way forward.',chart},answer=buildVerifiedAnswer(payload,['unsupported model claim']);
+  assert.match(answer,/progress is likely to come through deliberate skill-building/);
+  assert.match(answer,/Mercury, the active Mahadasha lord until 2027-05-18/);
+  assert.match(answer,/Saturn is in Gemini in house 10 and retrograde/);
+  assert.match(answer,/D10 places Saturn/);
+  assert.doesNotMatch(answer,/I found a mismatch|won't build on the earlier interpretation/);
 });

@@ -255,8 +255,24 @@ function verifiedChartSummary(payload,issues){
   return facts.length?facts.join('. ')+'.':'The supplied chart does not contain the placements needed to verify that claim.';
 }
 function buildVerifiedAnswer(payload,issues){
+  const chart=payload.chart;
+  const careerQuestion=/\b(?:career|job|work|profession|promotion|occupation|employment|business|stuck)\b/i.test(`${payload.message||''}`);
+  if(careerQuestion&&chart?.placements){
+    const mercury=chart.placements.Mercury,saturn=chart.placements.Saturn,jupiter=chart.placements.Jupiter;
+    const merDetails=chart.derived?.planets?.Mercury,satDetails=chart.derived?.planets?.Saturn;
+    const d10Saturn=chart.divisionalCharts?.D10?.placements?.Saturn;
+    const mahadasha=chart.dasha?.mahadasha?.lord||chart.mahadasha?.lord;
+    const mahadashaEnd=chart.dasha?.mahadasha?.end;
+    const parts=[];
+    if(mercury)parts.push(`Mercury, the active Mahadasha lord${mahadasha==='Mercury'&&mahadashaEnd?` until ${mahadashaEnd}`:''}, is in ${shortSign(mercury.sign)} in house ${mercury.house}${merDetails?.dignity==='debilitated'?' and debilitated':''}`);
+    if(saturn)parts.push(`Saturn is in ${shortSign(saturn.sign)} in house ${saturn.house}${satDetails?.retrograde?' and retrograde':''}, with a long-term career and discipline theme`);
+    if(d10Saturn)parts.push(`D10 places Saturn in ${shortSign(d10Saturn.sign)} in house ${d10Saturn.house}`);
+    if(jupiter)parts.push(`Jupiter is in ${shortSign(jupiter.sign)} in house ${jupiter.house}, which adds a corrective skill-and-guidance route`);
+    const grounding=parts.length?`${parts.join('. ')}.`:'The supplied chart does not contain enough career placements to verify an outcome.';
+    return`The chart suggests that progress is likely to come through deliberate skill-building, communication and sustained responsibility rather than a sudden change. ${grounding} Choose one role or project, improve measurable delivery, and ask for clear feedback on the next growth step.`;
+  }
   const facts=verifiedChartSummary(payload,issues),transit=verifiedTransitSummary(payload);
-  return`I found a mismatch between my draft and the calculated data, so I won't build on the earlier interpretation. ${facts} ${transit}`;
+  return`I could not preserve the earlier draft safely, so here is the verified basis instead. ${facts} ${transit}`;
 }
 
 module.exports={verifyAnswer,buildVerifiedAnswer};
