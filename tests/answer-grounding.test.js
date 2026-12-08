@@ -50,3 +50,12 @@ test('career grounding fallback gives a useful concise reading instead of a mism
   assert.match(answer,/D10 places Saturn/);
   assert.doesNotMatch(answer,/I found a mismatch|won't build on the earlier interpretation/);
 });
+
+test('marriage grounding fallback explains delay without inventing timing',async()=>{
+  const chart=await calculateChart(profile,{rootDir,at:new Date('2026-12-01T00:00:00Z')}),payload={message:'I want guidance about marriage timing and the delays I am facing.',chart},answer=buildVerifiedAnswer(payload,['unsupported model claim']);
+  assert.match(answer,/The delays may reflect/);
+  assert.match(answer,/7th house lord is Jupiter/);
+  assert.match(answer,/D9 Saturn is in Taurus in house 1/);
+  assert.match(answer,/exact marriage date should not be inferred/);
+  assert.doesNotMatch(answer,/I found a mismatch|won't build on the earlier interpretation/);
+});

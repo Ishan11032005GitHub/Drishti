@@ -271,6 +271,20 @@ function buildVerifiedAnswer(payload,issues){
     const grounding=parts.length?`${parts.join('. ')}.`:'The supplied chart does not contain enough career placements to verify an outcome.';
     return`The chart suggests that progress is likely to come through deliberate skill-building, communication and sustained responsibility rather than a sudden change. ${grounding} Choose one role or project, improve measurable delivery, and ask for clear feedback on the next growth step.`;
   }
+  const marriageQuestion=/\b(?:marriage|married|partner|spouse|relationship|wedding|shaadi|delay)\b/i.test(`${payload.message||''}`);
+  if(marriageQuestion&&chart?.placements){
+    const seventhLords=Object.entries(chart.derived?.lordships||{}).filter(([,houses])=>houses.includes(7)).map(([planet])=>planet);
+    const seventh=chart.placements?.[seventhLords[0]];
+    const seventhDetails=seventhLords[0]?chart.derived?.planets?.[seventhLords[0]]:null;
+    const d9SpouseEvidence=chart.divisionalCharts?.D9?.placements?.[seventhLords[0]];
+    const d9Saturn=chart.divisionalCharts?.D9?.placements?.Saturn;
+    const parts=[];
+    if(seventhLords.length&&seventh)parts.push(`the 7th house lord is ${seventhLords.join(' and ')}, placed in D1 in ${shortSign(seventh.sign)} in house ${seventh.house}${seventhDetails?.dignity==='debilitated'?' and debilitated':''}`);
+    if(d9SpouseEvidence)parts.push(`D9 places ${seventhLords[0]} in ${shortSign(d9SpouseEvidence.sign)} in house ${d9SpouseEvidence.house}`);
+    if(d9Saturn)parts.push(`D9 Saturn is in ${shortSign(d9Saturn.sign)} in house ${d9Saturn.house}`);
+    const grounding=parts.length?`${parts.join('. ')}.`:'The supplied chart does not contain enough marriage placements to verify timing.';
+    return`The delays may reflect a period that needs clearer commitments and realistic timing rather than an assured or doomed marriage outcome. ${grounding} An exact marriage date should not be inferred from a snapshot alone; the relevant Dasha and a verified timeline would need to support it. What has been delaying things most: a specific proposal, family decisions, finances or uncertainty between you and the other person?`;
+  }
   const facts=verifiedChartSummary(payload,issues),transit=verifiedTransitSummary(payload);
   return`I could not preserve the earlier draft safely, so here is the verified basis instead. ${facts} ${transit}`;
 }
