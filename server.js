@@ -190,6 +190,17 @@ function readJson(req) {
   });
 }
 async function handleApi(req, res, url) {
+  if (
+    !db &&
+    /^\/api\/(?:auth|profiles|consultations)(?:\/|$)/.test(url.pathname)
+  ) {
+    return json(res, 503, {
+      ok: false,
+      code: "ACCOUNT_STORAGE_NOT_CONFIGURED",
+      error:
+        "Account sign-in and cross-device chat history are unavailable because production database storage is not configured. This browser can still save chats locally.",
+    });
+  }
   if (req.method === "GET" && url.pathname === "/api/locations") {
     const query = String(url.searchParams.get("q") || "").trim();
     if (query.length < 2) return json(res, 200, { ok: true, locations: [] });
