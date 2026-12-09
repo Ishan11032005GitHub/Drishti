@@ -188,3 +188,23 @@ html[data-theme="dark"] .message.system .bubble{background:#3a3025;border-left-c
   .chart-summary .chart-open+.chart-open{margin-left:5px}
   .consultation-evidence{margin:3px 10px;padding:5px 8px;font-size:.72rem}
 }
+
+/* Keep personalized chart context beside the conversation, like a chat workspace. */
+.profile-panel>.profile-summary,
+.profile-panel>.chart-summary{width:100%;flex:0 0 auto;margin:0;padding:11px;border:1px solid #e6e2e8;border-radius:12px;background:#fff;color:#39323e}
+.profile-panel>.profile-summary{white-space:normal;line-height:1.45;font-size:.76rem}
+.profile-panel>.chart-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:6px}
+.profile-panel>.chart-summary[hidden]{display:none}
+.profile-panel .chart-chip{min-width:0;padding:7px 8px;border-color:#ebe6ee;border-radius:9px;background:#f8f6f9;color:#514759;line-height:1.3;white-space:normal;overflow-wrap:anywhere}
+.profile-panel .chart-chip:nth-last-of-type(1):nth-of-type(odd){grid-column:1/-1}
+.profile-panel .chart-summary .chart-open{width:100%;height:auto;min-height:40px;grid-column:span 1;justify-content:center;margin:0;padding:8px 6px;border-radius:9px;background:#eee7f2;color:#56355e;font-size:.74rem;white-space:normal}
+.profile-panel .chart-summary .chart-open+.chart-open{margin:0}
+.profile-panel .session-manager{min-height:0}
+.messages{width:min(1120px,100%)}
+.bubble{max-width:min(860px,90%);font-size:.94rem}
+.quick-prompts{width:min(1120px,100%)}
+.composer,.composer-help,.disclaimer{width:min(1120px,calc(100% - 56px))}
+html[data-theme="dark"] .profile-panel>.profile-summary,
+html[data-theme="dark"] .profile-panel>.chart-summary{border-color:#3e4148;background:#25282d;color:#e8e4ea}
+html[data-theme="dark"] .profile-panel .chart-chip{border-color:#41454c;background:#30343a;color:#e8e4ea}
+html[data-theme="dark"] .profile-panel .chart-summary .chart-open{background:#38313d;color:#f1e8f4}
