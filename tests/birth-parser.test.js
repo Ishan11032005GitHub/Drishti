@@ -30,3 +30,12 @@ test('name, date, time and place are all required and asked for first',()=>{
   for(const text of ['Asha Verma, 11 March 2005, 7:20 PM, Raipur','my name is Asha, born 11 March 2005 at 7:20 PM in Raipur','I am Asha Verma, 11/03/2005 19:20 Raipur']){const r=B.parse(text);assert.deepEqual(B.missing(r),[],text);assert.match(r.name,/^Asha/);assert.equal(r.place,'Raipur')}
   assert.match(B.askMissing(B.parse('11 March 2005, 7:20 PM, Raipur')),/still need your name/);
 });
+
+test('name before date without commas, and names starting with "In"',()=>{
+  const out=require('../birth-parser.js').parse('Inder Arora 05 Dec 1988 8:50 PM Delhi',{});
+  assert.equal(out.name,'Inder Arora');assert.equal(out.place,'Delhi');assert.equal(out.dob,'1988-12-05');assert.equal(out.time,'20:50');
+});
+test('multi-line birth message with a village and state',()=>{
+  const out=require('../birth-parser.js').parse('12th June, 2007\n11:30 P.M.\nAnurag\nEkangarsrai, Bihar, India',{});
+  assert.equal(out.name,'Anurag');assert.equal(out.place,'Ekangarsrai, Bihar, India');assert.equal(out.time,'23:30');
+});

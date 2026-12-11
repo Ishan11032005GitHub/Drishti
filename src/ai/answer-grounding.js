@@ -257,8 +257,53 @@ function verifiedChartSummary(payload,issues){
   }
   return facts.length?facts.join(' '):"Your chart doesn't carry the placements I'd need to answer that precisely, so I'd rather not guess.";
 }
+const SIGN_TRAITS={Aries:'direct, energetic and quick to act',Taurus:'steady, sensual and security-minded',Gemini:'curious, talkative and adaptable',Cancer:'protective, emotional and home-oriented',Leo:'warm, proud and natural at leading',Virgo:'analytical, practical and detail-focused',Libra:'balanced, diplomatic and relationship-minded',Scorpio:'intense, private and transformative',Sagittarius:'optimistic, freedom-loving and philosophical',Capricorn:'disciplined, ambitious and patient',Aquarius:'independent, unconventional and idea-driven',Pisces:'imaginative, empathetic and intuitive'};
+const DIGNITY_TEXT={exalted:'exalted, so it works at its strongest',debilitated:'debilitated, so results come through effort',moolatrikona:'in a very comfortable sign',own:'in its own sign, so it feels at home'};
+function overviewIntent(message){return/\b(?:tell (?:me )?(?:something |more )?about (?:the )?(?:native|me|myself)|about the native|overview|describe (?:me|myself|the native)|personality|who am i|summary of (?:my )?(?:chart|kundli)|chart (?:reading|summary)|my (?:kundli|chart)\b|basics|general reading|full reading|complete reading|in lay\w*|describ\w* (?:of )?(?:me|myself)|description of (?:me|myself)|tell me (?:abt|about) (?:me|myself)|abt (?:me|myself))/i.test(String(message||''))}
+function transitBullets(payload){
+  const request=payload.requestedTransits||{},snapshot=request.snapshots?.[0]||payload.transit||request,placements=snapshot?.placements;
+  if(!placements)return null;
+  const date=String(snapshot.targetUtc||'').slice(0,10),names=['Saturn','Jupiter','Rahu','Ketu','Mars'].filter(name=>placements[name]);
+  if(!names.length)return null;
+  return{date,lines:names.map(name=>{const p=placements[name];return`- **${name}** is in ${shortSign(p.sign)}${Number.isInteger(p.natalLagnaHouse)?`, which is your ${HOUSE_ORDINALS[p.natalLagnaHouse]} house counted from the Lagna`:''}${Number.isFinite(p.longitudeSpeed)&&p.longitudeSpeed<0?' (moving retrograde)':''}`})};
+}
+function buildOverview(payload){
+  const chart=payload.chart;if(!chart?.placements||!chart.ascendant)return null;
+  const asc=shortSign(chart.ascendant.sign),sun=chart.placements.Sun,moon=chart.placements.Moon;
+  const lines=[];
+  lines.push('**Your chart at a glance**');
+  lines.push(`- **Lagna (rising sign):** ${chart.ascendant.sign}${chart.ascendant.degree!==undefined?` at ${chart.ascendant.degree}°`:''} — how you come across and approach life`);
+  if(sun)lines.push(`- **Sun:** ${sun.sign}${Number.isInteger(sun.house)?`, house ${sun.house}`:''} — your core self and sense of purpose`);
+  if(moon||chart.moonSign)lines.push(`- **Moon:** ${chart.moonSign||moon.sign}${chart.nakshatra?.name?`, ${chart.nakshatra.name} pada ${chart.nakshatra.pada}`:''}${Number.isInteger(moon?.house)?`, house ${moon.house}`:''} — your emotional nature`);
+  const md=chart.mahadasha||chart.dasha?.mahadasha,ad=chart.dasha?.antardasha;
+  if(md?.lord)lines.push(`- **Current Mahadasha:** ${md.lord} (${md.start} to ${md.end})${ad?.lord?`, with ${ad.lord} Antardasha`:''}`);
+  const notable=[];
+  for(const name of PLANETS){
+    const p=chart.placements[name],d=chart.derived?.planets?.[name];if(!p)continue;
+    const flags=[];
+    if(d?.exaltationSignIndex!==undefined&&d?.dignity&&DIGNITY_TEXT[d.dignity])flags.push(DIGNITY_TEXT[d.dignity]);
+    else if(d?.dignity&&DIGNITY_TEXT[d.dignity])flags.push(DIGNITY_TEXT[d.dignity]);
+    if(d?.retrograde&&name!=='Rahu'&&name!=='Ketu')flags.push('retrograde, so it works more inwardly and slowly');
+    if(d?.combust)flags.push('close to the Sun (combust), which can dim its expression');
+    if(flags.length)notable.push(`- **${name}** in ${shortSign(p.sign)}${Number.isInteger(p.house)?` (house ${p.house})`:''}: ${flags.join('; ')}`);
+  }
+  for(const ex of (chart.derived?.exchanges||[]).slice(0,2))notable.push(`- **${ex.planets.join(' and ')}** exchange signs, which ties their themes closely together`);
+  for(const y of (chart.derived?.yogas||[]).slice(0,2))notable.push(`- **${y.name}** — formed by ${y.formingPlanet||'the chart'}${y.sourceHouse&&y.placementHouse?` (house ${y.sourceHouse} lord in house ${y.placementHouse})`:''}. A yoga is a potential; whether it delivers depends on the periods running`);
+  if(notable.length){lines.push('','**Notable placements**',...notable.slice(0,6))}
+  const sentence=[];
+  const asTrait=SIGN_TRAITS[asc];if(asTrait)sentence.push(`With ${asc} rising, you tend to come across as ${asTrait}.`);
+  const sunSign=sun?shortSign(sun.sign):'',moonSign=shortSign(chart.moonSign||moon?.sign);
+  if(SIGN_TRAITS[sunSign])sentence.push(`Your ${sunSign} Sun adds a core that is ${SIGN_TRAITS[sunSign]}.`);
+  if(SIGN_TRAITS[moonSign])sentence.push(`And ${/^[AEIOU]/.test(moonSign)?'an':'a'} ${moonSign} Moon means that emotionally you are ${SIGN_TRAITS[moonSign]}.`);
+  if(sentence.length)lines.push('','**What this suggests**',sentence.join(' '));
+  const transit=transitBullets(payload);
+  if(transit)lines.push('',`**Transits right now${transit.date?` (${transit.date})`:''}**`,...transit.lines);
+  lines.push('','Pushback: these are tendencies from traditional rules, not certainties. Your choices and circumstances decide how they play out.','','Want me to go deeper into career, relationships or the timing of your current Dasha?');
+  return lines.join('\n');
+}
 function buildVerifiedAnswer(payload,issues){
   const chart=payload.chart;
+  if(overviewIntent(payload.message)&&!/\b(?:career|job|marriage|married|relationship)\b/i.test(payload.message||'')){const overview=buildOverview(payload);if(overview)return overview}
   const careerQuestion=/\b(?:career|job|work|profession|promotion|occupation|employment|business|stuck)\b/i.test(`${payload.message||''}`);
   if(careerQuestion&&chart?.placements){
     const mercury=chart.placements.Mercury,saturn=chart.placements.Saturn,jupiter=chart.placements.Jupiter;

@@ -220,8 +220,8 @@ function advancedReasoning(text){const chart=state.chart;if(!chart)return'';cons
   return''}
 function saveMessage(text,role){const turn={role,text,at:new Date().toISOString()};session.turns.push(turn);session.turns=session.turns.slice(-120);persist();syncMessage(turn)}
 function createMessageRow(role,meta){const row=document.createElement('div');row.className=`message ${role==='user'?'user':role==='system'?'system':'guide'}`;if(role!=='user'){const avatar=document.createElement('div');avatar.className='avatar-small';avatar.textContent=role==='system'?'i':'D';row.appendChild(avatar)}const bubble=document.createElement('div');bubble.className='bubble';if(role!=='user'&&meta){const small=document.createElement('span');small.className='message-meta';small.textContent=meta;bubble.appendChild(small)}row.appendChild(bubble);return{row,bubble}}
-function addMessage(text,role='guide',meta='',save=true){const{row,bubble}=createMessageRow(role,role==='user'?'':meta),content=document.createTextNode(text);bubble.insertBefore(content,bubble.firstChild);messages.appendChild(row);messages.scrollTop=messages.scrollHeight;if(role==='user')$('#quickPrompts').hidden=true;if(save)saveMessage(text,role)}
-function addTypedMessage(text,role='guide',meta='',save=true){const{row,bubble}=createMessageRow(role,''),content=document.createTextNode('');bubble.setAttribute('aria-live','off');bubble.appendChild(content);messages.appendChild(row);const chunks=String(text).match(/\S+\s*/g)||[String(text)],pace=Math.max(18,Math.min(32,34-chunks.length*.12)),follow=messages.scrollHeight-messages.scrollTop-messages.clientHeight<100;messages.scrollTop=messages.scrollHeight;return new Promise(resolve=>{let index=0;const reveal=()=>{const chunk=chunks[index++];content.appendData(chunk);if(follow)messages.scrollTop=messages.scrollHeight;if(index<chunks.length){const pause=/[.!?]\s*$/.test(chunk)?115:/[,;:]\s*$/.test(chunk)?45:0;setTimeout(reveal,pace+pause);return}if(role!=='user'&&meta){const small=document.createElement('span');small.className='message-meta';small.textContent=meta;bubble.appendChild(small)}bubble.removeAttribute('aria-live');if(save)saveMessage(text,role);resolve(row)};reveal()})}
+function addMessage(text,role='guide',meta='',save=true){const{row,bubble}=createMessageRow(role,role==='user'?'':meta),content=role!=='user'&&window.DrishtiFormat?.isRich(text)?DrishtiFormat.render(text):document.createTextNode(text);bubble.insertBefore(content,bubble.firstChild);messages.appendChild(row);messages.scrollTop=messages.scrollHeight;if(role==='user')$('#quickPrompts').hidden=true;if(save)saveMessage(text,role)}
+function addTypedMessage(text,role='guide',meta='',save=true){if(role!=='user'&&window.DrishtiFormat?.isRich(text)){const{row,bubble}=createMessageRow(role,meta);bubble.insertBefore(DrishtiFormat.render(text),bubble.firstChild);messages.appendChild(row);messages.scrollTop=messages.scrollHeight;if(save)saveMessage(text,role);return Promise.resolve(row)}const{row,bubble}=createMessageRow(role,''),content=document.createTextNode('');bubble.setAttribute('aria-live','off');bubble.appendChild(content);messages.appendChild(row);const chunks=String(text).match(/\S+\s*/g)||[String(text)],pace=Math.max(18,Math.min(32,34-chunks.length*.12)),follow=messages.scrollHeight-messages.scrollTop-messages.clientHeight<100;messages.scrollTop=messages.scrollHeight;return new Promise(resolve=>{let index=0;const reveal=()=>{const chunk=chunks[index++];content.appendData(chunk);if(follow)messages.scrollTop=messages.scrollHeight;if(index<chunks.length){const pause=/[.!?]\s*$/.test(chunk)?115:/[,;:]\s*$/.test(chunk)?45:0;setTimeout(reveal,pace+pause);return}if(role!=='user'&&meta){const small=document.createElement('span');small.className='message-meta';small.textContent=meta;bubble.appendChild(small)}bubble.removeAttribute('aria-live');if(save)saveMessage(text,role);resolve(row)};reveal()})}
 function showTyping(){const row=document.createElement('div');row.className='message guide';row.id='typing';row.setAttribute('aria-label','Drishti is replying');row.innerHTML='<div class="avatar-small">D</div><div class="bubble"><div class="typing"><i></i><i></i><i></i></div></div>';messages.appendChild(row);messages.scrollTop=messages.scrollHeight}
 function rashiContext(){const key=(state.sign||'').split(' ')[0].toLowerCase(),r=KB.rashis[key];if(!r)return'';return`Raashi lens: ${state.sign} is associated in the scenario bank with ${r.strength}. The pattern to watch is ${r.watch}. This is general Raashi context, not a conclusion about your complete Kundli.`}
 function chartStatus(){if(state.chart?.ascendant&&state.chart?.placements)return`Your personal Kundli is active: ${state.chart.ascendant.sign} Lagna, ${state.chart.moonSign} Moon and ${state.chart.mahadasha?.lord||'calculated'} Mahadasha. The interpretation below uses these calculated placements.`;return'I can discuss this generally, but I don’t have calculated chart data for personal astrological timing. If you want a chart-based reading, you can ask me to calculate your Kundli.'}
@@ -313,13 +313,22 @@ async function retryFetch(url,options={},{tries=3,timeout=30000}={}){
 }
 async function resolveBirthplace(birth){
   if(birth.latitude!==undefined&&birth.longitude!==undefined)return{label:birth.place,latitude:birth.latitude,longitude:birth.longitude,timeZone:''};
-  const parts=String(birth.place).split(',').map(part=>part.trim()).filter(Boolean),rest=parts.slice(1).join(' ').toLowerCase();
-  const response=await retryFetch(`/api/locations?q=${encodeURIComponent(parts[0]||birth.place)}`,{},{tries:3,timeout:25000}),data=await response.json().catch(()=>({}));
-  if(!response.ok||!data.ok)throw Error(data.error||'City search is unavailable right now.');
-  const list=[...(data.locations||[])].sort((a,b)=>(String(b.countryCode||'').toUpperCase()==='IN')-(String(a.countryCode||'').toUpperCase()==='IN'));
-  const match=(rest&&list.find(item=>rest.split(/\s+/).every(word=>String(item.label).toLowerCase().includes(word))))||list[0];
-  return match?{label:match.label,latitude:Number(match.latitude),longitude:Number(match.longitude),timeZone:match.timeZone||''}:null;
+  const parts=String(birth.place).split(',').map(part=>part.trim()).filter(Boolean).filter(part=>!/^india$/i.test(part)||parts0(birth.place).length===1);
+  const candidates=parts.length?parts:[String(birth.place).trim()];
+  let failure=null;
+  for(let index=0;index<candidates.length;index+=1){
+    const query=candidates[index],rest=candidates.slice(index+1).join(' ').toLowerCase();
+    let data;
+    try{const response=await retryFetch(`/api/locations?q=${encodeURIComponent(query)}`,{},{tries:3,timeout:25000});data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw Error(data.error||'City search is unavailable right now.')}
+    catch(error){failure=error;continue}
+    const list=[...(data.locations||[])].sort((a,b)=>(String(b.countryCode||'').toUpperCase()==='IN')-(String(a.countryCode||'').toUpperCase()==='IN'));
+    const match=(rest&&list.find(item=>rest.split(/\s+/).every(word=>String(item.label).toLowerCase().includes(word))))||list[0];
+    if(match)return{label:match.label,latitude:Number(match.latitude),longitude:Number(match.longitude),timeZone:match.timeZone||'',approximate:index>0||Boolean(match.approximate),asked:candidates[0]};
+  }
+  if(failure)throw failure;
+  return null;
 }
+const parts0=value=>String(value).split(',').map(part=>part.trim()).filter(Boolean);
 async function handleBirthChat(clean,parsed){
   try{
     if(wantsKundli(clean)&&!parsed.dob&&!awaitingBirth&&!parsed.time&&!parsed.place&&hasCompleteNative(state)){populateProfileForm();$('#birthForm').requestSubmit();return true}
@@ -332,6 +341,7 @@ async function handleBirthChat(clean,parsed){
     const changed=birth.dob!==state.dob||birth.time!==state.time||location.label!==state.place;
     populateProfileForm();$('#fullName').value=birth.name||state.name||'';$('#dob').value=birth.dob;$('#birthTime').value=birth.time;$('#birthPlace').value=location.label;selectedBirthplace=location;
     if(changed){$('#lagna').value='';$('#sunSign').value='';$('#raashi').value=''}
+    if(location.approximate)addMessage(`I couldn’t find “${location.asked}” on the map, so I’m using ${location.label} as the closest reference. The planets will be accurate; the rising sign can shift slightly for a very different location, so send exact coordinates (like “25.59, 85.13”) if you want it precise.`,'guide','Kundli');
     addMessage(`Got it — ${birth.dob}, ${birth.time}, ${location.label}. Calculating your Kundli now…`,'guide','Kundli');
     $('#birthForm').requestSubmit();return true;
   }catch(error){console.error('Drishti chat Kundli error',error);awaitingBirth=false;await deliverAssistantReply('I could not calculate the Kundli from that message. Please check the date, time and place and send them again.',clean,'Kundli details');return true}

@@ -8,6 +8,8 @@ const {
 } = require("./src/astrology/chart-engine");
 const { ValidationError } = require("./src/contracts/chart-contract");
 const { CITIES } = require("./src/astrology/constants");
+const { fallbackSearch } = require("./src/astrology/geo-fallback");
+const { stateCapital } = require("./src/astrology/state-capitals");
 const { FEATURES } = require("./src/config/features");
 const { loadConfig } = require("./src/platform/config");
 const { createDatabase } = require("./src/platform/database");
@@ -137,10 +139,15 @@ function builtInLocations(query) {
     }));
 }
 async function searchLocations(query) {
+  const capital = stateCapital(query);
+  if (capital) return [capital];
   let failure = null;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      return await searchLocationsRemote(query);
+      const found = await searchLocationsRemote(query);
+      if (found.length) return found;
+      failure = null;
+      break;
     } catch (error) {
       failure = error;
       await new Promise((resolve) => setTimeout(resolve, 400));
@@ -148,6 +155,9 @@ async function searchLocations(query) {
   }
   const local = builtInLocations(query);
   if (local.length) return local;
+  const worldwide = await fallbackSearch(query);
+  if (worldwide.length) return worldwide;
+  if (!failure) return [];
   throw Object.assign(
     new Error("City search is temporarily unavailable. Please try again in a moment."),
     { statusCode: failure?.statusCode || 502 },

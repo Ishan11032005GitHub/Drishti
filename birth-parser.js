@@ -34,7 +34,7 @@ const FILLER_WORD=/^(?:my|i|was|the|a|an|of|is|are|for|me|and)$/i;
 function cleanPlace(value){
   let p=String(value||'').replace(/\s+/g,' ').trim();
   p=p.replace(/\s+(?:on|at|dob|date|time|tob|and|my|please|pls|kindly|thanks|thank|give|tell|show|can|could|would|what|whats|how|why|when|need|want|let|read|reading|analy[sz]e|explain|predict|check|do|also|then|so|now|overall|full|complete)\b.*$/i,'');
-  p=p.replace(/^(?:is|in|at|=|:|-|–)\s*/i,'').replace(/[\s.,;:!?'"-]+$/,'').replace(/^[\s.,;:'"-]+/,'');
+  p=p.replace(/^(?:(?:is|in|at)\s+|[=:\-–]\s*)/i,'').replace(/[\s.,;:!?'"-]+$/,'').replace(/^[\s.,;:'"-]+/,'');
   if(!p||p.length<2||p.length>80||/\d{3,}/.test(p)||/\?/.test(p))return '';
   if(p.split(' ').length>7)return '';
   return p;
@@ -55,6 +55,10 @@ function parse(text,options={}){
     const lead=/^\s*([A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z][A-Za-z.'-]*){0,3})\s*[,;:-]\s*(?=\S)/.exec(work);
     if(lead&&!NOT_NAME.test(lead[1])&&lead[1].split(/\s+/).every(w=>!FILLER_WORD.test(w))&&(out.dob||out.time||out.latitude!==undefined)){out.name=lead[1].trim();work=work.replace(lead[0],' ')}
   }
+  if(!out.name&&(out.dob||out.time)){
+    const pre=/^\s*([A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z][A-Za-z.'-]*)?)\s+(?=\d)/.exec(raw);
+    if(pre&&!NOT_NAME.test(pre[1])&&pre[1].split(/\s+/).every(w=>!FILLER_WORD.test(w))){out.name=pre[1].trim();work=work.replace(pre[1],' ')}
+  }
   const labeled=/(?:birth\s*place|place\s*of\s*birth|pob|place|city|location|born\s+(?:in|at)|birth\s*city)\s*(?:is|=|:|-|–)?\s*([^\n;|]+)/i.exec(work);
   if(labeled){const place=cleanPlace(labeled[1]);if(place)out.place=place}
   if(!out.place&&(out.dob||out.time||out.latitude!==undefined)){
@@ -69,6 +73,26 @@ function parse(text,options={}){
   if(!out.dob&&!out.time&&out.latitude===undefined&&!out.place&&!out.name&&options.awaiting){
     const bare=raw.replace(/[.!]+$/,'').trim();
     if(/^[\p{L}\s,.'-]+$/u.test(bare)&&bare.split(/\s+/).length<=7){const place=cleanPlace(bare.replace(/^(?:it\s+is|it'?s|its|is|in|at|from|born\s+(?:in|at)|my\s+birth\s*place\s+is)\s+/i,''));if(place)out.place=place}
+  }
+  if(/\n/.test(raw.trim())){
+    const lines=raw.split(/\n+/).map(line=>line.trim()).filter(Boolean),found={};
+    for(const original of lines){
+      let line=original.replace(/^[-•*\d.)\s]+(?=[A-Za-z])/,'');let label='';
+      const lm=/^(name\w?|full\s*name|dob|date(?:\s*of\s*birth)?|birth\s*date|time(?:\s*of\s*birth)?|birth\s*time|tob|place(?:\s*of\s*birth)?|birth\s*place|pob|city|location)\b\s*[:;=\-–]*\s*/i.exec(line);
+      if(lm){label=lm[1].toLowerCase();line=line.slice(lm[0].length)}
+      const d=findDate(line);if(d)line=line.slice(0,d.start)+' '+line.slice(d.end);
+      const t=findTime(line);if(t)line=line.slice(0,t.start)+' '+line.slice(t.end);
+      line=line.replace(/[\s,;:.-]+$/,'').replace(/^[\s,;:.-]+/,'').trim();
+      if(!line||/^\d+$/.test(line)||/^\d{1,2}\s*\.\s*\d{2}$/.test(line))continue;
+      if(/^name/.test(label)||/^full/.test(label)){found.name=line;continue}
+      if(/^(?:place|birth\s*place|pob|city|location)/.test(label)){const place=cleanPlace(line);if(place)found.place=place;continue}
+      if(label)continue;
+      const words=line.split(/\s+/);
+      if(!found.name&&!/,/.test(line)&&words.length<=4&&/^[\p{L}][\p{L}.'-]*(?:\s+[\p{L}][\p{L}.'-]*)*$/u.test(line)&&!NOT_NAME.test(line)&&lines.length>=3){found.name=line;continue}
+      if(!found.place){const place=cleanPlace(line);if(place&&/\p{L}/u.test(place))found.place=place}
+    }
+    if(found.name)out.name=found.name;
+    if(found.place&&out.latitude===undefined)out.place=found.place;
   }
   out.found=['dob','time','place','name'].filter(key=>out[key]).length;
   return out;
