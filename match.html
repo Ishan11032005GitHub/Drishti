@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kundli Matching · Jeevaniti Drishti</title>
+<style>
+:root{--p:#4a235f;--bg:#faf6fb;--card:#fff;--ink:#2a2230;--mut:#7a6a80;--line:#eadfe9}
+@media(prefers-color-scheme:dark){:root{--bg:#171220;--card:#231b2e;--ink:#eee5f1;--mut:#b5a5bb;--line:#3b2f47;--p:#c9a2dd}}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:18px clamp(16px,5vw,40px);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+header b{letter-spacing:.14em;color:var(--p)}header a{color:var(--p);text-decoration:none;font-size:.9rem}
+main{max-width:960px;margin:auto;padding:28px clamp(16px,5vw,40px)}h1{margin:0 0 6px;font-size:1.7rem}p.sub{color:var(--mut);margin:0 0 22px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:720px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}.card h2{margin:0 0 12px;font-size:1.05rem;color:var(--p)}
+label{display:block;font-size:.8rem;color:var(--mut);margin:10px 0 4px}input{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--ink);font:inherit}
+button{margin-top:18px;width:100%;padding:14px;border:0;border-radius:12px;background:var(--p);color:#fff;font:inherit;font-weight:600;cursor:pointer}@media(prefers-color-scheme:dark){button{color:#171220}}
+button:disabled{opacity:.6}#err{color:#b3261e;margin-top:12px;min-height:1.2em}
+#out{margin-top:26px}.score{display:flex;align-items:center;gap:20px;flex-wrap:wrap}.ring{width:120px;height:120px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:1.6rem;background:conic-gradient(var(--p) calc(var(--pct)*1%),var(--line) 0)}
+.ring span{width:94px;height:94px;border-radius:50%;background:var(--card);display:grid;place-items:center}.verdict{font-size:1.3rem;font-weight:700}
+table{width:100%;border-collapse:collapse;margin-top:14px;font-size:.92rem}td,th{padding:9px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.bar{height:8px;background:var(--line);border-radius:6px;overflow:hidden;min-width:70px}.bar i{display:block;height:100%;background:var(--p)}
+.note{background:rgba(180,120,200,.12);border-radius:10px;padding:10px 12px;margin:8px 0;font-size:.9rem}.fine{color:var(--mut);font-size:.8rem;margin-top:18px}
+</style></head><body>
+<header><b>JEEVANITI DRISHTI</b><a href="/">← Back to chat</a></header>
+<main>
+<h1>Kundli Matching</h1><p class="sub">Free Ashtakoota (36 guna) match from both birth charts.</p>
+<form id="f"><div class="grid">
+<div class="card"><h2>Boy</h2><label>Name</label><input name="bn" required><label>Date of birth</label><input name="bd" type="date" required><label>Time of birth</label><input name="bt" type="time" required><label>Birthplace (city, state)</label><input name="bp" required placeholder="Raipur, Chhattisgarh"></div>
+<div class="card"><h2>Girl</h2><label>Name</label><input name="gn" required><label>Date of birth</label><input name="gd" type="date" required><label>Time of birth</label><input name="gt" type="time" required><label>Birthplace (city, state)</label><input name="gp" required placeholder="Patna, Bihar"></div>
+</div><button id="go" type="submit">Match kundlis</button><div id="err" role="alert"></div></form>
+<div id="out"></div>
+<p class="fine">Traditional guidance, not a guarantee. Vashya and Yoni use simplified tables. For a marriage decision, consult a qualified astrologer.</p>
+</main><script src="match.js?v=1.0.0"></script></body></html>
