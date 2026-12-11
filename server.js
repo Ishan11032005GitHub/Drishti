@@ -8,6 +8,7 @@ const {
 } = require("./src/astrology/chart-engine");
 const { ValidationError } = require("./src/contracts/chart-contract");
 const { CITIES } = require("./src/astrology/constants");
+const { match: matchKundli } = require("./src/astrology/matching");
 const { searchOffline } = require("./src/astrology/offline-cities");
 const { fallbackSearch } = require("./src/astrology/geo-fallback");
 const { stateCapital } = require("./src/astrology/state-capitals");
@@ -165,6 +166,26 @@ async function searchLocations(query) {
     new Error("City search is temporarily unavailable. Please try again in a moment."),
     { statusCode: failure?.statusCode || 502 },
   );
+}
+
+function zoneOffset(dob, time, timeZone) {
+  try {
+    const [y, m, d] = dob.split("-").map(Number), [h, mi] = time.split(":").map(Number), anchor = Date.UTC(y, m - 1, d, h, mi);
+    const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(anchor)).map((p) => [p.type, p.value]));
+    return (Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute) - anchor) / 3600000;
+  } catch { return 5.5; }
+}
+async function chartForPerson(person, label) {
+  const name = String(person?.name || label).slice(0, 80), dob = String(person?.dob || ""), time = String(person?.time || ""), place = String(person?.place || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || !/^\d{2}:\d{2}$/.test(time) || !place)
+    throw Object.assign(new Error(`${label}: name, date, time and place are all needed.`), { statusCode: 422 });
+  let found = null;
+  for (const part of place.split(",").map((x) => x.trim()).filter(Boolean)) {
+    try { found = (await searchLocations(part))[0]; } catch { /* try next part */ }
+    if (found) break;
+  }
+  if (!found) throw Object.assign(new Error(`${label}: I couldn't find the birthplace "${place}".`), { statusCode: 422 });
+  return calculateChart({ name, dob, time, place: found.label, latitude: found.latitude, longitude: found.longitude, utcOffset: zoneOffset(dob, time, found.timeZone || "Asia/Kolkata") }, { rootDir: ROOT });
 }
 async function initializePlatform() {
   if (!db) return null;
@@ -357,6 +378,17 @@ async function handleApi(req, res, url) {
         error: error.message,
         details: error.details || [],
       });
+    }
+    return true;
+  }
+  if (req.method === "POST" && url.pathname === "/api/matching") {
+    try {
+      const input = await readJson(req);
+      const [boy, girl] = await Promise.all([chartForPerson(input.boy, "Boy"), chartForPerson(input.girl, "Girl")]);
+      json(res, 200, { ok: true, result: matchKundli(boy, girl), boy: { name: input.boy.name || "Boy", lagna: boy.ascendant?.sign }, girl: { name: input.girl.name || "Girl", lagna: girl.ascendant?.sign } });
+    } catch (error) {
+      console.error("/api/matching", error.message);
+      json(res, error.statusCode || 400, { ok: false, error: error.message });
     }
     return true;
   }

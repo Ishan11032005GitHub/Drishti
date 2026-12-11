@@ -53,3 +53,12 @@ test('offline city search covers world cities',()=>{
   assert.equal(searchOffline('Lisbon')[0].timeZone,'Europe/Lisbon');
   assert.ok(searchOffline('São Paulo').length>0);
 });
+
+test('ashtakoota matching totals and flags doshas',()=>{
+  const {match}=require('../src/astrology/matching');
+  const chart=(moonSign,nak,marsHouse=3)=>({moonSign,nakshatra:{name:nak},placements:{Mars:{house:marsHouse}}});
+  const r=match(chart('Aries','Ashwini'),chart('Aries','Ashwini'));
+  assert.equal(r.max,36);assert.equal(r.kootas.find(k=>k.name==='Nadi').score,0);
+  const good=match(chart('Aries','Ashwini'),chart('Taurus','Rohini'));
+  assert.ok(good.total>0&&good.total<=36);assert.equal(good.kootas.length,8);
+});

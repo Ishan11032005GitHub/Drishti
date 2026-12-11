@@ -8,7 +8,7 @@ ENV NODE_ENV=production PORT=8081
 WORKDIR /app
 RUN useradd --system --uid 10001 --create-home jeevaniti
 COPY --from=dependencies /app/node_modules ./node_modules
-COPY --chown=jeevaniti:jeevaniti package.json server.js index.html app.js birth-parser.js mode-bridge.js chat-format.js report.js knowledge.js consultation-policy.js styles.css ./
+COPY --chown=jeevaniti:jeevaniti package.json server.js index.html app.js birth-parser.js mode-bridge.js chat-format.js report.js match.html match.js knowledge.js consultation-policy.js styles.css ./
 COPY --chown=jeevaniti:jeevaniti src ./src
 COPY --chown=jeevaniti:jeevaniti migrations ./migrations
 COPY --chown=jeevaniti:jeevaniti scripts ./scripts
