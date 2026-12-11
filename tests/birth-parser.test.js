@@ -14,3 +14,8 @@ for(const [text,expected] of cases)test(`parses: ${text}`,()=>{const result=B.pa
 test('bare replies are read as the missing birthplace only while awaiting details',()=>{assert.equal(B.parse('Raipur',{awaiting:true}).place,'Raipur');assert.equal(B.parse("it is in Lucknow, Uttar Pradesh",{awaiting:true}).place,'Lucknow, Uttar Pradesh');assert.equal(B.parse('Raipur').place,undefined)});
 test('ordinary questions are not mistaken for birth details',()=>{const result=B.parse('will I get a job in 2026? my career is stuck');assert.equal(result.dob,undefined);assert.equal(result.place,undefined)});
 test('details accumulate across messages and the missing list shrinks',()=>{let birth=B.merge(null,B.parse('12 April 1992'));assert.deepEqual(B.missing(birth),['exact birth time','birthplace']);birth=B.merge(birth,B.parse('8:30 am',{awaiting:true}));birth=B.merge(birth,B.parse('Raipur',{awaiting:true}));assert.deepEqual(B.missing(birth),[]);assert.deepEqual([birth.dob,birth.time,birth.place],['1992-04-12','08:30','Raipur'])});
+
+test('trailing requests are not absorbed into the birthplace',()=>{
+  assert.equal(B.parse('i was born on march 11 2005 at 7:20pm in raipur, give me overall chart reading').place,'raipur');
+  assert.equal(B.parse('11 march 2005 7:20 pm raipur give me overall chart reading').place,'raipur');
+});

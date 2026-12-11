@@ -31,7 +31,7 @@ function findTime(text){
 const FILLER=/\b(?:my|i|was|am|is|are|the|a|an|of|on|at|in|around|about|approximately|approx|exactly|time|date|birth|born|dob|tob|pob|details|detail|kundli|kundali|chart|horoscope|generate|make|create|calculate|prepare|show|please|pls|for|me|name|place|city|location|and|it|here|are|these|hi|hello|hey|namaste|from|were|day|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|am|pm)\b/gi;
 function cleanPlace(value){
   let p=String(value||'').replace(/\s+/g,' ').trim();
-  p=p.replace(/\s+(?:on|at|dob|date|time|tob|and|my|please|pls|kindly|thanks|thank)\b.*$/i,'');
+  p=p.replace(/\s+(?:on|at|dob|date|time|tob|and|my|please|pls|kindly|thanks|thank|give|tell|show|can|could|would|what|whats|how|why|when|need|want|let|read|reading|analy[sz]e|explain|predict|check|do|also|then|so|now|overall|full|complete)\b.*$/i,'');
   p=p.replace(/^(?:is|in|at|=|:|-|–)\s*/i,'').replace(/[\s.,;:!?'"-]+$/,'').replace(/^[\s.,;:'"-]+/,'');
   if(!p||p.length<2||p.length>80||/\d{3,}/.test(p)||/\?/.test(p))return '';
   if(p.split(' ').length>7)return '';
@@ -48,7 +48,7 @@ function parse(text,options={}){
   const labeled=/(?:birth\s*place|place\s*of\s*birth|pob|place|city|location|born\s+(?:in|at)|birth\s*city)\s*(?:is|=|:|-|–)?\s*([^\n;|]+)/i.exec(work);
   if(labeled){const place=cleanPlace(labeled[1]);if(place)out.place=place}
   if(!out.place&&(out.dob||out.time||out.latitude!==undefined)){
-    const leftover=work.replace(/[0-9]+/g,' ').replace(/[,;:|()\/\\\-–—_.!?'"]+/g,' ').replace(FILLER,' ').replace(/\s+/g,' ').trim();
+    const leftover=work.replace(/\b(?:give|tell|show|can|could|would|what|whats|how|why|need|want|let|explain|predict|check|also|overall|full|complete|reading|read)\b.*$/i,' ').replace(/[0-9]+/g,' ').replace(/[,;:|()\/\\\-–—_.!?'"]+/g,' ').replace(FILLER,' ').replace(/\s+/g,' ').trim();
     const place=cleanPlace(leftover);if(place&&/^[\p{L}\s]+$/u.test(place)&&place.split(' ').length<=4)out.place=place;
   }
   if(out.latitude!==undefined&&!out.place)out.place=`${out.latitude}, ${out.longitude}`;
