@@ -208,3 +208,5 @@ html[data-theme="dark"] .profile-panel>.profile-summary,
 html[data-theme="dark"] .profile-panel>.chart-summary{border-color:#3e4148;background:#25282d;color:#e8e4ea}
 html[data-theme="dark"] .profile-panel .chart-chip{border-color:#41454c;background:#30343a;color:#e8e4ea}
 html[data-theme="dark"] .profile-panel .chart-summary .chart-open{background:#38313d;color:#f1e8f4}
+
+.topbar{position:sticky;top:0;z-index:50;background:inherit}.chat-head{flex-shrink:0}.mode-switch{font-size:.75rem;color:inherit;white-space:nowrap}.composer{width:100%;margin-inline:0;box-sizing:border-box}.messages{min-height:0;overflow:auto}
