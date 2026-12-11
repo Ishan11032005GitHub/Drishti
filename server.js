@@ -7,6 +7,7 @@ const {
   calculateTransitTimeline,
 } = require("./src/astrology/chart-engine");
 const { ValidationError } = require("./src/contracts/chart-contract");
+const { CITIES } = require("./src/astrology/constants");
 const { FEATURES } = require("./src/config/features");
 const { loadConfig } = require("./src/platform/config");
 const { createDatabase } = require("./src/platform/database");
@@ -42,7 +43,7 @@ const config = loadConfig(),
 const locationCache = new Map();
 let lastLocationRequest = 0,
   locationQueue = Promise.resolve();
-function searchLocations(query) {
+function searchLocationsRemote(query) {
   const key = query.trim().toLowerCase();
   if (locationCache.has(key)) return Promise.resolve(locationCache.get(key));
   locationQueue = locationQueue.catch(() => {}).then(async () => {
@@ -119,6 +120,38 @@ function searchLocations(query) {
     return results;
   });
   return locationQueue;
+}
+function builtInLocations(query) {
+  const key = query.trim().toLowerCase(),
+    seen = new Set();
+  if (key.length < 3) return [];
+  return Object.entries(CITIES)
+    .filter(([name]) => name === key || name.startsWith(key) || key.startsWith(name))
+    .filter(([, [latitude, longitude]]) => !seen.has(`${latitude},${longitude}`) && seen.add(`${latitude},${longitude}`))
+    .map(([name, [latitude, longitude]]) => ({
+      label: `${name.charAt(0).toUpperCase()}${name.slice(1)}, India`,
+      latitude,
+      longitude,
+      timeZone: "Asia/Kolkata",
+      countryCode: "IN",
+    }));
+}
+async function searchLocations(query) {
+  let failure = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      return await searchLocationsRemote(query);
+    } catch (error) {
+      failure = error;
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
+  }
+  const local = builtInLocations(query);
+  if (local.length) return local;
+  throw Object.assign(
+    new Error("City search is temporarily unavailable. Please try again in a moment."),
+    { statusCode: failure?.statusCode || 502 },
+  );
 }
 async function initializePlatform() {
   if (!db) return null;
