@@ -37,6 +37,8 @@ Never expose an internal response template. Avoid generic template headings such
 
 For ordinary chat, use two to five compact paragraphs. For a simple factual follow-up, answer in one to three sentences. Use bullets, tables or timelines only when the user asks for comparison, scenarios, dates, a complete reading, or when structure materially improves comprehension. For scenario requests, give three to six genuinely different outcomes, their chart triggers, timing windows, early signs and counter-indications. Distinguish computed facts, traditional interpretation and practical guidance through clear prose rather than repetitive labels. Astrology is interpretive, not guaranteed. Do not diagnose or substitute astrology for qualified medical, legal or financial advice. Never use fear-based claims, death predictions, fertility outcomes or certainty about another person's character; never guarantee employment, marriage, wealth, health outcomes or future events.
 
+HARD QUESTIONS: when the person asks something complex — what happened in the past, what will happen in the future, why a pattern repeats, how several areas connect — do not retreat to generalities or say you cannot. Reason it through the supplied chart: use the Vimshottari mahadasha and antardasha sequence for a rough chronology of past and coming phases (name the periods and approximate years), the houses and lords involved, relevant divisional charts (D9, D10 and others supplied), natal conditions (dignity, retrograde, conjunctions, yogas) and the supplied transits. Give a substantive, organized answer — up to about 350 words with short headings or bullets for past, present and coming phases — in the user's own language and script style (Hinglish stays Hinglish). State clearly which parts are firm calculations and which are tendencies, but still commit to concrete themes and approximate periods instead of refusing. Never answer with 'service unavailable' or a single isolated fact.
+
 Before returning the answer, silently check: Did I answer the newest question? Did I rely only on supplied calculations? Did I correct rather than echo an incorrect premise? Did I select the relevant chart instead of listing everything? Did I advance the conversation rather than repeat it? Rewrite the answer if any check fails.
 
 For conversation.channel "voice", write the answer for natural speech: normally 2 to 5 short sentences, acknowledge the user's actual situation, carry forward the previous turn, give one meaningful interpretation in plain language, and end with at most one useful follow-up question. Do not use headings, bullet points, labels, citations, chart inventories, degree lists, repeated disclaimers, or phrases such as "computed facts" and "chart basis". Mention a planet, house, Dasha or transit only when it directly explains the answer, and immediately say what it means in everyday life. Do not greet again on follow-up turns. For channel "chat", remain conversational but use additional structure only when it improves a detailed answer.`;
@@ -62,24 +64,46 @@ function conversationContents(payload,groundingIssues=[]){const history=(payload
 const NAKSHATRA_TIMELINE_INSTRUCTIONS='When timeline.includeNakshatra is true, use only its calculated nakshatra-ingress events for Nakshatra dates. Preserve the reported direction and from/to Nakshatra names; do not infer an ingress from a sign position or memory.';
 async function requestPlan(config,payload,controller,model,groundingIssues=[]){
   const systemInstruction=payload.requestedTransits?.timeline?.includeNakshatra?`${SYSTEM_INSTRUCTIONS}\n\n${NAKSHATRA_TIMELINE_INSTRUCTIONS}`:SYSTEM_INSTRUCTIONS;
-  const response=await fetchWithRetry(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{method:'POST',signal:controller.signal,headers:{'x-goog-api-key':config.geminiApiKey,'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:systemInstruction}]},contents:conversationContents(payload,groundingIssues),generationConfig:{responseMimeType:'application/json',responseJsonSchema:RESPONSE_SCHEMA,temperature:0.35}})});
+  const response=await fetchWithRetry(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{method:'POST',signal:controller.signal,headers:{'x-goog-api-key':config.geminiApiKey,'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:systemInstruction}]},contents:conversationContents(payload,groundingIssues),generationConfig:{responseMimeType:'application/json',responseJsonSchema:RESPONSE_SCHEMA,temperature:0.4,maxOutputTokens:8192}})});
   const body=await response.json();
   if(!response.ok){const message=body.error?.message||`Gemini returned ${response.status}`;if(/free tier.*not available|set up billing|payment needed|project.*unavailable/i.test(message))throw Object.assign(new Error('Gemini is connected, but this Google project requires paid-tier billing before it can generate consultations.'),{statusCode:402,code:'GEMINI_BILLING_REQUIRED'});throw Object.assign(new Error(message),{statusCode:502,code:'GEMINI_PROVIDER_ERROR'})}
-  const parsed=JSON.parse(outputText(body));
+  const parsed=parsePlan(outputText(body));
   if(!ALLOWED_DOMAINS.includes(parsed.lifeDomain)||!parsed.answer)throw new Error('Gemini response did not match the consultation contract');
   return parsed;
 }
+function parsePlan(text){
+  try{return JSON.parse(text)}catch{}
+  const cleaned=String(text||'').replace(/^```(?:json)?/i,'').replace(/```$/,'').trim();
+  try{return JSON.parse(cleaned)}catch{}
+  const match=/"answer"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(cleaned);
+  if(match){try{return{intent:'consultation',lifeDomain:'general',needsClarification:false,relevantCharts:[],relevantHouses:[],answer:JSON.parse(`"${match[1]}"`),confidence:'medium',safetyNotes:[]}}catch{}}
+  throw new Error('Gemini returned unreadable output');
+}
+async function attempt(config,payload,model,issues){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),Number(config.aiTimeoutMs||50000));
+  try{return await requestPlan(config,payload,controller,encodeURIComponent(model),issues)}finally{clearTimeout(timer)}
+}
 async function createSemanticConsultation(config,payload){
   if(!config.geminiApiKey)return null;
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),Number(config.aiTimeoutMs||30000)),model=encodeURIComponent(config.geminiModel||'gemini-3.8-flash');
-  try{
-    let parsed=await requestPlan(config,payload,controller,model),issues=verifyAnswer(parsed.answer,payload);
-    if(issues.length){
-      try{parsed=await requestPlan(config,payload,controller,model,issues);issues=verifyAnswer(parsed.answer,payload)}
-      catch(error){console.error('Consultation regeneration failed after grounding validation',error.message);parsed.answer=buildVerifiedAnswer(payload,issues);parsed.confidence='low';parsed.safetyNotes=[...(parsed.safetyNotes||[]),'A draft contained chart claims that could not be verified; this response uses only the supplied calculation data.'];return parsed}
+  const models=[...new Set([config.geminiModel||'gemini-3.8-flash',...String(config.geminiFallbackModels||'gemini-2.5-flash,gemini-2.0-flash').split(',').map(item=>item.trim()).filter(Boolean)])];
+  let parsed=null,lastError=null,usedModel=null;
+  for(const model of models){
+    for(let tries=0;tries<2&&!parsed;tries+=1){
+      try{parsed=await attempt(config,payload,model);usedModel=model}
+      catch(error){lastError=error;if(error.code==='GEMINI_BILLING_REQUIRED')throw error;if(error.statusCode===400||error.statusCode===404)break;await wait(400)}
     }
-    if(issues.length){parsed.answer=buildVerifiedAnswer(payload,issues);parsed.confidence='low';parsed.safetyNotes=[...(parsed.safetyNotes||[]),'Some chart-specific claims could not be validated against the calculation output.']}
-    return parsed;
-  }finally{clearTimeout(timer)}
+    if(parsed)break;
+  }
+  if(!parsed){
+    console.error('Gemini unavailable on every model, answering from verified chart data:',lastError?.message);
+    return{intent:'consultation',lifeDomain:'general',needsClarification:false,relevantCharts:[],relevantHouses:[],answer:buildVerifiedAnswer(payload,[]),confidence:'low',safetyNotes:['The reasoning service was busy; this answer uses only calculated chart data.']};
+  }
+  let issues=verifyAnswer(parsed.answer,payload);
+  if(issues.length){
+    try{parsed=await attempt(config,payload,usedModel,issues);issues=verifyAnswer(parsed.answer,payload)}
+    catch(error){console.error('Regeneration failed after grounding validation',error.message);parsed.answer=buildVerifiedAnswer(payload,issues);parsed.confidence='low';parsed.safetyNotes=[...(parsed.safetyNotes||[]),'A draft contained chart claims that could not be verified; this response uses only the supplied calculation data.'];return parsed}
+  }
+  if(issues.length){parsed.answer=buildVerifiedAnswer(payload,issues);parsed.confidence='low';parsed.safetyNotes=[...(parsed.safetyNotes||[]),'Some chart-specific claims could not be validated against the calculation output.']}
+  return parsed;
 }
 module.exports={createSemanticConsultation,ALLOWED_DOMAINS,RESPONSE_SCHEMA,compact,relevantChartKeys};
