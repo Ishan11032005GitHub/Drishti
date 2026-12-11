@@ -290,3 +290,7 @@ html[data-theme="dark"] .bubble .msg-heading{color:#d6a8e2}
 .bubble .msg-table{border-collapse:collapse;font-size:.9em;min-width:100%}
 .bubble .msg-table th,.bubble .msg-table td{border:1px solid rgba(120,90,140,.28);padding:.35em .6em;text-align:left;vertical-align:top}
 .bubble .msg-table th{background:rgba(138,61,112,.1);font-weight:700}
+
+.sidebar-link{display:block;margin:8px 0 2px;padding:10px 12px;border-radius:10px;text-decoration:none;color:inherit;font-weight:600;font-size:.88rem;background:rgba(117,54,111,.08)}.sidebar-link:hover{background:rgba(117,54,111,.16)}
+
+#sidebarProfileName{display:block;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sidebar-footer>#accountButton>span:last-child{min-width:0}
