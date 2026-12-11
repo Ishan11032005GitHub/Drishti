@@ -39,23 +39,23 @@ test('grounding fallback reports only calculated chart facts and verified timeli
   assert.match(answer,/Jupiter is in Virgo/);
   assert.match(answer,/Jan 25, 2027/);
   assert.match(answer,/Jun 26, 2027/);
-  assert.match(answer,/verified basis instead/);
+  assert.match(answer,/stay close to what your chart actually shows/);
 });
 
 test('career grounding fallback gives a useful concise reading instead of a mismatch dump',async()=>{
   const chart=await calculateChart(profile,{rootDir,at:new Date('2026-12-01T00:00:00Z')}),payload={message:'I feel stuck in my career and want to understand the way forward.',chart},answer=buildVerifiedAnswer(payload,['unsupported model claim']);
-  assert.match(answer,/progress is likely to come through deliberate skill-building/);
-  assert.match(answer,/Mercury, the active Mahadasha lord until 2027-05-18/);
-  assert.match(answer,/Saturn is in Gemini in house 10 and retrograde/);
-  assert.match(answer,/D10 places Saturn/);
+  assert.match(answer,/slow-build stretch/);assert.match(answer,/steady skill-building/);
+  assert.match(answer,/Mercury, which is running your current life chapter until 2027-05-18/);
+  assert.match(answer,/Saturn, the planet of long-term effort, is in Gemini in house 10 and retrograde/);
+  assert.match(answer,/career-specific chart \(D10\), Saturn sits in/);
   assert.doesNotMatch(answer,/I found a mismatch|won't build on the earlier interpretation/);
 });
 
 test('marriage grounding fallback explains delay without inventing timing',async()=>{
   const chart=await calculateChart(profile,{rootDir,at:new Date('2026-12-01T00:00:00Z')}),payload={message:'I want guidance about marriage timing and the delays I am facing.',chart},answer=buildVerifiedAnswer(payload,['unsupported model claim']);
-  assert.match(answer,/The delays may reflect/);
-  assert.match(answer,/7th house lord is Jupiter/);
+  assert.match(answer,/doesn't mean marriage is off the table/);
+  assert.match(answer,/lord of your 7th house[^.]* is Jupiter/);
   assert.match(answer,/D9 Saturn is in Taurus in house 1/);
-  assert.match(answer,/exact marriage date should not be inferred/);
+  assert.match(answer,/can't responsibly give you a date/);
   assert.doesNotMatch(answer,/I found a mismatch|won't build on the earlier interpretation/);
 });
