@@ -20,7 +20,8 @@ function applyPeriod(h,period,context){
 }
 function findTime(text){
   let m;
-  if((m=/\b(noon|midday)\b/i.exec(text)))return{hhmm:'12:00',start:m.index,end:m.index+m[0].length};
+  if((m=/\b(\d{1,2})(?::(\d{2}))?\s*(?:o'?clock\s*)?(?:in\s+the\s+|at\s+)?(morning|afternoon|evening|night)\b/i.exec(text))){const mi=+(m[2]||0);let h=+m[1];const part=m[3].toLowerCase();if(h<=12&&mi<60){if(part==='morning'&&h===12)h=0;else if(part!=='morning'&&h<12)h+=12;if(part==='night'&&h===12)h=0;return{hhmm:`${pad(h)}:${pad(mi)}`,start:m.index,end:m.index+m[0].length}}}
+  if((m=/\b(?:12\s*)?(noon|midday)\b/i.exec(text)))return{hhmm:'12:00',start:m.index,end:m.index+m[0].length};
   if((m=/\bmidnight\b/i.exec(text)))return{hhmm:'00:00',start:m.index,end:m.index+m[0].length};
   if((m=/\b(\d{1,2})\s*:\s*(\d{2})(?:\s*:\s*\d{2})?\s*(a\.?\s?m\.?|p\.?\s?m\.?)?(?![\d])/i.exec(text))){const mi=+m[2];let h=applyPeriod(+m[1],m[3]&&m[3].replace(/\s/g,''),text);if(h<24&&mi<60)return{hhmm:`${pad(h)}:${pad(mi)}`,start:m.index,end:m.index+m[0].length}}
   if((m=/\b(\d{1,2})\s*\.\s*(\d{2})\s*(a\.?\s?m\.?|p\.?\s?m\.?)(?![\w])/i.exec(text))){const mi=+m[2];let h=applyPeriod(+m[1],m[3].replace(/\s/g,''),text);if(h<24&&mi<60)return{hhmm:`${pad(h)}:${pad(mi)}`,start:m.index,end:m.index+m[0].length}}
@@ -52,18 +53,22 @@ function parse(text,options={}){
     if(self&&!NOT_NAME.test(self[1])){out.name=self[1].trim();work=work.replace(self[0],' ')}
   }
   if(!out.name){
-    const lead=/^\s*([A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z][A-Za-z.'-]*){0,3})\s*[,;:-]\s*(?=\S)/.exec(work);
+    const lead=/^\s*([A-Za-z][A-Za-z.'-]*(?: [A-Za-z][A-Za-z.'-]*){0,3})\s*[,;:-]\s*(?=\S)/.exec(work);
     if(lead&&!NOT_NAME.test(lead[1])&&lead[1].split(/\s+/).every(w=>!FILLER_WORD.test(w))&&(out.dob||out.time||out.latitude!==undefined)){out.name=lead[1].trim();work=work.replace(lead[0],' ')}
   }
   if(!out.name&&(out.dob||out.time)){
-    const pre=/^\s*([A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z][A-Za-z.'-]*)?)\s+(?=\d)/.exec(raw);
+    const tail=/(?:^|[\s,;])name\s*(?:is\s+)?([A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z][A-Za-z.'-]*){0,2})\s*$/i.exec(raw);
+    if(tail&&!NOT_NAME.test(tail[1])){out.name=tail[1].trim();work=work.replace(tail[0],' ')}
+  }
+  if(!out.name&&(out.dob||out.time)){
+    const pre=/^\s*([A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z][A-Za-z.'-]*)?)\s+(?:(?:born|dob)\s*(?:on|:|-)?\s*)?(?=\d)/.exec(raw);
     if(pre&&!NOT_NAME.test(pre[1])&&pre[1].split(/\s+/).every(w=>!FILLER_WORD.test(w))){out.name=pre[1].trim();work=work.replace(pre[1],' ')}
   }
   const labeled=/(?:birth\s*place|place\s*of\s*birth|pob|place|city|location|born\s+(?:in|at)|birth\s*city)\s*(?:is|=|:|-|–)?\s*([^\n;|]+)/i.exec(work);
   if(labeled){const place=cleanPlace(labeled[1]);if(place)out.place=place}
   if(!out.place&&(out.dob||out.time||out.latitude!==undefined)){
-    const leftover=work.replace(/\b(?:give|tell|show|can|could|would|what|whats|how|why|need|want|let|explain|predict|check|also|overall|full|complete|reading|read)\b.*$/i,' ').replace(/[0-9]+/g,' ').replace(/[,;:|()\/\\\-–—_.!?'"]+/g,' ').replace(FILLER,' ').replace(/\s+/g,' ').trim();
-    const place=cleanPlace(leftover);if(place&&/^[\p{L}\s]+$/u.test(place)&&place.split(' ').length<=4)out.place=place;
+    const leftover=work.replace(/\b(?:give|tell|show|can|could|would|what|whats|how|why|need|want|let|explain|predict|check|also|overall|full|complete|reading|read)\b.*$/i,' ').replace(/[0-9]+/g,' ').replace(/[;:|()\/\\\-–—_.!?'"]+/g,' ').replace(FILLER,' ').replace(/\s*,\s*/g,', ').replace(/(?:,\s*)+/g,', ').replace(/^[,\s]+|[,\s]+$/g,'').replace(/[ \t]+/g,' ').trim();
+    const place=cleanPlace(leftover);if(place&&/^[\p{L}\s,]+$/u.test(place)&&place.split(/[\s,]+/).filter(Boolean).length<=6)out.place=place;
   }
   if(out.latitude!==undefined&&!out.place)out.place=`${out.latitude}, ${out.longitude}`;
   if(!out.dob&&!out.time&&out.latitude===undefined&&!out.place&&!out.name&&options.awaiting&&options.expect==='name'){

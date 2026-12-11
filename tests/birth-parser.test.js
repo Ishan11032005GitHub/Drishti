@@ -39,3 +39,17 @@ test('multi-line birth message with a village and state',()=>{
   const out=require('../birth-parser.js').parse('12th June, 2007\n11:30 P.M.\nAnurag\nEkangarsrai, Bihar, India',{});
   assert.equal(out.name,'Anurag');assert.equal(out.place,'Ekangarsrai, Bihar, India');assert.equal(out.time,'23:30');
 });
+
+test('parses varied natural messages',()=>{
+  const P=require('../birth-parser.js');
+  const a=P.parse('Karan 7 Nov 1988 5 in the morning Chandigarh',{});assert.equal(a.time,'05:00');assert.equal(a.place,'Chandigarh');
+  const b=P.parse('John Smith 1985/07/04 3:15 pm New York, USA',{});assert.equal(b.name,'John Smith');assert.equal(b.place,'New York, USA');
+  const c=P.parse('born 28 feb 1992 8am bhopal, name aman verma',{});assert.equal(c.name,'aman verma');assert.equal(c.place,'bhopal');
+  const d=P.parse('Rahul, 1990-05-17, 14:05, Pune, Maharashtra, India',{});assert.equal(d.place,'Pune, Maharashtra, India');
+});
+test('offline city search covers world cities',()=>{
+  const {searchOffline}=require('../src/astrology/offline-cities');
+  assert.equal(searchOffline('Raipur')[0].timeZone,'Asia/Kolkata');
+  assert.equal(searchOffline('Lisbon')[0].timeZone,'Europe/Lisbon');
+  assert.ok(searchOffline('São Paulo').length>0);
+});

@@ -8,6 +8,7 @@ const {
 } = require("./src/astrology/chart-engine");
 const { ValidationError } = require("./src/contracts/chart-contract");
 const { CITIES } = require("./src/astrology/constants");
+const { searchOffline } = require("./src/astrology/offline-cities");
 const { fallbackSearch } = require("./src/astrology/geo-fallback");
 const { stateCapital } = require("./src/astrology/state-capitals");
 const { FEATURES } = require("./src/config/features");
@@ -155,6 +156,8 @@ async function searchLocations(query) {
   }
   const local = builtInLocations(query);
   if (local.length) return local;
+  const offline = searchOffline(query);
+  if (offline.length) return offline;
   const worldwide = await fallbackSearch(query);
   if (worldwide.length) return worldwide;
   if (!failure) return [];
