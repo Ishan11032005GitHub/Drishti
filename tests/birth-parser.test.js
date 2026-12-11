@@ -19,3 +19,8 @@ test('trailing requests are not absorbed into the birthplace',()=>{
   assert.equal(B.parse('i was born on march 11 2005 at 7:20pm in raipur, give me overall chart reading').place,'raipur');
   assert.equal(B.parse('11 march 2005 7:20 pm raipur give me overall chart reading').place,'raipur');
 });
+
+test('coordinates are found after a comma-separated date and time',()=>{
+  const r=B.parse('11 March 2005, 7:20 PM, 21.2514, 81.6296');
+  assert.equal(r.dob,'2005-03-11');assert.equal(r.time,'19:20');assert.equal(r.latitude,21.2514);assert.equal(r.longitude,81.6296);
+});
