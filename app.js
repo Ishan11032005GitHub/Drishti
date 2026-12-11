@@ -421,3 +421,11 @@ updateProfileSummary();
 renderChartSummary();
 if(window.location&&window.location.port==='8080')addMessage('Server warning: this page is running on the old static port 8080. Personal Kundli calculation requires the Drishti server. Double-click START-JEEVANITI.cmd and open http://localhost:8081.','system','Wrong server detected',false);
 if(state.chart&&(!String(state.chart.engine||'').startsWith('Swiss Ephemeris')||!state.chart.divisionalCharts||!state.chart.referenceCharts)){state.chart=null;persist();renderChartSummary();setTimeout(()=>{if(state.dob&&state.time&&state.place)$('#birthForm').requestSubmit()},50)}
+
+// On phones, tapping anywhere outside the evidence panel folds it away again.
+document.addEventListener('pointerdown',event=>{
+  const panel=document.getElementById('consultationEvidence');
+  if(!panel||!panel.open||panel.contains(event.target))return;
+  if(!window.matchMedia('(max-width:820px), (pointer:coarse)').matches)return;
+  panel.open=false;panel.querySelectorAll('details[open]').forEach(item=>{item.open=false});
+},true);
