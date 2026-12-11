@@ -1,0 +1,39 @@
+/* Shared by Vedic and Western: hands a signed-in account (and an optional chat to open) to the other mode's site. */
+(function(root){
+  'use strict';
+  const SITES={vedic:'https://drishti-2oe9.onrender.com/',western:'https://drishti-western.onrender.com/'};
+  function siteUrl(philosophy){
+    const tabs=[...document.querySelectorAll('.mode-tab')];
+    const tab=tabs.find(item=>item.textContent.trim().toLowerCase()===philosophy);
+    return (tab&&tab.getAttribute('href'))||SITES[philosophy];
+  }
+  function adopt(tokenKey,emailKey){
+    const out={open:''};
+    try{
+      const hash=String(location.hash||'').replace(/^#/,'');
+      if(!hash||!/(^|&)(t|open)=/.test(hash))return out;
+      const params=new URLSearchParams(hash),token=params.get('t'),email=params.get('e');
+      if(token&&/^[\w.-]+$/.test(token)){sessionStorage.setItem(tokenKey,token);if(email)sessionStorage.setItem(emailKey,email)}
+      const open=params.get('open');if(open&&/^[0-9a-f-]{36}$/i.test(open))out.open=open;
+      window.history.replaceState(null,'',location.pathname+location.search);
+    }catch{}
+    return out;
+  }
+  function link(philosophy,auth,id){
+    const base=new URL(siteUrl(philosophy),location.href),params=new URLSearchParams();
+    if(auth&&auth.token){params.set('t',auth.token);if(auth.email)params.set('e',auth.email)}
+    if(id)params.set('open',id);
+    const text=params.toString();return text?`${base.origin}${base.pathname}${base.search}#${text}`:base.href;
+  }
+  function wireTabs(getAuth){
+    document.querySelectorAll('.mode-tab:not(.active)').forEach(tab=>tab.addEventListener('click',event=>{
+      const auth=getAuth();if(!auth||!auth.token)return;
+      event.preventDefault();location.href=link(tab.textContent.trim().toLowerCase(),auth)
+    }));
+  }
+  function badge(philosophy){
+    const span=document.createElement('span');span.className=`mode-badge ${philosophy==='western'?'western':'vedic'}`;
+    span.textContent=philosophy==='western'?'Western':'Vedic';return span;
+  }
+  root.DrishtiBridge={adopt,link,wireTabs,badge,siteUrl};
+})(typeof window!=='undefined'?window:globalThis);
