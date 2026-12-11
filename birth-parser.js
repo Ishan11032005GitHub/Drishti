@@ -39,7 +39,7 @@ function cleanPlace(value){
 }
 function parse(text,options={}){
   const raw=String(text||'');const out={};let work=raw;
-  const coords=/(-?\d{1,2}(?:\.\d+)?)\s*°?\s*[NS]?\s*[,;]\s*(-?\d{1,3}(?:\.\d+)?)\s*°?\s*[EW]?/.exec(raw);
+  const coords=(()=>{const re=/(-?\d{1,2}\.\d+)\s*°?\s*[NS]?\s*[,;]\s*(-?\d{1,3}\.\d+)\s*°?\s*[EW]?/g;let m;while((m=re.exec(raw)))if(Math.abs(+m[1])<=90&&Math.abs(+m[2])<=180)return m;return null})();
   const date=findDate(raw);if(date){out.dob=date.iso;work=work.slice(0,date.start)+' '.repeat(date.end-date.start)+work.slice(date.end)}
   if(coords&&/\./.test(coords[0])&&Math.abs(+coords[1])<=90&&Math.abs(+coords[2])<=180){out.latitude=+coords[1];out.longitude=+coords[2];work=work.replace(coords[0],' ')}
   const time=findTime(work);if(time){out.time=time.hhmm;work=work.slice(0,time.start)+' '.repeat(time.end-time.start)+work.slice(time.end)}
