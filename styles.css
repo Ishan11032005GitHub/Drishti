@@ -257,3 +257,24 @@ html[data-theme="dark"] .mode-tab.active{color:#fff;background:linear-gradient(1
 .mode-badge{display:inline-block;margin-right:6px;padding:1px 7px;border-radius:999px;font-size:.62rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;border:1px solid currentColor;vertical-align:1px}
 .mode-badge.vedic{color:#b5651d}.mode-badge.western{color:#4b6cb7}
 html[data-theme="dark"] .mode-badge.vedic{color:#e8a867}html[data-theme="dark"] .mode-badge.western{color:#8fa8e8}
+
+/* Chat list is a slide-out drawer at every width: closed by default, ☰ slides it open */
+.consultation{display:block!important;position:relative;overflow:hidden}
+.consultation .profile-panel{display:flex!important;position:absolute;z-index:80;top:0;bottom:0;left:0;width:min(320px,86vw);transform:translateX(-104%);visibility:hidden;box-shadow:none;transition:transform .34s cubic-bezier(.22,.8,.3,1),box-shadow .34s,visibility 0s linear .34s}
+.consultation.history-open .profile-panel{transform:none;visibility:visible;box-shadow:14px 0 36px rgba(20,10,30,.22);transition:transform .34s cubic-bezier(.22,.8,.3,1),box-shadow .34s,visibility 0s}
+.consultation:after,.consultation.history-open:after{content:"";display:block;position:absolute;inset:0;z-index:70;background:rgba(21,18,24,.42);opacity:0;pointer-events:none;transition:opacity .3s}
+.consultation.history-open:after{opacity:1;pointer-events:auto}
+.consultation .chat-panel{width:100%;height:100%;min-height:0}
+.history-toggle{display:grid!important;place-items:center}
+@media(prefers-reduced-motion:reduce){.consultation .profile-panel,.consultation:after{transition:none}}
+
+/* Smooth Vedic <-> Western transition (same feel as the light/dark switch) */
+.consultation,.sidebar,.history-panel{transition:opacity .26s ease,transform .26s ease,filter .26s ease}
+html.mode-leaving .consultation,html.mode-leaving .sidebar,html.mode-leaving .history-panel{opacity:0;transform:translateY(6px) scale(.995);filter:blur(2px)}
+@keyframes modeEnter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes modePillFromRight{from{transform:translateX(96%);opacity:.4}to{transform:none;opacity:1}}
+@keyframes modePillFromLeft{from{transform:translateX(-96%);opacity:.4}to{transform:none;opacity:1}}
+html[data-mode-from] .consultation{animation:modeEnter .4s ease both}
+html[data-mode-from="western"] .mode-tab.active{animation:modePillFromRight .42s cubic-bezier(.2,.8,.2,1) both,modeGlow 2.8s ease-in-out .42s infinite}
+html[data-mode-from="vedic"] .mode-tab.active{animation:modePillFromLeft .42s cubic-bezier(.2,.8,.2,1) both,modeGlow 2.8s ease-in-out .42s infinite}
+@media (prefers-reduced-motion:reduce){html.mode-leaving .consultation,html.mode-leaving .sidebar{transition:none}html[data-mode-from] .consultation,html[data-mode-from] .mode-tab.active{animation:none}}

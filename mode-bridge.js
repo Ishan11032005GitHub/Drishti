@@ -11,9 +11,10 @@
     const out={open:''};
     try{
       const hash=String(location.hash||'').replace(/^#/,'');
-      if(!hash||!/(^|&)(t|open)=/.test(hash))return out;
+      if(!hash||!/(^|&)(t|open|from)=/.test(hash))return out;
       const params=new URLSearchParams(hash),token=params.get('t'),email=params.get('e');
       if(token&&/^[\w.-]+$/.test(token)){sessionStorage.setItem(tokenKey,token);if(email)sessionStorage.setItem(emailKey,email)}
+      const from=params.get('from');if(from==='vedic'||from==='western')document.documentElement.dataset.modeFrom=from;
       const open=params.get('open');if(open&&/^[0-9a-f-]{36}$/i.test(open))out.open=open;
       window.history.replaceState(null,'',location.pathname+location.search);
     }catch{}
@@ -21,14 +22,17 @@
   }
   function link(philosophy,auth,id){
     const base=new URL(siteUrl(philosophy),location.href),params=new URLSearchParams();
+    params.set('from',philosophy==='western'?'vedic':'western');
     if(auth&&auth.token){params.set('t',auth.token);if(auth.email)params.set('e',auth.email)}
     if(id)params.set('open',id);
     const text=params.toString();return text?`${base.origin}${base.pathname}${base.search}#${text}`:base.href;
   }
   function wireTabs(getAuth){
     document.querySelectorAll('.mode-tab:not(.active)').forEach(tab=>tab.addEventListener('click',event=>{
-      const auth=getAuth();if(!auth||!auth.token)return;
-      event.preventDefault();location.href=link(tab.textContent.trim().toLowerCase(),auth)
+      if(event.metaKey||event.ctrlKey||event.shiftKey||event.button)return;
+      event.preventDefault();const target=link(tab.textContent.trim().toLowerCase(),getAuth()||{});
+      const quick=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      document.documentElement.classList.add('mode-leaving');setTimeout(()=>{location.href=target},quick?0:260)
     }));
   }
   function badge(philosophy){
