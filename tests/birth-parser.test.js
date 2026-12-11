@@ -1,0 +1,16 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const B=require('../birth-parser.js');
+const cases=[
+ ['I was born on 12 April 1992 at 8:30 pm in Raipur',{dob:'1992-04-12',time:'20:30',place:'Raipur'}],
+ ['DOB: 05/11/1988, TOB: 06:15 AM, Place: New Delhi, India',{dob:'1988-11-05',time:'06:15',place:'New Delhi, India'}],
+ ['my name is Asha Verma. born march 3rd, 1995, 11.45 pm, mumbai',{dob:'1995-03-03',time:'23:45',place:'mumbai',name:'Asha Verma'}],
+ ['1990-01-01 14:20 Pune',{dob:'1990-01-01',time:'14:20',place:'Pune'}],
+ ['generate my kundli: 7 Jan 2001, 5 am, Jaipur Rajasthan',{dob:'2001-01-07',time:'05:00',place:'Jaipur Rajasthan'}],
+ ['born 22/07/1999 at midnight in Kolkata',{dob:'1999-07-22',time:'00:00',place:'Kolkata'}],
+ ['28.6139, 77.2090 on 3 Feb 1990 at 7:10 pm',{dob:'1990-02-03',time:'19:10',latitude:28.6139,longitude:77.209}]
+];
+for(const [text,expected] of cases)test(`parses: ${text}`,()=>{const result=B.parse(text);for(const [key,value] of Object.entries(expected))assert.equal(result[key],value,key)});
+test('bare replies are read as the missing birthplace only while awaiting details',()=>{assert.equal(B.parse('Raipur',{awaiting:true}).place,'Raipur');assert.equal(B.parse("it is in Lucknow, Uttar Pradesh",{awaiting:true}).place,'Lucknow, Uttar Pradesh');assert.equal(B.parse('Raipur').place,undefined)});
+test('ordinary questions are not mistaken for birth details',()=>{const result=B.parse('will I get a job in 2026? my career is stuck');assert.equal(result.dob,undefined);assert.equal(result.place,undefined)});
+test('details accumulate across messages and the missing list shrinks',()=>{let birth=B.merge(null,B.parse('12 April 1992'));assert.deepEqual(B.missing(birth),['exact birth time','birthplace']);birth=B.merge(birth,B.parse('8:30 am',{awaiting:true}));birth=B.merge(birth,B.parse('Raipur',{awaiting:true}));assert.deepEqual(B.missing(birth),[]);assert.deepEqual([birth.dob,birth.time,birth.place],['1992-04-12','08:30','Raipur'])});
