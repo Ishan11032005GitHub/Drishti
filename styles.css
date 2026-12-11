@@ -252,3 +252,8 @@ html[data-theme="dark"] .mode-tab.active{color:#fff;background:linear-gradient(1
 @media(prefers-reduced-motion:reduce){.mode-tab.active{animation:none}}
 @media(max-width:560px){.mode-tab{padding:.32rem .6rem;font-size:.7rem}}
 @media(max-width:360px){.mode-tab{padding:.28rem .5rem;font-size:.66rem}}
+
+/* Mode badge in the unified chat list */
+.mode-badge{display:inline-block;margin-right:6px;padding:1px 7px;border-radius:999px;font-size:.62rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;border:1px solid currentColor;vertical-align:1px}
+.mode-badge.vedic{color:#b5651d}.mode-badge.western{color:#4b6cb7}
+html[data-theme="dark"] .mode-badge.vedic{color:#e8a867}html[data-theme="dark"] .mode-badge.western{color:#8fa8e8}
