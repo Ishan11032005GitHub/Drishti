@@ -29,6 +29,8 @@ function findTime(text){
   return null;
 }
 const FILLER=/\b(?:my|i|was|am|is|are|the|a|an|of|on|at|in|around|about|approximately|approx|exactly|time|date|birth|born|dob|tob|pob|details|detail|kundli|kundali|chart|horoscope|generate|make|create|calculate|prepare|show|please|pls|for|me|name|place|city|location|and|it|here|are|these|hi|hello|hey|namaste|from|were|day|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|am|pm)\b/gi;
+const NOT_NAME=/\b(?:born|birth|dob|date|time|place|name|hi|hello|hey|namaste|please|kundli|kundali|chart|horoscope|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|am|pm|on|at|in)\b/i;
+const FILLER_WORD=/^(?:my|i|was|the|a|an|of|is|are|for|me|and)$/i;
 function cleanPlace(value){
   let p=String(value||'').replace(/\s+/g,' ').trim();
   p=p.replace(/\s+(?:on|at|dob|date|time|tob|and|my|please|pls|kindly|thanks|thank|give|tell|show|can|could|would|what|whats|how|why|when|need|want|let|read|reading|analy[sz]e|explain|predict|check|do|also|then|so|now|overall|full|complete)\b.*$/i,'');
@@ -45,6 +47,14 @@ function parse(text,options={}){
   const time=findTime(work);if(time){out.time=time.hhmm;work=work.slice(0,time.start)+' '.repeat(time.end-time.start)+work.slice(time.end)}
   const nameMatch=/(?:my\s+name\s+is|name\s*(?:is|:|-|=))\s+([A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z][A-Za-z.'-]*){0,3}?)(?=\s*(?:[,.;\n]|\band\b|\bborn\b|\bon\b|\bat\b|\bdob\b|\bdate\b|\btime\b|$))/i.exec(work);
   if(nameMatch){out.name=nameMatch[1].replace(/[\s.,'-]+$/,'').trim();work=work.replace(nameMatch[0],' ')}
+  if(!out.name){
+    const self=/(?:\b[Ii]\s*am|\b[Ii]'m|\b[Mm]yself|\b[Tt]his\s+is)\s+([A-Z][a-z'-]+(?:\s+[A-Z][a-z'-]+){0,2})(?=\s*(?:[,.;\n]|\bborn\b|\bon\b|\bat\b|\bfrom\b|$))/.exec(work);
+    if(self&&!NOT_NAME.test(self[1])){out.name=self[1].trim();work=work.replace(self[0],' ')}
+  }
+  if(!out.name){
+    const lead=/^\s*([A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z][A-Za-z.'-]*){0,3})\s*[,;:-]\s*(?=\S)/.exec(work);
+    if(lead&&!NOT_NAME.test(lead[1])&&lead[1].split(/\s+/).every(w=>!FILLER_WORD.test(w))&&(out.dob||out.time||out.latitude!==undefined)){out.name=lead[1].trim();work=work.replace(lead[0],' ')}
+  }
   const labeled=/(?:birth\s*place|place\s*of\s*birth|pob|place|city|location|born\s+(?:in|at)|birth\s*city)\s*(?:is|=|:|-|–)?\s*([^\n;|]+)/i.exec(work);
   if(labeled){const place=cleanPlace(labeled[1]);if(place)out.place=place}
   if(!out.place&&(out.dob||out.time||out.latitude!==undefined)){
@@ -52,7 +62,11 @@ function parse(text,options={}){
     const place=cleanPlace(leftover);if(place&&/^[\p{L}\s]+$/u.test(place)&&place.split(' ').length<=4)out.place=place;
   }
   if(out.latitude!==undefined&&!out.place)out.place=`${out.latitude}, ${out.longitude}`;
-  if(!out.dob&&!out.time&&out.latitude===undefined&&!out.place&&options.awaiting){
+  if(!out.dob&&!out.time&&out.latitude===undefined&&!out.place&&!out.name&&options.awaiting&&options.expect==='name'){
+    const bare=raw.replace(/[.!]+$/,'').trim().replace(/^(?:it\s+is|it'?s|its|my\s+name\s+is|i\s*am|i'm|myself|this\s+is)\s+/i,'');
+    if(/^[\p{L}][\p{L}.'-]*(?:\s+[\p{L}][\p{L}.'-]*){0,3}$/u.test(bare)&&!NOT_NAME.test(bare))out.name=bare;
+  }
+  if(!out.dob&&!out.time&&out.latitude===undefined&&!out.place&&!out.name&&options.awaiting){
     const bare=raw.replace(/[.!]+$/,'').trim();
     if(/^[\p{L}\s,.'-]+$/u.test(bare)&&bare.split(/\s+/).length<=7){const place=cleanPlace(bare.replace(/^(?:it\s+is|it'?s|its|is|in|at|from|born\s+(?:in|at)|my\s+birth\s*place\s+is)\s+/i,''));if(place)out.place=place}
   }
@@ -60,8 +74,9 @@ function parse(text,options={}){
   return out;
 }
 function merge(base,next){const merged={...(base||{})};for(const key of ['dob','time','place','name','latitude','longitude']){if(next&&next[key]!==undefined&&next[key]!=='')merged[key]=next[key]}if(next&&next.place&&next.latitude===undefined&&base&&base.place!==next.place){delete merged.latitude;delete merged.longitude}return merged}
-function missing(birth){const list=[];if(!birth||!birth.dob)list.push('date of birth');if(!birth||!birth.time)list.push('exact birth time');if(!birth||!birth.place)list.push('birthplace');return list}
+function expecting(birth){const list=missing(birth);return list.length===1&&list[0]==='name'?'name':'place'}
+function missing(birth){const list=[];if(!birth||!birth.name)list.push('name');if(!birth||!birth.dob)list.push('date of birth');if(!birth||!birth.time)list.push('exact birth time');if(!birth||!birth.place)list.push('birthplace');return list}
 function joinList(items){return items.length<2?items.join(''):items.length===2?items.join(' and '):`${items.slice(0,-1).join(', ')} and ${items.at(-1)}`}
-function askMissing(birth,label='Kundli'){const list=missing(birth),known=[];if(birth&&birth.dob)known.push(`date ${birth.dob}`);if(birth&&birth.time)known.push(`time ${birth.time}`);if(birth&&birth.place)known.push(`place ${birth.place}`);return `${known.length?`Got it (${known.join(', ')}). `:''}To calculate your ${label} I still need your ${joinList(list)}. You can type it naturally, for example: “12 April 1992, 8:30 AM, Raipur”.`}
-return{parse,merge,missing,askMissing,findDate,findTime};
+function askMissing(birth,label='Kundli'){const list=missing(birth),known=[];if(birth&&birth.name)known.push(`name ${birth.name}`);if(birth&&birth.dob)known.push(`date ${birth.dob}`);if(birth&&birth.time)known.push(`time ${birth.time}`);if(birth&&birth.place)known.push(`place ${birth.place}`);return `${known.length?`Got it (${known.join(', ')}). `:''}To calculate your ${label} I still need your ${joinList(list)}. You can type it naturally, for example: “Asha Verma, 12 April 1992, 8:30 AM, Raipur”.`}
+return{parse,merge,missing,expecting,askMissing,findDate,findTime};
 });
