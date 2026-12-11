@@ -295,7 +295,7 @@ function openBirthDetails(){populateProfileForm();$('#birthDetailsDialog').showM
 async function deliverAssistantReply(text,question,meta=''){await addTypedMessage(text,'guide',meta);maybeOfferVisitorDetails();speakResponse(text,question)}
 let pendingBirth=null,awaitingBirth=false,replayingQuestion=false;
 const isPersonalQuestion=text=>/\b(?:my|me|i|i'm|im|i am|will i|should i|am i)\b/i.test(text)&&/\b(?:career|job|work|business|profession|marriage|married|love|relationship|partner|health|money|finance|financial|wealth|income|study|studies|education|exam|future|stuck|dasha|luck|reading|predict|prediction|horoscope|kundli|kundali|chart|life|timing|promotion|abroad|children|baby)\b/i.test(text);
-const ASK_BIRTH='I can read that properly from your chart. Send your name, birth date, exact time and place — for example “Asha Verma, 11 March 2005, 7:20 PM, Raipur” — and I’ll calculate it and answer your question.';
+const ASK_BIRTH='**To read your chart, I need:**\n- **Name**\n- **Date of birth** (e.g. 11 March 2005)\n- **Exact time of birth** (e.g. 7:20 PM)\n- **Place of birth** (city, state)\n\nSend them in one message, in any order — for example “Asha Verma, 11 March 2005, 7:20 PM, Raipur” — and I’ll calculate it and answer your question.';
 let heldQuestion='';
 
 function birthChatIntent(clean,parsed){const explicit=wantsKundli(clean);return explicit||Boolean(parsed.dob&&(parsed.time||parsed.place||parsed.latitude!==undefined))||(!state.chart&&Boolean(parsed.dob)&&!/\?/.test(clean))||(awaitingBirth&&Boolean(parsed.dob||parsed.time||parsed.place||parsed.name||parsed.latitude!==undefined))}
