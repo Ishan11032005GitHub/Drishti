@@ -214,7 +214,7 @@ function shortSign(sign){const match=String(sign||'').match(/\(([^)]+)\)/);retur
 function sampleDateLabel(date){const parsed=new Date(`${date}T00:00:00Z`);return Number.isNaN(parsed.getTime())?date:parsed.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})}
 function verifiedTransitSummary(payload){
   const request=payload.requestedTransits||{};
-  if(request.status==='unavailable')return'Verified transit data is unavailable for this request, so I cannot state positions or dates.';
+  if(request.status==='unavailable')return"I couldn't pull up the current planetary positions just now, so I won't guess at dates or signs.";
   if(Array.isArray(request.timeline?.events)){
     const timeline=request.timeline,planets=requestedTransitFocus(payload).filter(name=>timeline.focusPlanets?.includes(name)).slice(0,3),lines=planets.map(planet=>{
       const initial=timeline.startPositions?.[planet],events=(timeline.events||[]).filter(event=>event.planet===planet&&transitEventTypes(payload).includes(event.type));
@@ -231,28 +231,31 @@ function verifiedTransitSummary(payload){
   }
   const snapshot=request.snapshots?.[0]||payload.transit||request;
   const planets=requestedTransitFocus(payload).filter(name=>snapshot.placements?.[name]).slice(0,2);
-  if(planets.length)return`The verified sidereal snapshot for ${String(snapshot.targetUtc||'the requested time').slice(0,10)} shows ${planets.map(name=>{const p=snapshot.placements[name];return`${name} in ${shortSign(p.sign)}${Number.isInteger(p.natalLagnaHouse)?`, house ${p.natalLagnaHouse} from natal Lagna`:''}`}).join('; ')}.`;
-  return'No verified transit positions were supplied for this request, so I cannot state a transit timeline.';
+  if(planets.length)return`Looking at the sky around ${String(snapshot.targetUtc||'the requested time').slice(0,10)}: ${planets.map(name=>{const p=snapshot.placements[name];return`${name} is moving through ${shortSign(p.sign)}${Number.isInteger(p.natalLagnaHouse)?`, which is house ${p.natalLagnaHouse} counted from your Lagna (rising sign)`:''}`}).join('; ')}.`;
+  return"I don't have transit positions for that period yet, so I can't give you a timeline.";
 }
 function verifiedChartSummary(payload,issues){
-  const chart=payload.chart;if(!chart?.placements)return'No verified natal chart placements were supplied, so I cannot repeat a personalized chart claim.';
+  const chart=payload.chart;if(!chart?.placements)return"I don't have your calculated chart in front of me yet, so I'd rather not guess at placements.";
   const mentioned=PLANETS.filter(planet=>new RegExp(`\\b${planet}\\b`,'i').test(`${payload.message||''} ${issues.join(' ')}`));
   const planets=(mentioned.length?mentioned:['Mercury','Jupiter']).slice(0,3),facts=[];
+  const DIGNITY={debilitated:'a sign where it struggles to express itself fully',exalted:'a sign where it is at its strongest','own sign':'its own sign, where it feels at home',moolatrikona:'a sign where it works especially well'};
   for(const name of planets){
     const p=chart.placements[name];if(!p)continue;
-    const details=chart.derived?.planets?.[name],parts=[`${name} is in ${shortSign(p.sign)}${Number.isInteger(p.house)?`, house ${p.house}`:''}`];
-    if(details?.dignity&&details.dignity!=='not-applicable')parts.push(`${details.dignity} dignity`);
-    if(details?.retrograde)parts.push('retrograde');
-    const lordships=chart.derived?.lordships?.[name];if(Array.isArray(lordships)&&lordships.length)parts.push(`rules houses ${lordships.join(' and ')}`);
-    facts.push(`D1 ${parts.join(', ')}`);
+    const details=chart.derived?.planets?.[name],lordships=chart.derived?.lordships?.[name];
+    let line=`${name} is in ${shortSign(p.sign)}${Number.isInteger(p.house)?` in house ${p.house}`:''}`;
+    const dignity=details?.dignity&&DIGNITY[details.dignity];
+    if(dignity)line+=`, ${dignity} (${details.dignity})`;
+    if(details?.retrograde)line+=`, and it is retrograde, so its results tend to come slowly and from the inside out`;
+    if(Array.isArray(lordships)&&lordships.length)line+=`. It also rules houses ${lordships.join(' and ')}, so it carries those themes in your life`;
+    facts.push(line+'.');
     const cancellation=chart.derived?.cancellations?.find(item=>item.planet===name);
-    if(cancellation){const reasons=cancellation.conditions.join('; ');facts.push(`${name}'s backend status is ${cancellation.status}${reasons?` (${reasons})`:''}; this modifies debility but does not erase it or guarantee an outcome`)}
+    if(cancellation){const reasons=cancellation.conditions.join('; ');facts.push(`There are some softening factors for ${name}${reasons?`: ${reasons}`:''}. They ease the weakness without erasing it or guaranteeing an outcome.`)}
     const exchange=chart.derived?.exchanges?.find(item=>item.planets.includes(name));
-    if(exchange)facts.push(`The backend records a sign exchange between ${exchange.planets.join(' and ')}`);
+    if(exchange)facts.push(`${exchange.planets.join(' and ')} also exchange signs, which ties their themes closely together.`);
     const d9=chart.divisionalCharts?.D9?.placements?.[name],d9Dignity=chart.divisionalCharts?.D9?.derived?.planets?.[name]?.dignity;
-    if(d9)facts.push(`D9 ${name} is in ${shortSign(d9.sign)}${Number.isInteger(d9.house)?`, house ${d9.house}`:''}${d9Dignity&&d9Dignity!=='neutral'&&d9Dignity!=='not-applicable'?`, ${d9Dignity} in D9`:''}`);
+    if(d9)facts.push(`In the Navamsha (D9), the chart that shows deeper strength and relationships, ${name} is in ${shortSign(d9.sign)}${Number.isInteger(d9.house)?`, house ${d9.house}`:''}${d9Dignity&&d9Dignity!=='neutral'&&d9Dignity!=='not-applicable'?`, and ${d9Dignity} there`:''}.`);
   }
-  return facts.length?facts.join('. ')+'.':'The supplied chart does not contain the placements needed to verify that claim.';
+  return facts.length?facts.join(' '):"Your chart doesn't carry the placements I'd need to answer that precisely, so I'd rather not guess.";
 }
 function buildVerifiedAnswer(payload,issues){
   const chart=payload.chart;
@@ -264,12 +267,12 @@ function buildVerifiedAnswer(payload,issues){
     const mahadasha=chart.dasha?.mahadasha?.lord||chart.mahadasha?.lord;
     const mahadashaEnd=chart.dasha?.mahadasha?.end;
     const parts=[];
-    if(mercury)parts.push(`Mercury, the active Mahadasha lord${mahadasha==='Mercury'&&mahadashaEnd?` until ${mahadashaEnd}`:''}, is in ${shortSign(mercury.sign)} in house ${mercury.house}${merDetails?.dignity==='debilitated'?' and debilitated':''}`);
-    if(saturn)parts.push(`Saturn is in ${shortSign(saturn.sign)} in house ${saturn.house}${satDetails?.retrograde?' and retrograde':''}, with a long-term career and discipline theme`);
-    if(d10Saturn)parts.push(`D10 places Saturn in ${shortSign(d10Saturn.sign)} in house ${d10Saturn.house}`);
-    if(jupiter)parts.push(`Jupiter is in ${shortSign(jupiter.sign)} in house ${jupiter.house}, which adds a corrective skill-and-guidance route`);
-    const grounding=parts.length?`${parts.join('. ')}.`:'The supplied chart does not contain enough career placements to verify an outcome.';
-    return`The chart suggests that progress is likely to come through deliberate skill-building, communication and sustained responsibility rather than a sudden change. ${grounding} Choose one role or project, improve measurable delivery, and ask for clear feedback on the next growth step.`;
+    if(mercury)parts.push(`Mercury, which is running your current life chapter${mahadasha==='Mercury'&&mahadashaEnd?` until ${mahadashaEnd}`:''}, is in ${shortSign(mercury.sign)} in house ${mercury.house}${merDetails?.dignity==='debilitated'?' and debilitated, so results here are earned through effort rather than handed over':''}`);
+    if(saturn)parts.push(`Saturn, the planet of long-term effort, is in ${shortSign(saturn.sign)} in house ${saturn.house}${satDetails?.retrograde?' and retrograde, which can make progress feel slow while it quietly builds':''}`);
+    if(d10Saturn)parts.push(`In the career-specific chart (D10), Saturn sits in ${shortSign(d10Saturn.sign)} in house ${d10Saturn.house}`);
+    if(jupiter)parts.push(`Jupiter is in ${shortSign(jupiter.sign)} in house ${jupiter.house}, which supports growth through skills and good guidance`);
+    const grounding=parts.length?`${parts.join('. ')}.`:"I don't have enough career placements in your chart yet to say more than that.";
+    return`Honestly, this reads less like a closed door and more like a slow-build stretch. ${grounding} In practice, that points to steady skill-building and clear communication rather than a sudden leap. Pick one role or project, make your results easy to see, and ask for direct feedback on what to grow into next. What feels most stuck right now — the role itself, or the pace?`;
   }
   const marriageQuestion=/\b(?:marriage|married|partner|spouse|relationship|wedding|shaadi|delay)\b/i.test(`${payload.message||''}`);
   if(marriageQuestion&&chart?.placements){
@@ -279,15 +282,15 @@ function buildVerifiedAnswer(payload,issues){
     const d9SpouseEvidence=chart.divisionalCharts?.D9?.placements?.[seventhLords[0]];
     const d9Saturn=chart.divisionalCharts?.D9?.placements?.Saturn;
     const parts=[];
-    if(seventhLords.length&&seventh)parts.push(`the 7th house lord is ${seventhLords.join(' and ')}, placed in D1 in ${shortSign(seventh.sign)} in house ${seventh.house}${seventhDetails?.dignity==='debilitated'?' and debilitated':''}`);
-    if(d9SpouseEvidence)parts.push(`D9 places ${seventhLords[0]} in ${shortSign(d9SpouseEvidence.sign)} in house ${d9SpouseEvidence.house}`);
+    if(seventhLords.length&&seventh)parts.push(`the lord of your 7th house (the house of partnership) is ${seventhLords.join(' and ')}, which sits in ${shortSign(seventh.sign)} in house ${seventh.house}${seventhDetails?.dignity==='debilitated'?' and is debilitated, a placement that asks for patience and clarity in commitments':''}`);
+    if(d9SpouseEvidence)parts.push(`In the Navamsha (D9), the chart that reflects marriage more deeply, ${seventhLords[0]} sits in ${shortSign(d9SpouseEvidence.sign)} in house ${d9SpouseEvidence.house}`);
     if(d9Saturn)parts.push(`D9 Saturn is in ${shortSign(d9Saturn.sign)} in house ${d9Saturn.house}`);
-    const grounding=parts.length?`${parts.join('. ')}.`:'The supplied chart does not contain enough marriage placements to verify timing.';
+    const grounding=parts.length?`${parts.join('. ')}.`:"I don't have enough marriage-related placements in your chart yet to say more.";
     const formattedGrounding=grounding.charAt(0).toUpperCase()+grounding.slice(1);
-    return`The delays may reflect a period that needs clearer commitments and realistic timing rather than an assured or doomed marriage outcome. ${formattedGrounding} An exact marriage date should not be inferred from a snapshot alone; the relevant Dasha and a verified timeline would need to support it. What has been delaying things most: a specific proposal, family decisions, finances or uncertainty between you and the other person?`;
+    return`A delay like this doesn't mean marriage is off the table — it more often points to a phase that needs clearer commitments and realistic timing. ${formattedGrounding} I can't responsibly give you a date from a chart snapshot alone; that would need a proper look at your Dasha timeline. What's been holding things up most — a specific proposal, family decisions, finances, or uncertainty between you and the other person?`;
   }
   const facts=verifiedChartSummary(payload,issues),transit=verifiedTransitSummary(payload);
-  return`I could not preserve the earlier draft safely, so here is the verified basis instead. ${facts} ${transit}`;
+  return`Let me stay close to what your chart actually shows here. ${facts} ${transit} If you tell me which part matters most to you, I'll go deeper on that.`;
 }
 
 module.exports={verifyAnswer,buildVerifiedAnswer};
