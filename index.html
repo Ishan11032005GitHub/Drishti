@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=4.16.1">
+  <link rel="stylesheet" href="styles.css?v=4.16.2">
 </head>
 <body>
   <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
@@ -70,6 +70,7 @@
           <div class="privacy" id="storageStatus">Checking secure storage…</div>
         </form></dialog>
 
+        <button id="sidebarKundliButton" class="sidebar-kundli" type="button"><span class="profile-avatar" aria-hidden="true">✦</span><span>Generate my Kundli</span></button>
         <div class="sidebar-footer">
           <button id="accountButton" type="button"><span class="profile-avatar" aria-hidden="true">U</span><span id="sidebarProfileName">Sign in or create account</span></button>
           <details class="sidebar-more">
@@ -89,7 +90,7 @@
           <button id="historyToggle" class="history-toggle" type="button" aria-label="Show chat history" aria-expanded="false">☰</button>
           <div class="guide-avatar" aria-hidden="true"><span>D</span></div>
           <div><h2>Drishti</h2><p><i></i> Here to talk things through</p></div>
-          <div class="chat-head-actions"><button id="chatKundliButton" class="chat-kundli-button" type="button">Kundli</button><button id="infoButton" class="icon-button" aria-label="About this consultation">i</button></div>
+          <div class="chat-head-actions"><button id="infoButton" class="icon-button" aria-label="About this consultation">i</button></div>
         </div>
         <details id="consultationEvidence" class="consultation-evidence" hidden>
           <summary>Verified astrology evidence and timeline</summary>
@@ -188,6 +189,6 @@
   </dialog>
   <script src="knowledge.js?v=2.0.0"></script>
   <script src="consultation-policy.js?v=5.1.0"></script>
-  <script src="app.js?v=5.20.0"></script>
+  <script src="app.js?v=5.20.1"></script>
 </body>
 </html>

@@ -219,3 +219,9 @@ html[data-theme="dark"] .profile-panel .chart-summary .chart-open{background:#38
 html[data-theme="dark"] .mode-switch{background:linear-gradient(135deg,#2e2232,#3a2840);color:#f4ddf7;border-color:#46374d;box-shadow:none}
 html[data-theme="dark"] .mode-switch:hover,html[data-theme="dark"] .mode-switch:focus-visible{background:linear-gradient(135deg,#8a3d70,#c48ed4);color:#fff}
 @media(max-width:560px){.mode-switch{padding:.35rem .6rem;font-size:.68rem}.mode-switch:after{display:none}}
+
+/* Sidebar Kundli action */
+.sidebar-kundli{display:flex;align-items:center;gap:9px;margin:0 12px 6px;padding:9px 10px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(135deg,#f8eef8,#fdf3ec);color:var(--purple);font-size:.82rem;font-weight:700;text-align:left;cursor:pointer;transition:background .2s ease,color .2s ease,transform .2s ease}
+.sidebar-kundli:hover{background:linear-gradient(135deg,#4a235f,#8a3d70);color:#fff;transform:translateY(-1px)}
+html[data-theme="dark"] .sidebar-kundli{background:linear-gradient(135deg,#2e2232,#3a2840);color:#f4ddf7;border-color:#46374d}
+html[data-theme="dark"] .sidebar-kundli:hover{background:linear-gradient(135deg,#8a3d70,#c48ed4);color:#fff}
