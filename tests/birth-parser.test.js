@@ -28,7 +28,7 @@ test('coordinates are found after a comma-separated date and time',()=>{
 test('name, date, time and place are all required and asked for first',()=>{
   assert.deepEqual(B.missing(B.parse('11 March 2005, 7:20 PM, Raipur')),['name']);
   for(const text of ['Asha Verma, 11 March 2005, 7:20 PM, Raipur','my name is Asha, born 11 March 2005 at 7:20 PM in Raipur','I am Asha Verma, 11/03/2005 19:20 Raipur']){const r=B.parse(text);assert.deepEqual(B.missing(r),[],text);assert.match(r.name,/^Asha/);assert.equal(r.place,'Raipur')}
-  assert.match(B.askMissing(B.parse('11 March 2005, 7:20 PM, Raipur')),/still need your name/);
+  assert.match(B.askMissing(B.parse('11 March 2005, 7:20 PM, Raipur')),/Still needed[^]*- \*\*Name\*\*/);
 });
 
 test('name before date without commas, and names starting with "In"',()=>{
