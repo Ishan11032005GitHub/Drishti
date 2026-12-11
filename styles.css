@@ -225,3 +225,17 @@ html[data-theme="dark"] .mode-switch:hover,html[data-theme="dark"] .mode-switch:
 .sidebar-kundli:hover{background:linear-gradient(135deg,#4a235f,#8a3d70);color:#fff;transform:translateY(-1px)}
 html[data-theme="dark"] .sidebar-kundli{background:linear-gradient(135deg,#2e2232,#3a2840);color:#f4ddf7;border-color:#46374d}
 html[data-theme="dark"] .sidebar-kundli:hover{background:linear-gradient(135deg,#8a3d70,#c48ed4);color:#fff}
+
+/* Mobile chat header fixes */
+@media(max-width:900px){.chat-head{position:relative;top:0}}
+@media(max-width:560px){
+.chat-head{gap:6px;padding:5px 8px}
+.chat-head>div:not(.guide-avatar):not(.chat-head-actions){min-width:0;flex:1 1 auto}
+.chat-head h2{font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-head p{display:none}
+.chat-head .guide-avatar{width:32px;height:32px;flex:0 0 32px;border-radius:11px;font-size:1.05rem}
+.chat-head-actions{flex:0 0 auto;gap:6px}
+.chat-head-actions .chat-kundli-button{padding:.45rem .6rem;font-size:.7rem;white-space:nowrap}
+.history-toggle{flex:0 0 auto}
+}
+@media(max-width:360px){.chat-head .guide-avatar{display:none}.mode-switch{padding:.3rem .5rem;font-size:.64rem}}
