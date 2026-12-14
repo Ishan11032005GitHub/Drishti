@@ -212,7 +212,7 @@ function send(res, status, type, body) {
     "Referrer-Policy": "no-referrer",
     "Permissions-Policy": "camera=(), microphone=(self), geolocation=()",
     "Content-Security-Policy":
-      "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; script-src 'self'; connect-src 'self'",
+      "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; script-src 'self'; connect-src 'self' wss://generativelanguage.googleapis.com",
   });
   res.end(body);
 }
@@ -257,6 +257,10 @@ function readJson(req) {
   });
 }
 async function handleApi(req, res, url) {
+  if (req.method === "POST" && url.pathname === "/api/realtime/token") {
+    const result = await require("./src/ai/live-token").mintLiveToken(config.geminiApiKey, req.socket.remoteAddress);
+    return json(res, result.status, result.body);
+  }
   if (
     !db &&
     /^\/api\/(?:auth|profiles|consultations)(?:\/|$)/.test(url.pathname)

@@ -294,3 +294,6 @@ html[data-theme="dark"] .bubble .msg-heading{color:#d6a8e2}
 .sidebar-link{display:block;margin:8px 0 2px;padding:10px 12px;border-radius:10px;text-decoration:none;color:inherit;font-weight:600;font-size:.88rem;background:rgba(117,54,111,.08)}.sidebar-link:hover{background:rgba(117,54,111,.16)}
 
 #sidebarProfileName{display:block;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sidebar-footer>#accountButton>span:last-child{min-width:0}
+
+/* Prominent New chat */
+#newSession{background:linear-gradient(135deg,var(--purple),var(--purple2));color:#fff!important;border:0!important;border-radius:999px;padding:10px 18px;font-weight:700;min-height:42px;box-shadow:0 8px 20px rgba(74,35,95,.28);cursor:pointer}
