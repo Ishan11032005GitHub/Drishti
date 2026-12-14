@@ -12,7 +12,7 @@ function load(){
 }
 function countryName(code){try{return regionNames?.of(code)||code}catch{return code}}
 function zone(lat,lon){try{return tzLookup?tzLookup(lat,lon):''}catch{return ''}}
-function searchOffline(query,limit=8){
+function searchOfflineCore(query,limit=8){
   const q=norm(query);if(q.length<3)return[];
   const list=load(),exact=[],prefix=[];
   for(const c of list){if(c.key===q)exact.push(c);else if(c.key.startsWith(q))prefix.push(c)}
@@ -28,3 +28,28 @@ function searchOffline(query,limit=8){
   return out;
 }
 module.exports={searchOffline,norm};
+
+// Renamed / alternate Indian city names that GeoNames lists under the old name.
+const ALIASES={ayodhya:'faizabad',prayagraj:'allahabad',gurugram:'gurgaon',bengaluru:'bangalore',mysuru:'mysore',mangaluru:'mangalore',belagavi:'belgaum',kalaburagi:'gulbarga',shivamogga:'shimoga',tumakuru:'tumkur',ballari:'bellary',vijayapura:'bijapur',hubballi:'hubli',vadodara:'baroda',kochi:'cochin',thiruvananthapuram:'trivandrum',puducherry:'pondicherry',varanasi:'benares',kolkata:'calcutta',chennai:'madras',mumbai:'bombay',pune:'poona',kanpur:'cawnpore',ujjain:'ujain',bhubaneswar:'bhubaneshwar',jalandhar:'jullundur',sambhal:'sambhal',ambedkarnagar:'akbarpur',pratapgarh:'partabgarh'};
+const SPECIAL={ayodhya:{label:'Ayodhya, India',latitude:26.7922,longitude:82.1998,timeZone:'Asia/Kolkata',countryCode:'IN'}};
+function searchOffline(query,limit=8){
+  const raw=String(query||''),q=norm(raw);
+  if(q.length<3)return[];
+  const tries=[raw];
+  const first=raw.split(',')[0].trim();
+  if(first&&first!==raw)tries.push(first);
+  const words=norm(first||raw).split(' ');
+  if(words.length>1){tries.push(words[0]);tries.push(words.slice(0,2).join(' '))}
+  for(const t of tries){
+    const key=norm(t);
+    if(key.length<3)continue;
+    const found=searchOfflineCore(t,limit);
+    if(SPECIAL[key])return[SPECIAL[key],...found].slice(0,limit);
+    if(ALIASES[key]){
+      const nice=t.trim().replace(/\b\w/g,m=>m.toUpperCase()),alt=searchOfflineCore(ALIASES[key],limit).filter(c=>c.countryCode==='IN').map(c=>({...c,label:`${nice}, India`}));
+      if(alt.length)return[...alt,...found.filter(c=>c.countryCode!=='IN'||!alt.some(a=>Math.abs(a.latitude-c.latitude)<.3&&Math.abs(a.longitude-c.longitude)<.3))].slice(0,limit)
+    }
+    if(found.length)return found;
+  }
+  return[];
+}
