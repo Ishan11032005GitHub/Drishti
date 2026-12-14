@@ -144,9 +144,12 @@ async function searchLocations(query) {
   const capital = stateCapital(query);
   if (capital) return [capital];
   let failure = null;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  for (let attempt = 0; attempt < 1; attempt += 1) {
     try {
-      const found = await searchLocationsRemote(query);
+      const found = await Promise.race([
+        searchLocationsRemote(query),
+        new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error("Location lookup timed out"), { statusCode: 504 })), 3000)),
+      ]);
       if (found.length) return found;
       failure = null;
       break;
@@ -479,6 +482,11 @@ if (require.main === module) {
     }
     console.error("Server error:", error.message);
     process.exitCode = 1;
+  });
+  setImmediate(() => {
+    try {
+      searchOffline("delhi");
+    } catch {}
   });
   platformReady
     .then(() =>
