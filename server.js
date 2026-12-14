@@ -483,17 +483,20 @@ if (require.main === module) {
     console.error("Server error:", error.message);
     process.exitCode = 1;
   });
-  setImmediate(() => {
-    try {
-      searchOffline("delhi");
-    } catch {}
-  });
   platformReady
     .then(() =>
       server.listen(PORT, () =>
-        console.log(
-          `Drishti server (${config.production ? "production" : "local"}): http://localhost:${PORT}`,
-        ),
+        {
+          console.log(
+            `Drishti server (${config.production ? "production" : "local"}): http://localhost:${PORT}`,
+          );
+          // Warm the offline city index well after startup so it never blocks the DB connection.
+          setTimeout(() => {
+            try {
+              searchOffline("delhi");
+            } catch {}
+          }, 30000).unref();
+        },
       ),
     )
     .catch((error) => {
