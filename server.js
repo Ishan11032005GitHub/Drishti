@@ -15,6 +15,7 @@ const { createStorage } = require("./src/platform/storage");
 const { createRepository } = require("./src/platform/repository");
 const { createPlatformApi } = require("./src/platform/api");
 const { createSemanticConsultation } = require("./src/ai/consultation-engine");
+const { catalogForPrompt } = require("./src/config/jeevaniti-catalog");
 
 const ROOT = __dirname;
 function loadLocalEnv(file = path.join(ROOT, ".env.local")) {
@@ -55,6 +56,7 @@ function searchLocations(query) {
     endpoint.searchParams.set("language", "en");
     endpoint.searchParams.set("format", "json");
     const response = await fetch(endpoint, {
+      signal: AbortSignal.timeout(8000),
       headers: {
         "User-Agent":
           "Drishti-Astrology/1.0 (https://github.com/Ishan11032005GitHub/Drishti)",
@@ -120,6 +122,119 @@ function searchLocations(query) {
   });
   return locationQueue;
 }
+function offsetForTimeZone(dob, time, timeZone) {
+  if (!dob || !time || !timeZone) return null;
+  try {
+    const [y, m, d] = String(dob).split("-").map(Number),
+      [hour, minute] = String(time).split(":").map(Number),
+      anchor = Date.UTC(y, m - 1, d, hour, minute),
+      parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+      }).formatToParts(new Date(anchor)),
+      values = Object.fromEntries(parts.map((part) => [part.type, part.value])),
+      shown = Date.UTC(
+        +values.year,
+        +values.month - 1,
+        +values.day,
+        +values.hour,
+        +values.minute,
+      );
+    const offset = (shown - anchor) / 3600000;
+    return Number.isFinite(offset) ? offset : null;
+  } catch {
+    return null;
+  }
+}
+const hasCoordinate = (value) =>
+  value !== "" && value !== undefined && value !== null && Number.isFinite(+value);
+// Birthplaces typed without picking a suggestion (e.g. "Gonda, Uttar Pradesh")
+// used to fail because the engine only knows a short built-in city list.
+// Geocode them server-side so the Kundli is always calculated.
+async function resolveBirthPlace(input) {
+  if (!input || typeof input !== "object") return { input, resolvedPlace: null };
+  if (hasCoordinate(input.latitude) && hasCoordinate(input.longitude))
+    return { input, resolvedPlace: null };
+  const place = String(input.place || "").trim();
+  if (place.length < 2) return { input, resolvedPlace: null };
+  let match = null;
+  for (const query of [
+    place,
+    place.split(",")[0],
+    place.split(/\s+/)[0],
+  ].map((q) => q.trim()).filter((q, i, all) => q.length >= 2 && all.indexOf(q) === i)) {
+    try {
+      const results = await searchLocations(query);
+      if (results?.length) {
+        const words = place.toLowerCase().split(/[\s,]+/).filter(Boolean);
+        match =
+          results.find((item) =>
+            words.slice(1).some((word) => item.label.toLowerCase().includes(word)),
+          ) || results[0];
+        break;
+      }
+    } catch {
+      break;
+    }
+  }
+  if (!match) return { input, resolvedPlace: null };
+  const tzOffset = input.timeZone
+    ? null
+    : offsetForTimeZone(input.dob || input.date, input.time, match.timeZone);
+  const next = {
+    ...input,
+    latitude: match.latitude,
+    longitude: match.longitude,
+    ...(tzOffset !== null ? { utcOffset: tzOffset } : {}),
+  };
+  return {
+    input: next,
+    resolvedPlace: {
+      label: match.label,
+      latitude: match.latitude,
+      longitude: match.longitude,
+      timeZone: match.timeZone,
+      utcOffset: next.utcOffset ?? 5.5,
+    },
+  };
+}
+// Cross-origin access for the landing page and the Western bot, which use this
+// service for sign-in and chat history. Bearer tokens only, no cookies.
+const DEFAULT_ALLOWED_ORIGINS = [
+  "https://drishti-western.onrender.com",
+  "https://drishti-landing-page.onrender.com",
+  "http://localhost:8080",
+  "http://localhost:8082",
+  "http://127.0.0.1:8080",
+  "http://127.0.0.1:8082",
+];
+const ALLOWED_ORIGINS = new Set(
+  [
+    ...DEFAULT_ALLOWED_ORIGINS,
+    ...String(process.env.ALLOWED_ORIGINS || "")
+      .split(",")
+      .map((origin) => origin.trim().replace(/\/+$/, ""))
+      .filter(Boolean),
+  ],
+);
+function applyCors(req, res) {
+  const origin = String(req.headers.origin || "").replace(/\/+$/, "");
+  if (!origin || !ALLOWED_ORIGINS.has(origin)) return false;
+  res.setHeader("Access-Control-Allow-Origin", origin);
+  res.setHeader("Vary", "Origin");
+  res.setHeader("Access-Control-Allow-Methods", "GET,POST,DELETE,OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  res.setHeader("Access-Control-Max-Age", "600");
+  return true;
+}
+const LANDING_URL = String(
+  process.env.LANDING_URL || "https://drishti-landing-page.onrender.com",
+).replace(/\/+$/, "");
 async function initializePlatform() {
   if (!db) return null;
   await db.migrate();
@@ -145,7 +260,7 @@ function send(res, status, type, body) {
     "Referrer-Policy": "no-referrer",
     "Permissions-Policy": "camera=(), microphone=(self), geolocation=()",
     "Content-Security-Policy":
-      "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; script-src 'self'; connect-src 'self'",
+      "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; script-src 'self'; connect-src 'self' wss://generativelanguage.googleapis.com",
   });
   res.end(body);
 }
@@ -190,9 +305,39 @@ function readJson(req) {
   });
 }
 async function handleApi(req, res, url) {
+  if (url.pathname.startsWith("/api/")) {
+    const corsAllowed = applyCors(req, res);
+    if (req.method === "OPTIONS") {
+      res.writeHead(corsAllowed ? 204 : 403);
+      res.end();
+      return true;
+    }
+  }
+  if (req.method === "POST" && url.pathname === "/api/realtime/token") {
+    const result = await require("./src/ai/live-token").mintLiveToken(
+      config.geminiApiKey,
+      req.socket.remoteAddress
+    );
+    return json(res, result.status, result.body);
+  }
+  if (req.method === "GET" && url.pathname === "/api/client-config")
+    return json(res, 200, {
+      ok: true,
+      loginUrl: `${LANDING_URL}/login.html`,
+      landingUrl: LANDING_URL,
+      accountsEnabled: Boolean(db),
+      modes: {
+        vedic: "",
+        western: String(
+          process.env.WESTERN_URL || "https://drishti-western.onrender.com",
+        ),
+      },
+      requireLogin:
+        Boolean(db) && !/^(0|false|no)$/i.test(String(process.env.REQUIRE_LOGIN || "")),
+    });
   if (
     !db &&
-    /^\/api\/(?:auth|profiles|consultations)(?:\/|$)/.test(url.pathname)
+    /^\/api\/(?:auth|me|profiles|consultations)(?:\/|$)/.test(url.pathname)
   ) {
     return json(res, 503, {
       ok: false,
@@ -279,6 +424,7 @@ async function handleApi(req, res, url) {
           ok: false,
           error: "A consultation message is required.",
         });
+      input.jeevaniti = catalogForPrompt();
       const plan = await createSemanticConsultation(config, input);
       json(res, 200, { ok: true, provider: "gemini", plan });
     } catch (error) {
@@ -299,7 +445,7 @@ async function handleApi(req, res, url) {
     url.pathname === "/api/transit-timeline"
   ) {
     try {
-      const input = await readJson(req),
+      const { input } = await resolveBirthPlace(await readJson(req)),
         timeline = await calculateTransitTimeline(input, { rootDir: ROOT });
       json(res, 200, { ok: true, timeline });
     } catch (error) {
@@ -319,7 +465,9 @@ async function handleApi(req, res, url) {
     (url.pathname === "/api/chart" || url.pathname === "/api/transits")
   ) {
     try {
-      const input = await readJson(req),
+      const { input, resolvedPlace } = await resolveBirthPlace(
+          await readJson(req),
+        ),
         result =
           url.pathname === "/api/chart"
             ? await calculateChart(input, { rootDir: ROOT })
@@ -328,8 +476,8 @@ async function handleApi(req, res, url) {
         res,
         200,
         url.pathname === "/api/chart"
-          ? { ok: true, chart: result }
-          : { ok: true, transit: result },
+          ? { ok: true, chart: result, resolvedPlace }
+          : { ok: true, transit: result, resolvedPlace },
       );
     } catch (error) {
       const status =

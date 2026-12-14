@@ -1,0 +1,32 @@
+/* Auth chip, mode switch, rich chat text, edge-to-edge mobile layout. */
+html.auth-pending body{visibility:hidden}
+.topbar{position:sticky;top:0;z-index:30}
+.top-actions{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
+.auth-chip{display:flex;align-items:center;gap:8px;min-width:0}
+.auth-chip-name{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;opacity:.8}
+.logout-button{border:1px solid currentColor;background:transparent;color:inherit;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+.logout-button:hover{background:rgba(127,127,127,.15)}
+.mode-switch{display:inline-flex;border:1px solid rgba(127,127,127,.45);border-radius:999px;overflow:hidden;font-size:13px}
+.mode-option{padding:6px 12px;text-decoration:none;color:inherit;cursor:pointer;white-space:nowrap}
+.mode-option.active{background:#d9ae65;color:#1a1410;font-weight:600}
+.rich-text .chat-paragraph{margin:0 0 .55em}
+.rich-text .chat-paragraph:last-child{margin-bottom:0}
+.rich-text .chat-list{margin:.2em 0 .6em;padding-left:1.2em}
+.rich-text .chat-list li{margin:.2em 0}
+.rich-text .chat-link{color:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px}
+@media (max-width:760px){
+  html,body{margin:0;padding:0;width:100%;overflow-x:hidden}
+  .shell{padding:0!important;max-width:100%!important;width:100%!important}
+  .topbar{padding:8px 12px;gap:8px}
+  .brand small{display:none}
+  .auth-chip-name{display:none}
+  .consultation{border-radius:0!important;margin:0!important;width:100%!important}
+  .composer,.chat-panel{border-radius:0!important;margin:0!important}
+  .composer{padding-bottom:max(10px,env(safe-area-inset-bottom))}
+}
+
+/* Prominent New chat (menu + mobile) */
+#newSession{background:linear-gradient(135deg,var(--purple),var(--purple2));color:#fff!important;border:0!important;border-radius:999px;padding:10px 18px;font-weight:700;font-size:.9rem;min-height:42px;box-shadow:0 8px 20px rgba(74,35,95,.28);cursor:pointer;letter-spacing:.01em}
+#newSession:hover,#newSession:focus-visible{filter:brightness(1.08);outline:2px solid rgba(201,130,43,.6);outline-offset:2px}
+.session-heading{align-items:center;gap:10px}
+html[data-theme="dark"] #newSession{background:linear-gradient(135deg,#9c4f8e,#c48ed4);color:#1a1020!important}
