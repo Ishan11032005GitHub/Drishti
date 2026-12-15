@@ -195,3 +195,10 @@ html[data-theme="dark"] .theme-toggle{background:#12092b!important;border-color:
 @media(max-width:430px){.jv-beta{display:none}.jv-title{padding-left:10px}}
 .disclaimer,.composer-help{white-space:normal!important;overflow:visible!important;text-overflow:clip!important}
 .composer textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* spread: legacy .messages width:min(920px) + % padding squeezed content to ~430px */
+.messages{width:100%!important;max-width:none!important;margin:0!important;box-sizing:border-box}
+.messages .message{max-width:none!important}
+.bubble{max-width:min(720px,88%)!important}
+.message.user .bubble{max-width:min(620px,80%)!important}
+@media(max-width:600px){.bubble{max-width:calc(100% - 44px)!important}.message.user .bubble{max-width:88%!important}}
