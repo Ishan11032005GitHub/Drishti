@@ -218,6 +218,7 @@
       '<div class="lv-top"><div class="lv-brand"><span class="lv-mark">D</span><div><strong>DRISHTI</strong><small>' + (cfg.mode === "western" ? "Western" : "Vedic") + ' · Live voice consultation</small></div></div>' +
       '<button type="button" class="lv-x" id="lvClose" aria-label="End voice call">✕</button></div>' +
       '<div class="lv-stage" id="lvStage"><div class="lv-ring lv-r1"></div><div class="lv-ring lv-r2"></div><div class="lv-orb" id="lvOrb"></div></div>' +
+      '<div class="lv-video" id="lvVideo" hidden><div class="lv-frame" id="lvFace"></div><span class="lv-ai">AI</span><span class="lv-name" id="lvName"></span></div>' +
       '<h2 class="lv-state" id="lvState">Connecting…</h2>' +
       '<p class="lv-sub" id="lvSub"></p>' +
       '<div class="lv-log" id="lvLog" aria-live="polite"></div>' +
@@ -230,7 +231,8 @@
       '<button type="button" id="lvEnd" class="lv-end"><span>✆</span><small>End</small></button></div>' +
       '<p class="lv-hint">Bolte rahiye — beech me rokna ho to seedha bol dijiye. AI astrologer; sirf margdarshan, nischit bhavishyavani nahi.</p>';
     document.body.appendChild(el);
-    ui = { root: el, state: $("#lvState"), sub: $("#lvSub"), log: $("#lvLog"), err: $("#lvErr"), mute: $("#lvMute"), mode: $("#lvMode"), amb: $("#lvAmb") };
+    ui = { root: el, state: $("#lvState"), sub: $("#lvSub"), log: $("#lvLog"), err: $("#lvErr"), mute: $("#lvMute"), mode: $("#lvMode"), amb: $("#lvAmb"),
+      stage: $("#lvStage"), video: $("#lvVideo"), face: $("#lvFace"), name: $("#lvName"), brandTitle: el.querySelector(".lv-brand strong"), brandSub: el.querySelector(".lv-brand small"), mark: el.querySelector(".lv-mark"), brandSubText: el.querySelector(".lv-brand small").textContent };
     $("#lvClose").addEventListener("click", end);
     $("#lvEnd").addEventListener("click", end);
     $("#lvStop").addEventListener("click", interrupt);
@@ -243,7 +245,8 @@
   function setState(name, label) {
     if (!ui || !S) return;
     S.stateName = name; ui.root.dataset.state = name;
-    ui.state.textContent = label || { connecting: "Connecting…", listening: "Listening…", thinking: "Thinking…", speaking: "Drishti is speaking", error: "Something went wrong" }[name] || name;
+    var who = (S.persona && S.persona.name) || "Drishti";
+    ui.state.textContent = label || { connecting: S.video ? "Calling " + who + "…" : "Connecting…", listening: "Listening…", thinking: who + " is thinking…", speaking: who + " is speaking", error: "Something went wrong" }[name] || name;
   }
   function showError(msg) { ui.err.hidden = !msg; ui.err.textContent = msg || ""; }
   function setSub(text) { ui.sub.textContent = text || ""; }
@@ -344,7 +347,8 @@
     var chat = (cfg.getChatHistory && cfg.getChatHistory()) || "";
     var name = (cfg.getUserName && cfg.getUserName()) || "";
     var recent = S.transcript.slice(-14).map(function (t) { return (t.role === "user" ? "Caller: " : "Drishti: ") + t.text; }).join("\n");
-    var text = persona() +
+    var who = S.persona;
+    var text = (who ? "VIDEO CALL CHARACTER (overrides the name rule below): on this call your name is " + who.name + ", one of Drishti's AI astrologers at Jeevan Niti, shown to the caller as an animated face. If asked your name, say \"I'm " + who.name + "\". Your personality: " + who.persona + ". Stay in this character; every other rule below still applies, and wherever it says Drishti it means you.\n\n" : "") + persona() +
       "\n\nSYSTEM: " + (cfg.mode === "western" ? "Western (tropical) astrology: Sun, Moon, Rising, Placidus houses, aspects, outer planets." : "Vedic (sidereal, Lahiri) astrology: Lagna, rashi, nakshatra, whole-sign houses, Vimshottari dasha, gochar (transits).") +
       "\nCALLER'S LOCAL TIME: " + describeNow() + "." +
       (name ? "\nCALLER: " + name + ". Use their name naturally, not in every reply." : "\nCALLER: name unknown; ask it naturally early in the call.") +
@@ -354,7 +358,7 @@
       (recent ? "\n\nThe connection was just restored. Recent voice transcript:\n" + recent : "");
     var setup = {
       model: token.model,
-      generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE } } } },
+      generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: (S.persona && S.persona.voice) || VOICE } } } },
       systemInstruction: { parts: [{ text: text }] },
       tools: TOOLS,
       realtimeInputConfig: { automaticActivityDetection: { startOfSpeechSensitivity: "START_SENSITIVITY_HIGH", endOfSpeechSensitivity: "END_SENSITIVITY_LOW", prefixPaddingMs: 300, silenceDurationMs: 750 } },
@@ -429,7 +433,7 @@
         var pcm = resample(cleaned);
         if (pcm.length) send(ws, { realtimeInput: { audio: { data: b64(pcm), mimeType: "audio/pcm;rate=" + IN_RATE } } });
       };
-      var level = new Uint8Array(S.analyser.frequencyBinCount), shown = 0;
+      var level = new Uint8Array(S.analyser.frequencyBinCount), shown = 0, talk = 0;
       var micAn = ctx.createAnalyser(); micAn.fftSize = 256; S.src.connect(micAn); var micData = new Uint8Array(micAn.frequencyBinCount);
       (function draw() {
         if (!S.ws) return;
@@ -440,6 +444,11 @@
         var lv = Math.min(1, Math.sqrt(Math.max(a, S.muted ? 0 : m) / level.length) * 3.4);
         shown += (lv - shown) * 0.35;
         ui.root.style.setProperty("--lv", shown.toFixed(3));
+        if (S.video) { // the face's mouth follows only the astrologer's own voice
+          var tk = S.sources.size ? Math.min(1, Math.sqrt(a / level.length) * 5) : 0;
+          talk += (tk - talk) * (tk > talk ? 0.6 : 0.3);
+          ui.root.style.setProperty("--talk", talk.toFixed(3));
+        }
         S.raf = requestAnimationFrame(draw);
       })();
 
@@ -518,11 +527,20 @@
     }
   }
 
-  function start() {
+  function start(opts) {
+    opts = opts && opts.type ? null : opts; // ignore click events passed in directly
     if (!ui) buildUi();
     if (S && S.active) return;
-    S = { id: (S ? S.id : 0) + 1, active: true, buf: { user: null, assistant: null }, transcript: [], sources: new Set(), nextAt: 0, retries: 0, textOnly: false, muted: false, ignore: false, restore: false, nudges: 0 };
+    var video = !!(opts && opts.video && opts.persona);
+    S = { id: (S ? S.id : 0) + 1, active: true, video: video, persona: video ? opts.persona : null, buf: { user: null, assistant: null }, transcript: [], sources: new Set(), nextAt: 0, retries: 0, textOnly: false, muted: false, ignore: false, restore: false, nudges: 0 };
     ui.log.innerHTML = ""; ui.root.hidden = false; document.documentElement.classList.add("lv-open");
+    ui.root.classList.toggle("lv-is-video", video); ui.stage.hidden = video; ui.video.hidden = !video;
+    ui.face.innerHTML = video ? opts.faceHtml : ""; ui.name.textContent = video ? S.persona.name : "";
+    ui.root.setAttribute("aria-label", video ? "Video call with " + S.persona.name : "Drishti live voice");
+    ui.brandTitle.textContent = video ? S.persona.name.toUpperCase() : "DRISHTI";
+    ui.brandSub.textContent = video ? "AI astrologer · video call" : ui.brandSubText;
+    ui.mark.textContent = video ? S.persona.name.replace(/^Acharya /, "").charAt(0) : "D";
+    ui.root.style.setProperty("--talk", "0");
     setTextOnly(false); ui.mute.setAttribute("aria-pressed", "false"); ui.mute.querySelector("small").textContent = "Mute";
     ui.amb.setAttribute("aria-pressed", String(read(AMBIENCE_KEY, "on") !== "off")); setSub("");
     try { cfg.onStart && cfg.onStart(); } catch (e) {}
