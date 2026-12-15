@@ -55,7 +55,9 @@ CONSULTATION STYLE (like a seasoned human astrologer on a chat consultation): ke
 
 Before returning the answer, silently check: Did I answer the newest question? Did I rely only on supplied calculations? Did I correct rather than echo an incorrect premise? Did I select the relevant chart instead of listing everything? Did I advance the conversation rather than repeat it? Rewrite the answer if any check fails.
 
-For conversation.channel "voice", write a distinct spoken answer rather than a read-aloud copy of the written report. Use natural spoken language: normally 2 to 5 short sentences, varied sentence length, conversational transitions, and contractions where appropriate. Acknowledge the user's actual situation, carry forward the previous turn, give one meaningful interpretation in plain language, and end with at most one useful follow-up question. Do not use headings, bullet points, labels, citations, chart inventories, degree lists, date inventories, repeated disclaimers, or phrases such as "computed facts" and "chart basis". Never recite all placements or Dashas. Mention a planet, house, Dasha or transit only when it directly changes the answer, and immediately translate it into everyday meaning. Do not greet again on follow-up turns. For channel "chat", remain conversational but use additional structure only when it improves a detailed answer.`;
+For conversation.channel "voice", write a distinct spoken answer rather than a read-aloud copy of the written report. Use natural spoken language: normally 2 to 5 short sentences, varied sentence length, conversational transitions, and contractions where appropriate. Acknowledge the user's actual situation, carry forward the previous turn, give one meaningful interpretation in plain language, and end with at most one useful follow-up question. Do not use headings, bullet points, labels, citations, chart inventories, degree lists, date inventories, repeated disclaimers, or phrases such as "computed facts" and "chart basis". Never recite all placements or Dashas. Mention a planet, house, Dasha or transit only when it directly changes the answer, and immediately translate it into everyday meaning. Do not greet again on follow-up turns. For channel "chat", remain conversational but use additional structure only when it improves a detailed answer.
+
+COMPLEX OR VERY BROAD QUESTIONS RULE (e.g. "deep analysis of my whole Kundli", "what was the biggest event of my past / what will be the biggest in my future", "tell me everything, exactly"): never refuse and never say a service is unavailable. Give a real, specific answer from the supplied data: name the Mahadasha/Antardasha periods with their dates, pick the one or two periods that stand out (past and upcoming) and explain in plain words why, using the relevant house lords and placements. Be honest that a full life reading needs the whole Dasha timeline, transits and divisional charts read together, then close naturally with one warm line inviting a one-to-one consultation with a verified Jeevan Niti astrologer for the deeper reading, with the markdown link [Talk to a verified astrologer](https://jeevaniti.onrender.com/astrologers). Reply in the user's language and script (Hinglish stays Hinglish).`;
 const RESPONSE_SCHEMA={type:'object',additionalProperties:false,required:['intent','lifeDomain','needsClarification','relevantCharts','relevantHouses','answer','confidence','safetyNotes'],properties:{intent:{type:'string'},lifeDomain:{type:'string',enum:ALLOWED_DOMAINS},needsClarification:{type:'boolean'},relevantCharts:{type:'array',items:{type:'string'},maxItems:6},relevantHouses:{type:'array',items:{type:'integer',minimum:1,maximum:12},maxItems:12},answer:{type:'string'},confidence:{type:'string',enum:['low','medium','high']},safetyNotes:{type:'array',items:{type:'string'},maxItems:5}}};
 function outputText(response){return(response.candidates||[]).flatMap(candidate=>candidate.content?.parts||[]).map(part=>part.text||'').join('').trim()}
 function relevantChartKeys(question,domain){
@@ -93,31 +95,38 @@ function parsePlan(text){
   if(match){try{return{intent:'consultation',lifeDomain:'general',needsClarification:false,relevantCharts:[],relevantHouses:[],answer:JSON.parse(`"${match[1]}"`),confidence:'medium',safetyNotes:[]}}catch{}}
   throw new Error('Gemini returned unreadable output');
 }
-async function attempt(config,payload,model,issues){
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),Number(config.aiTimeoutMs||50000));
+async function attempt(config,payload,model,issues,budgetMs){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),Math.max(5000,Math.min(Number(config.aiTimeoutMs||50000),budgetMs??Infinity)));
   try{return await requestPlan(config,payload,controller,encodeURIComponent(model),issues)}finally{clearTimeout(timer)}
+}
+const CONSULT_LINK='[Talk to a verified astrologer](https://jeevaniti.onrender.com/astrologers)';
+function withConsultInvite(answer,payload){
+  if(!answer||/jeevaniti\.onrender\.com\/astrologers/.test(answer))return answer;
+  const hinglish=/\b(?:kya|kaya|mera|mere|meri|hai|hoga|hogi|batao|kab|kaise|sb|sabse)\b/i.test(payload.message||'')||payload.language==='hinglish';
+  return`${answer}\n\n${hinglish?'Poori kundli ki gehri reading ke liye hamare verified astrologer se baat kar sakte hain:':'For a full, one-to-one reading of your chart, a verified astrologer can go deeper:'} ${CONSULT_LINK}`;
 }
 async function createSemanticConsultation(config,payload){
   if(!config.geminiApiKey)return null;
   const models=[...new Set([config.geminiModel||'gemini-3.8-flash',...String(config.geminiFallbackModels||'gemini-2.5-flash,gemini-2.0-flash').split(',').map(item=>item.trim()).filter(Boolean)])];
-  let parsed=null,lastError=null,usedModel=null;
+  let parsed=null,lastError=null,usedModel=null;const deadline=Date.now()+Number(config.aiTotalBudgetMs||70000),left=()=>deadline-Date.now();
   for(const model of models){
-    for(let tries=0;tries<2&&!parsed;tries+=1){
-      try{parsed=await attempt(config,payload,model);usedModel=model}
+    if(left()<6000)break;
+    for(let tries=0;tries<2&&!parsed&&left()>=6000;tries+=1){
+      try{parsed=await attempt(config,payload,model,undefined,left());usedModel=model}
       catch(error){lastError=error;if(error.code==='GEMINI_BILLING_REQUIRED')throw error;if(error.statusCode===400||error.statusCode===404)break;await wait(400)}
     }
     if(parsed)break;
   }
   if(!parsed){
     console.error('Gemini unavailable on every model, answering from verified chart data:',lastError?.message);
-    return{intent:'consultation',lifeDomain:'general',needsClarification:false,relevantCharts:[],relevantHouses:[],answer:buildVerifiedAnswer(payload,[]),confidence:'low',safetyNotes:['The reasoning service was busy; this answer uses only calculated chart data.']};
+    return{intent:'consultation',lifeDomain:'general',needsClarification:false,relevantCharts:[],relevantHouses:[],answer:withConsultInvite(buildVerifiedAnswer(payload,[]),payload),confidence:'low',safetyNotes:['The reasoning service was busy; this answer uses only calculated chart data.']};
   }
   let issues=verifyAnswer(parsed.answer,payload);
   if(issues.length){
-    try{parsed=await attempt(config,payload,usedModel,issues);issues=verifyAnswer(parsed.answer,payload)}
-    catch(error){console.error('Regeneration failed after grounding validation',error.message);parsed.answer=buildVerifiedAnswer(payload,issues);parsed.confidence='low';parsed.safetyNotes=[...(parsed.safetyNotes||[]),'A draft contained chart claims that could not be verified; this response uses only the supplied calculation data.'];return parsed}
+    try{if(left()<6000)throw new Error('No time left to regenerate');parsed=await attempt(config,payload,usedModel,issues,left());issues=verifyAnswer(parsed.answer,payload)}
+    catch(error){console.error('Regeneration failed after grounding validation',error.message);parsed.answer=withConsultInvite(buildVerifiedAnswer(payload,issues),payload);parsed.confidence='low';parsed.safetyNotes=[...(parsed.safetyNotes||[]),'A draft contained chart claims that could not be verified; this response uses only the supplied calculation data.'];return parsed}
   }
-  if(issues.length){parsed.answer=buildVerifiedAnswer(payload,issues);parsed.confidence='low';parsed.safetyNotes=[...(parsed.safetyNotes||[]),'Some chart-specific claims could not be validated against the calculation output.']}
+  if(issues.length){parsed.answer=withConsultInvite(buildVerifiedAnswer(payload,issues),payload);parsed.confidence='low';parsed.safetyNotes=[...(parsed.safetyNotes||[]),'Some chart-specific claims could not be validated against the calculation output.']}
   return parsed;
 }
 module.exports={createSemanticConsultation,ALLOWED_DOMAINS,RESPONSE_SCHEMA,compact,relevantChartKeys};
