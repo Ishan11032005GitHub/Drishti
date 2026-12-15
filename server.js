@@ -462,6 +462,10 @@ const server = http.createServer(async (req, res) => {
       ".css": "text/css; charset=utf-8",
       ".json": "application/json; charset=utf-8",
       ".svg": "image/svg+xml",
+      ".webp": "image/webp",
+      ".jpg": "image/jpeg",
+      ".jpeg": "image/jpeg",
+      ".png": "image/png",
     };
     send(
       res,
