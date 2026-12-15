@@ -7,19 +7,18 @@
   <title>Drishti | Vedic & Western Astrology</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Marcellus&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css?v=4.21.0">
   <link rel="stylesheet" href="live-voice.css?v=1.0.0">
+  <link rel="stylesheet" href="jeevaniti-theme.css?v=1.0.0">
 </head>
 <body>
   <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
   <main class="shell">
     <header class="topbar">
-      <a class="brand" href="#" aria-label="Jeevaniti Drishti home">
-        <span class="brand-mark" aria-hidden="true">J</span>
-        <span><strong>JEEVANITI <b>DRISHTI</b></strong><small>Official astrology guidance · Kundli se Zodiac tak</small></span>
-      </a>
-      <div class="top-actions"><button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to dark theme" aria-pressed="false"><span class="theme-icon theme-moon" aria-hidden="true">☾</span><span class="theme-knob" aria-hidden="true"></span><span class="theme-icon theme-sun" aria-hidden="true">☀</span></button></div>
+      <a class="brand jv-logo" href="https://jeevaniti.onrender.com" aria-label="Jeevaniti Drishti home" target="_blank" rel="noopener">|·जीवननीति·|</a>
+      <div class="jv-title" aria-label="Drishti AI"><span>Drishti AI</span><span class="jv-beta">beta</span></div>
+      <div class="top-actions"><a class="jv-ghost" href="https://jeevaniti.onrender.com/astrologers" target="_blank" rel="noopener" aria-label="Talk to an astrologer"><span class="long">Talk to an astrologer</span><span class="short">Astrologer</span></a><button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to dark theme" aria-pressed="false"><span class="theme-icon theme-moon" aria-hidden="true">☾</span><span class="theme-knob" aria-hidden="true"></span><span class="theme-icon theme-sun" aria-hidden="true">☀</span></button></div>
     </header>
 
     <section class="consultation" id="consultation">
@@ -60,7 +59,7 @@
           <div id="evidenceContent" class="evidence-content"></div>
         </details>
 
-        <div class="messages" id="messages" aria-live="polite"></div>
+        <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation with Drishti"></div>
         <section id="visitorPrompt" class="visitor-prompt" aria-label="Optional contact details" hidden>
           <div><strong>Want me to remember how to address you?</strong><span>Optional—your name and phone number stay in this browser so it’s easier to recognise your consultation.</span></div>
           <label><span>Name</span><input id="visitorName" autocomplete="name" placeholder="Your name"></label>
@@ -68,17 +67,24 @@
           <button id="saveVisitor" type="button">Save</button><button id="skipVisitor" type="button" aria-label="Continue without saving">Not now</button>
         </section>
 
-        <div class="quick-prompts" id="quickPrompts">
-          <button type="button" data-question="I feel stuck in my career and want to understand the way forward.">Career</button>
-          <button type="button" data-question="I want guidance about marriage timing and the delays I am facing.">Relationships</button>
-          <button type="button" data-question="I am concerned about money, stability and business decisions.">Money</button>
-          <button type="button" data-question="I am considering foreign study, work or settlement.">Work or study abroad</button>
+        <section class="jv-empty" id="emptyState" aria-label="Start a conversation">
+          <p class="jv-eyebrow">Vedic astrology · AI guide</p>
+          <h1>What’s on your mind?</h1>
+          <p class="jv-sub">Ask Drishti about your Kundli, timing and the questions that matter. Share only what feels comfortable.</p>
+          <div class="quick-prompts" id="quickPrompts">
+          <button type="button" data-question="When is the right time for my marriage, and what is causing the delay?">Marriage timing</button>
+          <button type="button" data-question="I want to change my career. What does my chart say about the right time and direction?">Career change</button>
+          <button type="button" data-question="I want guidance about my family and relationships at home.">Family</button>
+          <button type="button" data-question="What does my chart say about my health and the periods to be careful in?">Health</button>
+          <button type="button" data-question="Please generate my Kundli.">My Kundli</button>
+          <button type="button" data-question="I want Vastu guidance for my home or workplace.">Vastu</button>
         </div>
+        </section>
 
         <form class="composer" id="chatForm">
           <textarea id="messageInput" rows="1" placeholder="Message Drishti..." aria-label="Your message"></textarea>
           <button type="button" class="voice-button" id="voiceAgentToggle" aria-label="Start voice consultation" title="Start voice consultation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0M12 17v4m-4 0h8"/></svg></button>
-          <button type="submit" aria-label="Send message"><span aria-hidden="true">↑</span></button>
+          <button type="submit" aria-label="Send message"><span>Send</span></button>
         </form>
         <p class="composer-help" id="voiceStatus" aria-live="polite">Your consultation stays here. Share only what feels comfortable.</p>
         <p class="disclaimer">Jyotish is reflective guidance, not a guarantee.</p>
@@ -194,5 +200,6 @@
   <script src="app.js?v=5.26.0"></script>
   <script src="live-voice.js?v=1.0.0"></script>
   <script src="live-init.js?v=1.0.0"></script>
+  <script src="jeevaniti-ui.js?v=1.0.0"></script>
 </body>
 </html>
