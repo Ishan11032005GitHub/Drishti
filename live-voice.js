@@ -128,7 +128,7 @@
       floor = rms < floor ? floor * 0.7 + rms * 0.3 : floor * 1.015;
       floor = Math.min(Math.max(floor, 0.0008), 0.05);
       var threshold = playing ? Math.max(floor * 5, 0.025) : Math.max(floor * 2.2, 0.006);
-      g.speech = rms > threshold;
+      g.speech = rms > threshold; g.rms = rms; g.floor = floor;
       if (g.speech) hold = playing ? 3 : 9; else if (hold > 0) hold--;
       var target = hold > 0 ? 1 : (playing ? 0.02 : 0.32), start = gain;
       var ramp = target > start ? Math.min(out.length, Math.round(rate * 0.01)) : out.length;
@@ -281,6 +281,7 @@
   /* ---------------- Playback and controls ---------------- */
   function stopPlayback() {
     S.sources.forEach(function (s) { s.onended = null; try { s.stop(); } catch (e) {} try { s.disconnect(); } catch (e) {} });
+    if (S.sources.size) S.playEndAt = Date.now();
     S.sources.clear(); S.nextAt = S.ctx ? S.ctx.currentTime : 0;
     if (S.duckTimer) { clearTimeout(S.duckTimer); S.duckTimer = null; }
     if (S.out && S.ctx) S.out.gain.setTargetAtTime(1, S.ctx.currentTime, 0.02);
@@ -312,7 +313,7 @@
     var src = S.ctx.createBufferSource(); src.buffer = buf; src.connect(S.analyser);
     src.onended = function () {
       S.sources.delete(src); try { src.disconnect(); } catch (e) {}
-      if (!S.sources.size) { if (S.amb) S.amb.speaking(false); S.lastActivity = Date.now(); if (S.ready) setState("listening"); }
+      if (!S.sources.size) { S.playEndAt = Date.now(); if (S.amb) S.amb.speaking(false); S.lastActivity = Date.now(); if (S.ready) setState("listening"); }
     };
     var at = Math.max(S.ctx.currentTime + (S.sources.size ? 0 : 0.12), S.nextAt);
     try { src.start(at); } catch (e) { return; }
@@ -361,7 +362,7 @@
       generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: (S.persona && S.persona.voice) || VOICE } } } },
       systemInstruction: { parts: [{ text: text }] },
       tools: TOOLS,
-      realtimeInputConfig: { automaticActivityDetection: { startOfSpeechSensitivity: "START_SENSITIVITY_HIGH", endOfSpeechSensitivity: "END_SENSITIVITY_LOW", prefixPaddingMs: 300, silenceDurationMs: 750 } },
+      realtimeInputConfig: { automaticActivityDetection: { startOfSpeechSensitivity: "START_SENSITIVITY_LOW", endOfSpeechSensitivity: "END_SENSITIVITY_LOW", prefixPaddingMs: 300, silenceDurationMs: 750 } },
       enableAffectiveDialog: true,
       inputAudioTranscription: {}, outputAudioTranscription: {}
     };
@@ -409,7 +410,7 @@
       S.analyser = ctx.createAnalyser(); S.analyser.fftSize = 256; S.analyser.smoothingTimeConstant = 0.8;
       S.out = ctx.createGain(); S.analyser.connect(S.out); S.out.connect(ctx.destination);
       S.amb = makeAmbience(ctx); S.amb.enabled(read(AMBIENCE_KEY, "on") !== "off" && !S.textOnly);
-      S.nextAt = 0; S.lastActivity = Date.now(); S.nudges = 0; S.speechChunks = 0;
+      S.nextAt = 0; S.lastActivity = Date.now(); S.nudges = 0; S.speechChunks = 0; S.held = []; S.bargeIn = false; S.playEndAt = 0;
       var ws = new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=" + encodeURIComponent(tok.token));
       ws.binaryType = "arraybuffer"; // Gemini Live sends JSON as binary frames
       S.ws = ws;
@@ -421,17 +422,32 @@
       S.proc.onaudioprocess = function (e) {
         e.outputBuffer.getChannelData(0).fill(0);
         if (!S.ready || ws.readyState !== 1) return;
-        var playing = S.sources.size > 0;
+        // Echo guard: while Drishti is talking (and briefly after), its own voice leaks from the speaker into the mic.
+        // If Gemini hears that, it thinks the caller interrupted and cuts its sentence off. So during playback we send
+        // silence, and only let the mic through once the caller is clearly speaking over it (loud, ~0.25 s sustained).
+        var playing = S.sources.size > 0 || Date.now() - (S.playEndAt || 0) < 350;
         var cleaned = gate.process(e.inputBuffer.getChannelData(0), ctx.sampleRate, playing);
-        // Local barge-in: when the caller talks over Drishti, duck the voice at once; Gemini then interrupts.
-        S.speechChunks = playing && gate.speech && !S.muted ? S.speechChunks + 1 : 0;
-        if (S.speechChunks >= 2 && S.out) {
-          S.out.gain.setTargetAtTime(0.12, ctx.currentTime, 0.03);
-          clearTimeout(S.duckTimer);
-          S.duckTimer = setTimeout(function () { S.duckTimer = null; if (S.out && S.ctx) S.out.gain.setTargetAtTime(1, S.ctx.currentTime, 0.15); }, 1400);
-        }
         var pcm = resample(cleaned);
-        if (pcm.length) send(ws, { realtimeInput: { audio: { data: b64(pcm), mimeType: "audio/pcm;rate=" + IN_RATE } } });
+        if (!pcm.length) return;
+        if (playing && !S.bargeIn) {
+          var strong = !S.muted && gate.rms > Math.max(Math.min(gate.floor, 0.01) * 8, 0.06); // floor capped: long echo must not raise the bar for real speech
+          S.speechChunks = strong ? S.speechChunks + 1 : 0;
+          S.held.push(pcm); if (S.held.length > 3) S.held.shift();
+          if (S.speechChunks >= 3) {
+            // Real barge-in: duck the voice at once, then hand Gemini the words we held back so it interrupts properly.
+            S.bargeIn = true;
+            if (S.out) {
+              S.out.gain.setTargetAtTime(0.12, ctx.currentTime, 0.03);
+              clearTimeout(S.duckTimer);
+              S.duckTimer = setTimeout(function () { S.duckTimer = null; if (S.out && S.ctx) S.out.gain.setTargetAtTime(1, S.ctx.currentTime, 0.15); }, 1600);
+            }
+            S.held.forEach(function (chunk) { send(ws, { realtimeInput: { audio: { data: b64(chunk), mimeType: "audio/pcm;rate=" + IN_RATE } } }); });
+            S.held = [];
+            return;
+          }
+          pcm = new Int16Array(pcm.length); // silence keeps the stream steady without the echo
+        } else if (!playing) { S.bargeIn = false; S.speechChunks = 0; S.held = []; }
+        send(ws, { realtimeInput: { audio: { data: b64(pcm), mimeType: "audio/pcm;rate=" + IN_RATE } } });
       };
       var level = new Uint8Array(S.analyser.frequencyBinCount), shown = 0, talk = 0;
       var micAn = ctx.createAnalyser(); micAn.fftSize = 256; S.src.connect(micAn); var micData = new Uint8Array(micAn.frequencyBinCount);
