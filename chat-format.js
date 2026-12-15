@@ -1,13 +1,20 @@
 /* Safe mini-formatter for chat replies: headings, bullets, numbered lists, tables, bold and "Pushback:" notes. No innerHTML. */
 (function(root){
   'use strict';
-  const RICH=/(^|\n)\s*(#{1,4}\s|[-•*]\s|\d+[.)]\s|\|.+\||\*\*[^*\n]+\*\*\s*$)|\*\*[^*\n]+\*\*/;
+  const RICH=/(^|\n)\s*(#{1,4}\s|[-•*]\s|\d+[.)]\s|\|.+\||\*\*[^*\n]+\*\*\s*$)|\*\*[^*\n]+\*\*|\[[^\]\n]{1,120}\]\(https?:\/\/[^\s)]+\)/;
   const isRich=text=>RICH.test(String(text||''));
+  const SAFE_HOST=/(^|\.)jeevaniti\.(com|onrender\.com)$/i;
   function inline(parent,text){
-    const parts=String(text).split(/(\*\*[^*\n]+\*\*)/g);
+    const parts=String(text).split(/(\*\*[^*\n]+\*\*|\[[^\]\n]{1,120}\]\(https?:\/\/[^\s)]+\))/g);
     for(const part of parts){
       if(!part)continue;
+      let link;
       if(/^\*\*[^*\n]+\*\*$/.test(part)){const strong=document.createElement('strong');strong.textContent=part.slice(2,-2);parent.appendChild(strong)}
+      else if((link=/^\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)$/.exec(part))){
+        let url=null;try{url=new URL(link[2])}catch{}
+        if(url&&SAFE_HOST.test(url.hostname)){const a=document.createElement('a');a.href=url.href;a.target='_blank';a.rel='noopener noreferrer';a.textContent=link[1];parent.appendChild(a)}
+        else parent.appendChild(document.createTextNode(link[1]));
+      }
       else parent.appendChild(document.createTextNode(part));
     }
   }
