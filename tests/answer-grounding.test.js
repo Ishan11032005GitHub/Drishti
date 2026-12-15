@@ -59,3 +59,12 @@ test('marriage grounding fallback explains delay without inventing timing',async
   assert.match(answer,/can't responsibly give you a date/);
   assert.doesNotMatch(answer,/I found a mismatch|won't build on the earlier interpretation/);
 });
+
+test('timeline fallback is structured and explains what each transit means',async()=>{
+  const chart=await calculateChart(profile,{rootDir,at:new Date('2026-12-01T00:00:00Z')}),timeline=await calculateTransitTimeline({...profile,startDate:'2027-01-01',endDate:'2027-12-31',focusPlanets:['Jupiter','Saturn','Rahu','Ketu']},{rootDir}),answer=buildVerifiedAnswer({message:'I need the predictions for 2027',chart,requestedTransits:{focusPlanets:['Jupiter','Saturn'],timeline}},[]);
+  assert.match(answer,/\*\*Short answer\*\*/);
+  assert.match(answer,/\| Date \| What happens \| What it means for you \|/);
+  assert.match(answer,/Mahadasha changes to Ketu/);
+  assert.match(answer,/Pushback:/);
+  assert.doesNotMatch(answer,/Let me stay close|calculation engine/);
+});
