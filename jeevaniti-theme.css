@@ -185,3 +185,13 @@ dialog input:focus{border-color:var(--gold)!important;box-shadow:0 0 0 3px rgba(
 .theme-toggle{margin:0!important;background:var(--ink)!important;border-color:var(--ink)!important}
 html[data-theme="dark"] .theme-toggle{background:#12092b!important;border-color:var(--gold)!important}
 .bubble .msg-heading{text-transform:none!important;letter-spacing:0!important;color:var(--ink)!important;font-family:var(--font-head)!important;font-size:1.08rem!important}
+
+/* Western-specific */
+.chat-kundli-button{min-height:44px;padding:0 18px;border:1.5px solid var(--accent);border-radius:999px;background:transparent;color:var(--accent-text);font:600 .92rem/1 var(--font-body);cursor:pointer;transition:transform .2s var(--ease),box-shadow .2s;white-space:nowrap}
+.chat-kundli-button:hover:not(:disabled){transform:translateY(-2px);box-shadow:var(--shadow);background:rgba(217,105,42,.08)}
+.chat-kundli-button:disabled{opacity:.45;cursor:not-allowed;border-color:var(--line);color:var(--muted)}
+.chat-facts,.chart-facts{background:var(--card)!important;border:1px solid var(--line)!important;border-radius:14px!important;color:var(--ink)!important}
+.chart-dialog,.transit-dialog{background:var(--card)!important;color:var(--ink)!important}
+@media(max-width:430px){.jv-beta{display:none}.jv-title{padding-left:10px}}
+.disclaimer,.composer-help{white-space:normal!important;overflow:visible!important;text-overflow:clip!important}
+.composer textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
