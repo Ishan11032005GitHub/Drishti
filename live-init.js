@@ -104,7 +104,7 @@
       getContext: context, getChatHistory: history, tools: tools,
       getUserName: function () { try { return String(state.name || "").trim(); } catch (e) { return ""; } },
       getLanguage: function () { try { var el = document.querySelector("#languageMode"); return el ? el.value : (state.language || ""); } catch (e) { return ""; } },
-      onTurn: function (role, text) { try { addMessage(text, role === "user" ? "user" : "guide"); } catch (e) {} }
+      onTurn: function () { /* call transcripts are not written into the chat */ }
     });
   }
 

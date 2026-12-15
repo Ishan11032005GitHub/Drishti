@@ -87,3 +87,4 @@ html[data-theme="dark"] .vc-x{background:#2d2036;border-color:#4d3c53;color:#fff
 .lv-frame .av{transform:scale(1.2);transform-origin:50% 100%}
 .vc-start{position:sticky;bottom:0}
 .vc-picker .vc-note{position:relative}
+.lv-is-video .lv-log{display:none}

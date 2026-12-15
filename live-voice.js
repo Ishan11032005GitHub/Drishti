@@ -348,7 +348,7 @@
     var name = (cfg.getUserName && cfg.getUserName()) || "";
     var recent = S.transcript.slice(-14).map(function (t) { return (t.role === "user" ? "Caller: " : "Drishti: ") + t.text; }).join("\n");
     var who = S.persona;
-    var text = (who ? "VIDEO CALL CHARACTER (overrides the name rule below): on this call your name is " + who.name + ", one of Drishti's AI astrologers at Jeevan Niti, shown to the caller as an animated face. If asked your name, say \"I'm " + who.name + "\". Your personality: " + who.persona + ". Stay in this character; every other rule below still applies, and wherever it says Drishti it means you.\n\n" : "") + persona() +
+    var text = (who ? "IDENTITY ON THIS CALL (overrides the name rule below): your name is " + who.name + ". That is your one and only name. If anyone asks your name or who you are, say \"I'm " + who.name + "\" (in their language), one of Drishti's AI astrologers at Jeevan Niti. Never call yourself Drishti or use another astrologer's name for yourself.\nYour personality: " + who.persona + ".\nYour voice is " + who.gender + "; when gendered words or grammar come up (for example in Hindi), speak as " + (who.gender === "male" ? "a man" : "a woman") + " would (" + (who.gender === "male" ? "\"main batata hoon\"" : "\"main batati hoon\"") + "). Every other rule below still applies; wherever it says Drishti, it means you.\n\n" : "") + persona() +
       "\n\nSYSTEM: " + (cfg.mode === "western" ? "Western (tropical) astrology: Sun, Moon, Rising, Placidus houses, aspects, outer planets." : "Vedic (sidereal, Lahiri) astrology: Lagna, rashi, nakshatra, whole-sign houses, Vimshottari dasha, gochar (transits).") +
       "\nCALLER'S LOCAL TIME: " + describeNow() + "." +
       (name ? "\nCALLER: " + name + ". Use their name naturally, not in every reply." : "\nCALLER: name unknown; ask it naturally early in the call.") +
@@ -400,7 +400,7 @@
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("Microphone ke liye HTTPS aur supported browser chahiye.");
       S.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: true, channelCount: 1 }, video: false });
       if (S.id !== attempt) return cleanup();
-      var tokenRes = await fetch((cfg.apiBase || "") + "/api/realtime/token", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      var tokenRes = await fetch((cfg.apiBase || "") + "/api/realtime/token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voice: (S.persona && S.persona.voice) || VOICE }) });
       var tok = await tokenRes.json().catch(function () { return {}; });
       if (S.id !== attempt) return cleanup();
       if (!tokenRes.ok || !tok.token) throw new Error(tok.error || "Voice session start nahi ho paaya (" + tokenRes.status + ").");
