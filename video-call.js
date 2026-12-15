@@ -1,5 +1,6 @@
-/* Drishti video call: 8 AI astrologer personalities, each with an animated face and its own Gemini Live voice.
-   The face is drawn in SVG and moves its mouth with the voice, blinks and sways. Audio comes from live-voice.js. */
+/* Drishti video call: 8 AI astrologer personalities, each with a face and its own Gemini Live voice.
+   Faces are photorealistic AI-generated portraits (people who don't exist) from faces/<id>.webp; see faces/README.md.
+   Until a portrait is uploaded, that astrologer falls back to the animated SVG face. Audio comes from live-voice.js. */
 (function () {
   "use strict";
 
@@ -86,6 +87,21 @@
       hairFront(f) + ex.top + "</g></svg>";
   }
 
+  // Photo portraits: preload each one; if it exists, use it instead of the SVG face.
+  var photoOk = {};
+  function photoUrl(p) { return "faces/" + p.id + ".webp?v=1"; }
+  function photoHtml(p) {
+    return '<div class="avp" role="img" aria-label="' + p.name + ', AI astrologer"><img src="' + photoUrl(p) + '" alt="" decoding="async" draggable="false"></div>';
+  }
+  function face(p, small) { return photoOk[p.id] ? photoHtml(p) : faceSvg(p, small); }
+  function preloadPhotos(onLoad) {
+    PERSONAS.forEach(function (p) {
+      var img = new Image();
+      img.onload = function () { photoOk[p.id] = true; onLoad && onLoad(p); };
+      img.src = photoUrl(p);
+    });
+  }
+
   var KEY = "drishti.videoPersona";
   function chosen() { try { return localStorage.getItem(KEY) || "sanskriti"; } catch (e) { return "sanskriti"; } }
 
@@ -97,7 +113,7 @@
       '<button type="button" class="vc-x" aria-label="Close">✕</button></div>' +
       '<div class="vc-grid">' + PERSONAS.map(function (p) {
         return '<button type="button" class="vc-card" data-id="' + p.id + '" aria-pressed="' + (p.id === chosen()) + '">' +
-          '<span class="vc-face">' + faceSvg(p, true) + '<span class="vc-ai">AI</span></span>' +
+          '<span class="vc-face">' + face(p, true) + '<span class="vc-ai">AI</span></span>' +
           '<strong>' + p.name + '</strong><small>' + p.tag + '</small></button>';
       }).join("") + "</div>" +
       '<button type="button" class="vc-start"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Zm13 3 5-3v10l-5-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span></span></button>' +
@@ -116,10 +132,14 @@
       if (e.target.closest(".vc-start")) {
         var p = PERSONAS.filter(function (x) { return x.id === chosen(); })[0] || PERSONAS[0];
         d.close();
-        window.DrishtiLive && window.DrishtiLive.start({ video: true, persona: p, faceHtml: faceSvg(p, false) });
+        window.DrishtiLive && window.DrishtiLive.start({ video: true, persona: p, faceHtml: face(p, false) });
       }
     });
     refresh();
+    preloadPhotos(function (p) { // swap a card to its photo as soon as it loads
+      var card = d.querySelector('.vc-card[data-id="' + p.id + '"] .vc-face');
+      if (card) card.innerHTML = photoHtml(p) + '<span class="vc-ai">AI</span>';
+    });
     return d;
   }
 
@@ -136,6 +156,7 @@
     voice.parentNode.insertBefore(b, voice);
   }
 
-  window.DrishtiVideo = { personas: PERSONAS, faceSvg: faceSvg, open: open };
+  window.DrishtiVideo = { personas: PERSONAS, faceSvg: faceSvg, face: face, open: open };
+  preloadPhotos();
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", addButton); else addButton();
 })();

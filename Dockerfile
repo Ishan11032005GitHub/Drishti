@@ -10,6 +10,7 @@ RUN useradd --system --uid 10001 --create-home jeevaniti
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY --chown=jeevaniti:jeevaniti package.json server.js index.html app.js birth-parser.js mode-bridge.js chat-format.js report.js match.html match.js knowledge.js consultation-policy.js styles.css jeevaniti-theme.css jeevaniti-ui.js  live-voice.js live-voice.css live-init.js video-call.js ./
 COPY --chown=jeevaniti:jeevaniti src ./src
+COPY --chown=jeevaniti:jeevaniti faces ./faces
 COPY --chown=jeevaniti:jeevaniti migrations ./migrations
 COPY --chown=jeevaniti:jeevaniti scripts ./scripts
 USER jeevaniti
