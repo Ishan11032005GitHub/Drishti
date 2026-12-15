@@ -182,6 +182,8 @@ function verifyTransitCoverage(answer,payload,issues){
   }
   if(Array.isArray(request.timeline?.events)){
     const planets=requestedTransitFocus(payload),events=request.timeline.events.filter(event=>planets.includes(event.planet)&&transitEventTypes(payload).includes(event.type));
+    const cited=events.filter(event=>hasSamplingDate(answer,String(event.atLocal||event.atUtc||'').slice(0,10))&&new RegExp(`\\b${event.planet}\\b`,'i').test(answer));
+    if(cited.length||!events.length)events.length=0;
     for(const event of events){
       const details=event.type==='sign-ingress'?shortSign(event.toSign):event.type==='nakshatra-ingress'?event.toNakshatra:event.type==='station'?event.state:event.natalPlanet;
       if(!hasSamplingDate(answer,String(event.atLocal||event.atUtc||'').slice(0,10))||!new RegExp(`\\b${event.planet}\\b`,'i').test(answer)||!new RegExp(`\\b${escapeRegex(details||'') }\\b`,'i').test(answer))recordIssue(issues,`${event.planet} exact transit event on ${String(event.atLocal||event.atUtc||'').slice(0,10)} is missing or misstated`);
@@ -301,8 +303,71 @@ function buildOverview(payload){
   lines.push('','Pushback: these are tendencies from traditional rules, not certainties. Your choices and circumstances decide how they play out.','','Want me to go deeper into career, relationships or the timing of your current Dasha?');
   return lines.join('\n');
 }
+
+const HOUSE_AREA={1:'you, your health and how you come across',2:'money, family and speech',3:'effort, courage and short travel',4:'home, mother and peace of mind',5:'romance, children, education and creativity',6:'work pressure, debts, health and rivals',7:'marriage, partnerships and close relationships',8:'sudden change, hidden matters and shared money',9:'luck, mentors, higher learning and long journeys',10:'career, status and public life',11:'gains, income and friendships',12:'expenses, sleep, foreign links and letting go'};
+const PLANET_ROLE={Sun:'confidence and authority',Moon:'mind and emotions',Mars:'drive and conflict',Mercury:'thinking, business and communication',Jupiter:'growth, luck and wisdom',Venus:'love, comfort and money',Saturn:'discipline, delay and long-term results',Rahu:'ambition, restlessness and sudden pushes',Ketu:'detachment and letting go'};
+const DASHA_MEANING={Sun:'a phase about identity, recognition and dealing with authority',Moon:'an emotional, family-focused phase',Mars:'an energetic phase of action, courage and some friction',Mercury:'a phase of learning, communication, business and decisions',Jupiter:'a growth phase of luck, guidance and expansion',Venus:'a phase of relationships, comfort and money',Saturn:'a slow phase of hard work, responsibility and delayed rewards',Rahu:'an ambitious, unpredictable phase of big desires and sudden changes',Ketu:'a phase of detachment, spiritual pull and cutting what no longer fits'};
+const GOOD_HOUSES={Jupiter:[1,2,5,7,9,11],Saturn:[3,6,11],Rahu:[3,6,10,11],Ketu:[3,6,11]};
+function houseMeaning(planet,house){
+  const area=HOUSE_AREA[house];if(!area)return `${planet} (${PLANET_ROLE[planet]||'this planet'}) is active`;
+  const good=(GOOD_HOUSES[planet]||[]).includes(house);
+  const tone=planet==='Jupiter'?(good?'support and growth':'slower, mixed support'):planet==='Saturn'?(good?'steady, rewarding effort':'pressure, delays and tests'):(good?'a helpful push':'restlessness or pressure');
+  return `${tone} around ${area}`;
+}
+function timelineYearText(payload){const m=String(payload.message||'').match(/\b(20\d{2})\b/);return m?m[1]:''}
+function halfFilter(message){
+  const t=String(message||'').toLowerCase();
+  if(/\b(?:2nd|second|2st|last|latter)\s+half\b|\bh2\b|july|jul-dec/.test(t))return 2;
+  if(/\b(?:1st|first)\s+half\b|\bh1\b|jan(?:uary)?[-–\s]+jun/.test(t))return 1;
+  return 0;
+}
+function buildTimelineAnswer(payload){
+  const timeline=payload.requestedTransits?.timeline;if(!Array.isArray(timeline?.events))return null;
+  const msg=String(payload.message||'');
+  const area=/\b(?:marriage|married|partner\w*|relationship\w*|spouse|love|wedding|shaadi)\b/i.test(msg)?'relationships':/\b(?:career|job|work|promotion|business|profession)\b/i.test(msg)?'career':/\b(?:money|finance|financial|wealth|income|loan|debt)\b/i.test(msg)?'money':'general';
+  const focusHouses={relationships:[7,5,1,2],career:[10,6,11,2],money:[2,11,8,5],general:[]}[area];
+  const half=halfFilter(msg);
+  const evs=timeline.events.filter(e=>['sign-ingress','station','natal-conjunction','dasha-transition'].includes(e.type)&&(e.type==='dasha-transition'?(e.level==='Mahadasha'||e.level==='Antardasha'):['Jupiter','Saturn','Rahu','Ketu'].includes(e.planet)));
+  const dated=evs.map(e=>({e,date:String(e.atLocal||e.atUtc||'').slice(0,10)})).filter(x=>x.date).sort((a,b)=>a.date.localeCompare(b.date)).filter(x=>!half||((Number(x.date.slice(5,7))<=6)===(half===1)));
+  const rows=[],seen=new Set();
+  for(const {e,date} of dated){
+    const h=e.houses?.fromNatalLagna;let what,mean;
+    if(e.type==='dasha-transition'){what=`${e.level} changes to ${e.lord}`;mean=`${e.level==='Mahadasha'?'A new life chapter':'A new sub-phase'}: ${DASHA_MEANING[e.lord]||'a new phase'}`}
+    else if(e.type==='sign-ingress'){what=`${e.planet} enters ${shortSign(e.toSign)}${e.direction==='retrograde'?' (moving backwards)':''}`;mean=Number.isInteger(h)?`${HOUSE_ORDINALS[h]} house: ${houseMeaning(e.planet,h)}`:`${e.planet}'s ${PLANET_ROLE[e.planet]} shift focus`}
+    else if(e.type==='station'){what=`${e.planet} turns ${e.state} in ${shortSign(e.sign)}`;mean=e.state==='retrograde'?`${e.planet}'s themes (${PLANET_ROLE[e.planet]}) slow down and ask for a review`:`${e.planet}'s themes (${PLANET_ROLE[e.planet]}) pick up speed again`}
+    else{what=`${e.planet} meets your natal ${e.natalPlanet}`;mean=`${e.planet}'s ${PLANET_ROLE[e.planet]} directly press on your ${e.natalPlanet} (${PLANET_ROLE[e.natalPlanet]||'its area'})`}
+    const key=what+date;if(seen.has(key))continue;seen.add(key);
+    rows.push({date,what,mean,h,planet:e.planet,type:e.type});
+  }
+  const nice=rows.slice(0,10);
+  const fav=rows.filter(r=>r.type==='sign-ingress'&&Number.isInteger(r.h)&&(GOOD_HOUSES[r.planet]||[]).includes(r.h)),hard=rows.filter(r=>r.type==='sign-ingress'&&Number.isInteger(r.h)&&!(GOOD_HOUSES[r.planet]||[]).includes(r.h)&&['Saturn','Rahu','Ketu'].includes(r.planet));
+  const act=timeline.activeDashaAtStart,maha=act?.mahadasha?.lord,antar=act?.antardasha?.lord;
+  const lines=[];
+  const year=timelineYearText(payload);
+  const period=half?`${half===1?'the first':'the second'} half of ${year||'the period'}`:(year||'this period');
+  const goodJ=rows.filter(r=>r.planet==='Jupiter'&&r.type==='sign-ingress'&&(GOOD_HOUSES.Jupiter||[]).includes(r.h));
+  const jupAspect=focusHouses.length?dated.map(x=>x.e).find(e=>e.planet==='Jupiter'&&e.type==='sign-ingress'&&(e.aspectedNatalHouses?.fromNatalLagna||[]).some(x=>focusHouses.slice(0,1).includes(x))):null;
+  const verdict=fav.length&&hard.length?`Mixed. Support arrives from ${sampleDateLabel(fav[0].date)}, but there is pressure from ${sampleDateLabel(hard[0].date)}.`:fav.length?`Mostly supportive, starting ${sampleDateLabel(fav[0].date)}.`:hard.length?`Needs patience: pressure from ${sampleDateLabel(hard[0].date)}, no strong support inside this window.`:`No major shift inside this window; the running dasha sets the tone.`;
+  lines.push(`**Short answer**`,`${verdict} Here is what changes in ${period}, in plain words.`);
+  if(maha)lines.push('',`**Dasha at the start of ${year||'the period'}** (changes are in the table)`,`- **${maha}${antar?`–${antar}`:''} period**: ${DASHA_MEANING[maha]||'your current life chapter'}${antar&&antar!==maha?`; the ${antar} sub-phase adds ${PLANET_ROLE[antar]||'its own flavour'}`:''}.`);
+  if(nice.length){
+    lines.push('','**Key dates and what they mean for you**','','| Date | What happens | What it means for you |','|---|---|---|');
+    for(const r of nice)lines.push(`| ${sampleDateLabel(r.date)} | ${r.what} | ${r.mean} |`);
+  }
+  const focusNote=focusHouses.length?focusHouses.map(x=>`${HOUSE_ORDINALS[x]} house (${HOUSE_AREA[x]})`).slice(0,2).join(' and '):'';
+  const insight=[];
+  if(fav.length)insight.push(`- **More supportive**: from ${sampleDateLabel(fav[0].date)}, ${fav[0].planet} in your ${HOUSE_ORDINALS[fav[0].h]} house, ${houseMeaning(fav[0].planet,fav[0].h)}.`);
+  if(hard.length)insight.push(`- **Needs patience**: from ${sampleDateLabel(hard[0].date)}, ${hard[0].planet} in your ${HOUSE_ORDINALS[hard[0].h]} house, ${houseMeaning(hard[0].planet,hard[0].h)}.`);
+  if(jupAspect)insight.push(`- **Jupiter's glance**: in ${shortSign(jupAspect.toSign)} (from ${sampleDateLabel(String(jupAspect.atLocal||jupAspect.atUtc).slice(0,10))}) Jupiter also looks at your ${HOUSE_ORDINALS[focusHouses[0]]} house (${HOUSE_AREA[focusHouses[0]]}), a protective, helpful influence.`);
+  if(focusNote)insight.push(`- **For ${area==='general'?'you':area}**, watch your ${focusNote}: results show up when a supportive transit meets a matching dasha.`);
+  if(insight.length)lines.push('','**What to expect**',...insight);
+  lines.push('','**What to do**',`- Use the supportive dates for decisions, and keep the tougher dates for preparation, not big commitments.`,`- Tell me which area matters most (${area==='general'?'career, relationships, money, health':area}) and I will go deeper.`);
+  lines.push('','Pushback: dates are calculated; the effects are tendencies, so one transit alone never decides an outcome.');
+  return lines.join('\n');
+}
 function buildVerifiedAnswer(payload,issues){
   const chart=payload.chart;
+  if(/\b(?:20\d{2}|predict\w*|half|year|period|timeline|forecast|future|best (?:period|time)|when)\b/i.test(payload.message||'')){if(!payload.requestedTransits?.timeline?.includeNakshatra&&!PLANETS.some(pl=>new RegExp(`\\b${pl}\\b`,'i').test(payload.message||''))){const t=buildTimelineAnswer(payload);if(t)return t}}
   if(overviewIntent(payload.message)&&!/\b(?:career|job|marriage|married|relationship)\b/i.test(payload.message||'')){const overview=buildOverview(payload);if(overview)return overview}
   const careerQuestion=/\b(?:career|job|work|profession|promotion|occupation|employment|business|stuck)\b/i.test(`${payload.message||''}`);
   if(careerQuestion&&chart?.placements){
