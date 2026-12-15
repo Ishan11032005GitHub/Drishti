@@ -202,3 +202,16 @@ html[data-theme="dark"] .theme-toggle{background:#12092b!important;border-color:
 .bubble{max-width:min(720px,88%)!important}
 .message.user .bubble{max-width:min(620px,80%)!important}
 @media(max-width:600px){.bubble{max-width:calc(100% - 44px)!important}.message.user .bubble{max-width:88%!important}}
+
+/* alignment pass: clear left/right chat sides on phones, soft edges under the evidence bar and composer */
+.message.user .bubble{width:fit-content;margin-left:auto}
+.message.guide .bubble{margin-right:auto}
+.avatar-small{flex:none;margin-top:2px}
+.messages{-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 14px,#000 calc(100% - 14px),transparent 100%);mask-image:linear-gradient(180deg,transparent 0,#000 14px,#000 calc(100% - 14px),transparent 100%);scroll-padding-top:14px}
+@media(max-width:600px){
+  .messages{padding:16px 12px 12px!important}
+  .message{gap:8px}
+  .bubble{max-width:calc(100% - 42px)!important;padding:11px 14px!important}
+  .message.user .bubble{max-width:80%!important}
+  .message.user{padding-left:12%}
+}
