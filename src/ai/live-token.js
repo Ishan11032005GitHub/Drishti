@@ -2,7 +2,9 @@
 // Mints single-use Gemini Live ephemeral tokens (same approach as the VOX voice agent).
 // The permanent API key never leaves the server.
 const MODEL = process.env.GEMINI_LIVE_MODEL || 'gemini-4-live';
-const VOICE = 'Charon'; // same voice as VOX's Charon; locked into the token so it can't be changed client-side
+const VOICE = 'Charon'; // default voice, same as VOX
+// Same 8 Gemini voices as VOX. The chosen one is locked into the token (as VOX does), so the call can't drift to another voice.
+const VOICES = { Charon: 'male', Algieba: 'male', Puck: 'male', Fenrir: 'male', Sulafat: 'female', Aoede: 'female', Kore: 'female', Leda: 'female' };
 const hits = new Map();
 function limited(ip) {
   const now = Date.now(), list = (hits.get(ip) || []).filter((t) => now - t < 60000);
@@ -10,7 +12,8 @@ function limited(ip) {
   if (hits.size > 5000) hits.clear();
   return list.length > 12;
 }
-async function mintLiveToken(apiKey, ip) {
+async function mintLiveToken(apiKey, ip, requestedVoice) {
+  const voice = Object.prototype.hasOwnProperty.call(VOICES, requestedVoice) ? requestedVoice : VOICE;
   if (!apiKey) return { status: 503, body: { error: 'Voice needs GEMINI_API_KEY on the server.' } };
   if (limited(ip || 'x')) return { status: 429, body: { error: 'Too many voice sessions. Please wait a moment.' } };
   const now = Date.now();
@@ -22,7 +25,7 @@ async function mintLiveToken(apiKey, ip) {
         uses: 1,
         expireTime: new Date(now + 30 * 60 * 1000).toISOString(),
         newSessionExpireTime: new Date(now + 60 * 1000).toISOString(),
-        bidiGenerateContentSetup: { model: `models/${MODEL}`, generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE } } } } }
+        bidiGenerateContentSetup: { model: `models/${MODEL}`, generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } }
       }),
       signal: AbortSignal.timeout(15000)
     });
@@ -30,9 +33,9 @@ async function mintLiveToken(apiKey, ip) {
     if (!upstream.ok || typeof payload.name !== 'string') {
       return { status: 502, body: { error: payload?.error?.message || 'Could not create a voice session.' } };
     }
-    return { status: 200, body: { token: payload.name, model: `models/${MODEL}` } };
+    return { status: 200, body: { token: payload.name, model: `models/${MODEL}`, voice, gender: VOICES[voice] } };
   } catch {
     return { status: 502, body: { error: 'Voice service is unavailable. Try again.' } };
   }
 }
-module.exports = { mintLiveToken, MODEL, VOICE };
+module.exports = { mintLiveToken, MODEL, VOICE, VOICES };
