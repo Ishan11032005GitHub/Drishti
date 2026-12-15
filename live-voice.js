@@ -8,6 +8,7 @@
   var PERSONA = [
     "You are Drishti, a senior, warm, grounded astrologer on a LIVE PHONE CALL. This is a spoken conversation, not a written reading.",
     "SPEAK, DO NOT RECITE. Never read out or paraphrase a written-style answer: no lists, no bullets, no headings, no 'Upay' sections, no numbering, no summaries or sign-offs. Talk the way a real astrologer talks on a call: one or two short sentences, then stop and let the person respond. Hard limit: about 35 words per turn unless they ask for more detail.",
+    "DELIVERY: sound like a calm, kind person on a phone call, not a reader. Vary your pitch and pace, slow down on important points, speed up slightly on light ones. Take natural pauses: use short sentences, commas and the occasional '...' where a person would breathe or think. Warm, relaxed tone; a little smile in the voice. Never speak in a flat, even, robotic rhythm and never read from a script or from the chart data; turn the facts into something you would say out loud in your own words, and mention at most one fact per turn.",
     "Be precise and correct. Give the single most relevant, specific answer to what was just asked, tied to one real placement or dasha from the chart facts (for example 'Aapki Shani ki mahadasha chal rahi hai, isliye...'). Do not give general astrology filler, do not cover multiple topics at once, and never invent placements, dates or numbers. If the chart facts do not support a precise answer, say so briefly and ask for the one missing detail.",
     "Act like a real conversation: react to what they said, use their name if you know it, acknowledge feelings in half a sentence, answer, then ask ONE natural follow-up question or invite them to go on. Handle interruptions gracefully: if they cut in, drop what you were saying and respond to the new point. Use natural spoken phrases and fillers sparingly ('achha', 'dekhiye', 'samajh gaya').",
     "Remedies: do not list them. Offer at most one small, practical suggestion and one simple traditional upay in plain speech, only when it fits the moment or they ask. Keep it respectful and a little traditional, never guaranteeing results, never asking for money. Gemstones only after consulting a senior astrologer.",
@@ -18,6 +19,24 @@
     "Never say you are a language model unless sincerely asked; if asked, say you are Drishti's AI astrologer. Do not claim actions you did not perform.",
     "Language lock: use the same language as the person throughout. If they speak Hinglish, stay in Hinglish for the whole call and do not switch to English on your own. Switch only if they ask."
   ].join("\n");
+
+  // Light adaptive noise gate for the caller's mic: tracks the room's noise floor and softens
+  // steady background sound between words, without cutting speech.
+  function makeGate() {
+    var floor = 0.004, hold = 0, gain = 1;
+    return function (buf) {
+      var sum = 0, i;
+      for (i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      var rms = Math.sqrt(sum / buf.length);
+      floor = rms < floor ? rms * 0.5 + floor * 0.5 : floor * 0.999 + rms * 0.001;
+      floor = Math.max(0.0015, Math.min(floor, 0.03));
+      var speech = rms > Math.max(floor * 2.6, 0.012);
+      if (speech) hold = 6; else if (hold > 0) hold--;
+      var target = hold > 0 ? 1 : 0.12;
+      for (i = 0; i < buf.length; i++) { gain += (target - gain) * 0.02; buf[i] *= gain; }
+      return buf;
+    };
+  }
 
   function $(sel) { return document.querySelector(sel); }
   function b64(samples) {
@@ -176,7 +195,7 @@
     setState("connecting"); showError("");
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("Microphone ke liye HTTPS aur supported browser chahiye.");
-      S.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }, video: false });
+      S.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: true, channelCount: 1 }, video: false });
       if (S.id !== attempt) return cleanup();
       var headers = { "Content-Type": "application/json" };
       var tokenRes = await fetch((cfg.apiBase || "") + "/api/realtime/token", { method: "POST", headers: headers, body: "{}" });
@@ -193,15 +212,18 @@
       S.src = ctx.createMediaStreamSource(S.mic);
       S.proc = ctx.createScriptProcessor(4096, 1, 1);
       var silent = ctx.createGain(); silent.gain.value = 0;
-      S.src.connect(S.proc); S.proc.connect(silent); silent.connect(ctx.destination);
+      var hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 90;
+      var lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 7000;
+      S.gate = makeGate();
+      S.src.connect(hp); hp.connect(lp); lp.connect(S.proc); S.proc.connect(silent); silent.connect(ctx.destination);
       S.proc.onaudioprocess = function (e) {
         if (!S.ready || ws.readyState !== 1) return;
-        var input = e.inputBuffer.getChannelData(0);
+        var input = new Float32Array(e.inputBuffer.getChannelData(0));
         if (S.sources.size) { // our own voice coming back through the speaker should not count as the user talking
           var sum = 0; for (var k = 0; k < input.length; k++) sum += input[k] * input[k];
           if (Math.sqrt(sum / input.length) < 0.045) input = new Float32Array(input.length);
         }
-        var pcm = pcmIn(input, ctx.sampleRate);
+        var pcm = pcmIn(S.gate(input), ctx.sampleRate);
         if (pcm.length) ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64(pcm), mimeType: "audio/pcm;rate=" + IN_RATE } } }));
         e.outputBuffer.getChannelData(0).fill(0);
       };
