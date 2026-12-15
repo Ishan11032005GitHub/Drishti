@@ -183,10 +183,12 @@
       var tok = await tokenRes.json().catch(function () { return {}; });
       if (S.id !== attempt) return cleanup();
       if (!tokenRes.ok || !tok.token) throw new Error(tok.error || "Voice session start nahi ho paaya (" + tokenRes.status + ").");
-      var ctx = new (window.AudioContext || window.webkitAudioContext)(); S.ctx = ctx; await ctx.resume();
+      var ctx = (S.ctx && S.ctx.state !== "closed") ? S.ctx : new (window.AudioContext || window.webkitAudioContext)();
+      S.ctx = ctx; try { await ctx.resume(); } catch (e) {}
       S.analyser = ctx.createAnalyser(); S.analyser.fftSize = 256; S.analyser.smoothingTimeConstant = 0.8; S.analyser.connect(ctx.destination);
       S.nextAt = 0;
       var ws = new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=" + encodeURIComponent(tok.token));
+      ws.binaryType = "arraybuffer"; // Gemini Live sends JSON as binary frames; without this they arrive as Blobs
       S.ws = ws;
       S.src = ctx.createMediaStreamSource(S.mic);
       S.proc = ctx.createScriptProcessor(4096, 1, 1);
@@ -194,7 +196,12 @@
       S.src.connect(S.proc); S.proc.connect(silent); silent.connect(ctx.destination);
       S.proc.onaudioprocess = function (e) {
         if (!S.ready || ws.readyState !== 1) return;
-        var pcm = pcmIn(e.inputBuffer.getChannelData(0), ctx.sampleRate);
+        var input = e.inputBuffer.getChannelData(0);
+        if (S.sources.size) { // our own voice coming back through the speaker should not count as the user talking
+          var sum = 0; for (var k = 0; k < input.length; k++) sum += input[k] * input[k];
+          if (Math.sqrt(sum / input.length) < 0.045) input = new Float32Array(input.length);
+        }
+        var pcm = pcmIn(input, ctx.sampleRate);
         if (pcm.length) ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64(pcm), mimeType: "audio/pcm;rate=" + IN_RATE } } }));
         e.outputBuffer.getChannelData(0).fill(0);
       };
@@ -214,8 +221,13 @@
       ws.onopen = function () { if (S.ws === ws) ws.send(JSON.stringify({ setup: setupMessage(tok) })); };
       ws.onmessage = function (m) {
         if (S.ws !== ws) return;
+        if (typeof Blob !== "undefined" && m.data instanceof Blob) { // safety net for browsers that ignore binaryType
+          m.data.text().then(function (txt) { ws.onmessage({ data: txt }); }).catch(function () {});
+          return;
+        }
         var raw = typeof m.data === "string" ? m.data : (m.data instanceof ArrayBuffer ? new TextDecoder().decode(m.data) : null);
         var ev; try { ev = JSON.parse(raw); } catch (e) { return; }
+        if (!ev || typeof ev !== "object") return;
         if (ev.error && ev.error.message) { cleanup(); setState("error"); showError(ev.error.message); return; }
         if (ev.setupComplete) {
           clearTimeout(S.timer); S.ready = true; S.retries = 0; S.restore = false; setState("listening"); showError("");
@@ -259,6 +271,8 @@
     ui.log.innerHTML = ""; ui.root.hidden = false; document.documentElement.classList.add("lv-open");
     setTextOnly(false); ui.mute.setAttribute("aria-pressed", "false"); ui.mute.querySelector("small").textContent = "Mute";
     try { cfg.onStart && cfg.onStart(); } catch (e) {}
+    // Create the audio engine now, while we are still inside the tap/click, so phones allow playback.
+    try { S.ctx = new (window.AudioContext || window.webkitAudioContext)(); S.ctx.resume(); } catch (e) { S.ctx = null; }
     connect(S.id);
   }
   function end() {
