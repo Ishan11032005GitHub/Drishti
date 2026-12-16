@@ -1,0 +1,112 @@
+services:
+  - type: web
+    name: drishti
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerCommand: node server.js
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PRODUCTION_MODE
+        value: "true"
+      - key: TRUST_PROXY
+        value: "true"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: drishti-postgres
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: drishti-redis
+          property: connectionString
+      - key: AUTH_TOKEN_SECRET
+        generateValue: true
+      - key: FIELD_ENCRYPTION_KEY
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_REGION
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+
+  - type: worker
+    name: drishti-report-worker
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerCommand: node scripts/report-worker.js
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PRODUCTION_MODE
+        value: "true"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: drishti-postgres
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: drishti-redis
+          property: connectionString
+      - key: AUTH_TOKEN_SECRET
+        fromService:
+          type: web
+          name: drishti
+          envVarKey: AUTH_TOKEN_SECRET
+      - key: FIELD_ENCRYPTION_KEY
+        fromService:
+          type: web
+          name: drishti
+          envVarKey: FIELD_ENCRYPTION_KEY
+      - key: S3_ENDPOINT
+        fromService:
+          type: web
+          name: drishti
+          envVarKey: S3_ENDPOINT
+      - key: S3_REGION
+        fromService:
+          type: web
+          name: drishti
+          envVarKey: S3_REGION
+      - key: S3_ACCESS_KEY_ID
+        fromService:
+          type: web
+          name: drishti
+          envVarKey: S3_ACCESS_KEY_ID
+      - key: S3_SECRET_ACCESS_KEY
+        fromService:
+          type: web
+          name: drishti
+          envVarKey: S3_SECRET_ACCESS_KEY
+      - key: S3_BUCKET
+        fromService:
+          type: web
+          name: drishti
+          envVarKey: S3_BUCKET
+
+  - type: keyvalue
+    name: drishti-redis
+    ipAllowList: []
+    maxmemoryPolicy: allkeys-lru
+    persistenceMode: journal-snapshot
+
+databases:
+  - name: drishti-postgres
+    databaseName: drishti
+    user: drishti
+    postgresMajorVersion: "17"
+    ipAllowList: []
+

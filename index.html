@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Drishti — Kundli se Zodiac tak, sab ek nazar mein.">
+  <title>Drishti | Vedic & Western Astrology</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Marcellus&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=4.21.0">
+  <link rel="stylesheet" href="live-voice.css?v=2.3.0">
+  <link rel="stylesheet" href="jeevaniti-theme.css?v=1.0.1">
+</head>
+<body>
+  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand jv-logo" href="https://jeevaniti.onrender.com" aria-label="Jeevaniti Drishti home" target="_blank" rel="noopener">|·जीवननीति·|</a>
+      <div class="jv-title" aria-label="Drishti AI"><span>Drishti AI</span><span class="jv-beta">beta</span></div>
+      <div class="top-actions"><a class="jv-ghost" href="https://jeevaniti.onrender.com/astrologers" target="_blank" rel="noopener" aria-label="Talk to an astrologer"><span class="long">Talk to an astrologer</span><span class="short">Astrologer</span></a><button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to dark theme" aria-pressed="false"><span class="theme-icon theme-moon" aria-hidden="true">☾</span><span class="theme-knob" aria-hidden="true"></span><span class="theme-icon theme-sun" aria-hidden="true">☀</span></button></div>
+    </header>
+
+    <section class="consultation" id="consultation">
+      <aside class="profile-panel">
+        <div class="panel-intro">
+          <span class="eyebrow">Drishti</span>
+        </div>
+        <div class="profile-summary" id="profileSummary" hidden></div>
+        <div class="chart-summary" id="chartSummary" role="group" aria-label="Birth chart details and chart views" hidden></div>
+
+        <section class="session-manager" aria-label="Consultation history">
+          <div class="session-heading"><strong>Chats</strong><button id="newSession" type="button" aria-label="Start a new chat">＋ New</button><button id="closeHistory" class="history-close" type="button" aria-label="Close chat history">×</button></div>
+          <div id="sessionList" class="session-list"></div>
+        </section>
+        <a class="sidebar-link" href="/match.html">💞 Kundli Matching</a>
+        <div class="sidebar-footer">
+          <button id="accountButton" type="button"><span class="profile-avatar" aria-hidden="true">U</span><span id="sidebarProfileName">Sign in or create account</span></button>
+          <details class="sidebar-more">
+            <summary aria-label="More chat options">•••</summary>
+            <div class="side-actions">
+              <button id="exportChat" type="button">Export chat</button>
+              <button id="humanAstrologer" type="button">Human astrologer</button>
+              <button id="clearData" type="button">Clear private data</button>
+            </div>
+          </details>
+        </div>
+      </aside>
+
+      <section class="chat-panel" aria-label="Drishti consultation chat">
+        <div class="chat-head"><button id="historyToggle" class="history-toggle" type="button" aria-label="Show chat history" aria-expanded="false">☰</button>
+          <nav class="mode-tabs" aria-label="Astrology system"><a class="mode-tab active" href="https://drishti-2oe9.onrender.com/" aria-current="page">Vedic</a><a class="mode-tab" href="https://drishti-western.onrender.com/">Western</a></nav>
+          <div class="guide-avatar" aria-hidden="true"><span>D</span></div>
+          <div><h2>Drishti</h2><p><i></i> Here to talk things through</p></div>
+          <div class="chat-head-actions"><button id="infoButton" class="icon-button" aria-label="About this consultation">i</button></div>
+        </div>
+        <details id="consultationEvidence" class="consultation-evidence" hidden>
+          <summary>Verified astrology evidence and timeline</summary>
+          <div id="evidenceContent" class="evidence-content"></div>
+        </details>
+
+        <div class="messages" id="messages" role="log" aria-live="polite" aria-label="Conversation with Drishti"></div>
+        <section id="visitorPrompt" class="visitor-prompt" aria-label="Optional contact details" hidden>
+          <div><strong>Want me to remember how to address you?</strong><span>Optional—your name and phone number stay in this browser so it’s easier to recognise your consultation.</span></div>
+          <label><span>Name</span><input id="visitorName" autocomplete="name" placeholder="Your name"></label>
+          <label><span>Phone</span><input id="visitorPhone" type="tel" autocomplete="tel" inputmode="tel" placeholder="Phone number"></label>
+          <button id="saveVisitor" type="button">Save</button><button id="skipVisitor" type="button" aria-label="Continue without saving">Not now</button>
+        </section>
+
+        <section class="jv-empty" id="emptyState" aria-label="Start a conversation">
+          <p class="jv-eyebrow">Vedic astrology · AI guide</p>
+          <h1>What’s on your mind?</h1>
+          <p class="jv-sub">Ask Drishti about your Kundli, timing and the questions that matter. Share only what feels comfortable.</p>
+          <div class="quick-prompts" id="quickPrompts">
+          <button type="button" data-question="When is the right time for my marriage, and what is causing the delay?">Marriage timing</button>
+          <button type="button" data-question="I want to change my career. What does my chart say about the right time and direction?">Career change</button>
+          <button type="button" data-question="I want guidance about my family and relationships at home.">Family</button>
+          <button type="button" data-question="What does my chart say about my health and the periods to be careful in?">Health</button>
+          <button type="button" data-question="Please generate my Kundli.">My Kundli</button>
+          <button type="button" data-question="I want Vastu guidance for my home or workplace.">Vastu</button>
+        </div>
+        </section>
+
+        <form class="composer" id="chatForm">
+          <textarea id="messageInput" rows="1" placeholder="Message Drishti..." aria-label="Your message"></textarea>
+          <button type="button" class="voice-button" id="voiceAgentToggle" aria-label="Start voice consultation" title="Start voice consultation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0M12 17v4m-4 0h8"/></svg></button>
+          <button type="submit" aria-label="Send message"><span>Send</span></button>
+        </form>
+        <p class="composer-help" id="voiceStatus" aria-live="polite">Your consultation stays here. Share only what feels comfortable.</p>
+        <p class="disclaimer">Jyotish is reflective guidance, not a guarantee.</p>
+      </section>
+    </section>
+  </main>
+
+  <section class="voice-agent-overlay" id="voiceAgentOverlay" aria-label="Vox AI voice agent" aria-modal="true" role="dialog" hidden>
+    <button type="button" class="voice-exit" id="voiceAgentExit" aria-label="Exit voice mode">Exit voice mode</button>
+    <div class="voice-agent-brand"><span class="brand-mark" aria-hidden="true">V</span><div><strong>VOX</strong><small>Drishti AI voice consultation</small></div></div>
+    <div class="voice-stage" id="voiceStage">
+      <div class="voice-ripple voice-ripple-one" aria-hidden="true"></div>
+      <div class="voice-ripple voice-ripple-two" aria-hidden="true"></div>
+      <div class="voice-orb" aria-hidden="true"><span class="voice-mic">●</span></div>
+    </div>
+    <h2 id="voiceOverlayStatus">Requesting microphone permission…</h2>
+    <p class="voice-transcript" id="voiceTranscript">Speak naturally when the orb begins listening.</p>
+    <p class="voice-hint">Vox is an AI voice. Speak naturally to interrupt; no stop button is needed.</p>
+  </section>
+
+  <dialog id="infoDialog">
+    <button class="dialog-close" id="closeDialog" aria-label="Close">x</button>
+    <span class="eyebrow">How this works</span>
+    <h2>A responsible Jyotish conversation</h2>
+    <p>Drishti uses calculated chart data and traditional Jyotish methods. Astrology is reflective guidance, not a guarantee or a substitute for qualified medical, legal or financial advice.</p>
+    <button class="save-details" id="gotIt">Understood</button>
+  </dialog>
+  <dialog id="birthDetailsDialog" class="birth-details-dialog"><button class="dialog-close" id="closeBirthDetails" type="button" aria-label="Close birth details">x</button>
+        <form id="birthForm" class="birth-form">
+          <div class="form-heading"><span>Generate your Kundli</span><small>Enter the native's exact birth details</small></div>
+          <label>Full name<input id="fullName" autocomplete="name" placeholder="How should we address you?"></label>
+          <div class="form-grid">
+            <label>Date of birth<input id="dob" type="date"></label>
+            <label>Birth time<input id="birthTime" type="time"></label>
+          </div>
+          <label>Birthplace
+            <div class="city-combobox" id="cityCombobox">
+              <input id="birthPlace" type="search" autocomplete="off" placeholder="Type your city" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cityResults">
+              <span class="city-search-icon" aria-hidden="true">⌕</span>
+              <div id="cityResults" class="city-results" role="listbox" hidden></div>
+            </div>
+            <small class="city-help" id="cityHelp">Start typing, then select the correct city from the results.</small>
+            <small class="city-attribution">City search by <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a></small>
+          </label>
+          <div class="form-grid sign-grid">
+          <label>Lagna / Ascendant
+            <input id="lagna" class="searchable-choice" type="search" list="signOptions" autocomplete="off" placeholder="Calculate automatically">
+          </label>
+          <label>Sun sign
+            <input id="sunSign" class="searchable-choice" type="search" list="signOptions" autocomplete="off" placeholder="Calculate automatically">
+          </label></div>
+          <label>Moon sign / Raashi
+            <input id="raashi" class="searchable-choice" type="search" list="signOptions" autocomplete="off" placeholder="Not sure">
+          </label>
+          <label>Consultation language
+            <input id="languageMode" class="searchable-choice" type="search" list="languageOptions" autocomplete="off" placeholder="English">
+          </label>
+          <datalist id="signOptions"><option value="Mesha (Aries)"></option><option value="Vrishabha (Taurus)"></option><option value="Mithuna (Gemini)"></option><option value="Karka (Cancer)"></option><option value="Simha (Leo)"></option><option value="Kanya (Virgo)"></option><option value="Tula (Libra)"></option><option value="Vrischika (Scorpio)"></option><option value="Dhanu (Sagittarius)"></option><option value="Makara (Capricorn)"></option><option value="Kumbha (Aquarius)"></option><option value="Meena (Pisces)"></option></datalist>
+          <datalist id="languageOptions"><option value="English"></option><option value="हिन्दी"></option><option value="Hinglish"></option><option value="मराठी"></option><option value="বাংলা"></option><option value="ગુજરાતી"></option><option value="தமிழ்"></option><option value="తెలుగు"></option></datalist>
+          <button class="save-details" type="submit">Generate personal Kundli</button>
+          <div class="privacy" id="storageStatus">Checking secure storage…</div>
+        </form></dialog>
+  <dialog id="accountDialog" class="account-dialog">
+    <button class="dialog-close" id="closeAccount" aria-label="Close account">x</button>
+    <span class="eyebrow">Your Drishti profile</span>
+    <h2>Save your chats</h2>
+    <p id="accountStatus">Create an account or sign in to sync your profile and chat history across devices. Chats also remain saved on this browser.</p>
+    <form id="accountForm">
+      <label>Email<input id="accountEmail" type="email" autocomplete="email" required></label>
+      <label>Password<input id="accountPassword" type="password" autocomplete="current-password" minlength="10" required></label>
+      <div class="account-actions"><button class="save-details" type="submit" data-action="login">Sign in</button><button class="motion-toggle" type="button" id="registerAccount">Create account</button></div>
+    </form>
+    <button class="motion-toggle account-logout" id="logoutAccount" type="button" hidden>Sign out</button>
+  </dialog>
+  <dialog id="chartDialog" class="chart-dialog">
+    <button class="dialog-close" id="closeCharts" aria-label="Close divisional charts">x</button>
+    <span class="eyebrow">Calculated from the active birth profile</span>
+    <h2>Divisional and reference charts</h2>
+    <p class="chart-dialog-note">Sixteen Parāśari Vargas plus Chandra Lagna and Surya Lagna in North Indian layout. Fine Vargas, especially D60, are highly sensitive to birth-time accuracy.</p>
+    <div id="chartGallery" class="chart-gallery"></div>
+  </dialog>
+  <dialog id="transitDialog" class="transit-dialog">
+    <button class="dialog-close" id="closeTransits" aria-label="Close transit charts">x</button>
+    <span class="eyebrow">Swiss Ephemeris transit explorer</span>
+    <h2>Transit charts</h2>
+    <p class="chart-dialog-note">Choose a local date and time. Both views show the same calculated Lahiri sidereal transit positions for the saved location.</p>
+    <form id="transitForm" class="transit-controls">
+      <label>Date<input id="transitDate" type="date" required></label>
+      <label>Local time<input id="transitTime" type="time" required></label>
+      <button class="save-details" type="submit">Calculate transits</button>
+      <button class="motion-toggle" id="toggleTransitMotion" type="button">Pause 3D motion</button>
+    </form>
+    <div class="transit-status" id="transitStatus" aria-live="polite">Select a date and time to calculate the sky.</div>
+    <div class="transit-gallery" id="transitGallery"></div>
+    <section id="transitInsights" class="transit-insights" hidden></section>
+  </dialog>
+  <dialog id="humanDialog" class="human-dialog">
+    <button class="dialog-close" id="closeHumanDialog" aria-label="Close human astrologer handoff">x</button>
+    <span class="eyebrow">Human consultation handoff</span>
+    <h2>Your astrologer brief</h2>
+    <p>Drishti has organized your context so a human astrologer can begin with the right facts. Nothing is sent automatically.</p>
+    <textarea id="humanBrief" rows="14" readonly aria-label="Prepared astrologer consultation brief"></textarea>
+    <div class="human-actions"><button id="copyHumanBrief" class="save-details" type="button">Copy brief</button><button id="downloadHumanBrief" class="motion-toggle" type="button">Download brief</button></div>
+    <div class="verified-links"><a href="https://jeevaniti.com/astrologers/acharya-mahesh-joshi" target="_blank" rel="noopener noreferrer">Acharya Mahesh Joshi</a><a href="https://jeevaniti.com/astrologers/dhanush-mishra" target="_blank" rel="noopener noreferrer">Acharya Dhanush Mishra</a><a href="https://jeevaniti.com/astrologers/manish-mishra" target="_blank" rel="noopener noreferrer">Manish Mishra</a></div>
+    <p class="handoff-note">These links open verified Jeevaniti profiles. Review the astrologer's expertise and terms before booking; nothing is booked automatically.</p>
+  </dialog>
+  <script src="knowledge.js?v=2.0.0"></script>
+  <script src="consultation-policy.js?v=5.1.0"></script>
+  <script src="birth-parser.js?v=1.2.0"></script>
+  <script src="mode-bridge.js?v=1.1.0"></script>
+  <script src="chat-format.js?v=1.0.0"></script>
+  <script src="report.js?v=1.0.0"></script>
+  <script src="app.js?v=5.28.0"></script>
+  <script src="live-voice.js?v=2.2.1"></script>
+  <script src="video-call.js?v=2.4.0"></script>
+  <script src="live-init.js?v=2.1.0"></script>
+  <script src="jeevaniti-ui.js?v=1.0.0"></script>
+</body>
+</html>
