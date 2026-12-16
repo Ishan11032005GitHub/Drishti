@@ -37,6 +37,7 @@
       "- Current transits: use the saved current transit snapshot if present; otherwise call get_transits with today's date.",
       "- Any other date (past or future): call get_transits for that date. For a period (\"what happened in 2020\", \"next year\", \"when will Saturn leave\"), call get_transit_timeline with the start and end dates." + (vedic ? " Timeline events include the dasha running at that time; use it." : ""),
       "- Act, don't announce: call the tool in the same turn, then answer. Never say \"let me check\" and stop.",
+      (vedic ? "- DASHA RULE: never state a Mahadasha, Antardasha or Pratyantardasha, or their dates, from memory or general knowledge. Use only the VIMSHOTTARI DASHA block in the data below for today, and call get_dasha for any other date (\"2020 mein kaunsi dasha thi\", \"next Antardasha kab\"). Say the lords and dates exactly as given. If there is no chart, say you need birth details first.\n" : "") +
       "- Tie every answer to one real factor: " + (vedic ? "the running Mahadasha/Antardasha, a house lord, or a transit over a natal house (for example 'Shani abhi aapke dasve bhav se guzar rahe hain, isliye...')." : "a transit aspecting a natal planet, a house the transit falls in, or a natal aspect (for example 'Saturn is squaring your natal Sun right now, so...')."),
       "- If the data does not support a precise answer, say so briefly and ask for the one missing detail. If birth date, time or place are missing, ask for one at a time, out loud.",
       "",
@@ -83,6 +84,11 @@
           },
           required: ["startDate", "endDate"]
         }
+      },
+      {
+        name: "get_dasha",
+        description: "Vimshottari dasha (Mahadasha, Antardasha, Pratyantardasha with exact dates) running on any date, plus all Antardashas of that Mahadasha. Use for every dasha question about a date other than today.",
+        parameters: { type: "OBJECT", properties: { date: { type: "STRING", description: "YYYY-MM-DD; default today" } }, required: [] }
       },
       {
         name: "set_reply_language",
@@ -361,7 +367,7 @@
       model: token.model,
       generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: (S.persona && S.persona.voice) || VOICE } } } },
       systemInstruction: { parts: [{ text: text }] },
-      tools: TOOLS,
+      tools: [{ functionDeclarations: TOOLS[0].functionDeclarations.filter(function (f) { return f.name === "set_reply_language" || (cfg.tools && cfg.tools[f.name]); }) }],
       realtimeInputConfig: { automaticActivityDetection: { startOfSpeechSensitivity: "START_SENSITIVITY_LOW", endOfSpeechSensitivity: "END_SENSITIVITY_LOW", prefixPaddingMs: 300, silenceDurationMs: 750 } },
       enableAffectiveDialog: true,
       inputAudioTranscription: {}, outputAudioTranscription: {}

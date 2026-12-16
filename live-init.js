@@ -6,6 +6,57 @@
   var SLOW = ["Saturn", "Jupiter", "Rahu", "Ketu", "Mars"];
   var ALL = ["Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Rahu", "Ketu"];
 
+  /* Vimshottari dasha, computed fresh for any date from the natal Moon and the birth moment.
+     Same maths as src/astrology/vimshottari.js. The chart's saved dasha is only correct for the day the chart
+     was calculated, which is why calls used to quote stale or wrong periods. */
+  var D_ORDER = ["Ketu", "Venus", "Sun", "Moon", "Mars", "Rahu", "Jupiter", "Saturn", "Mercury"];
+  var D_YEARS = { Ketu: 7, Venus: 20, Sun: 6, Moon: 10, Mars: 7, Rahu: 18, Jupiter: 16, Saturn: 19, Mercury: 17 };
+  var YEAR_MS = 365.2425 * 86400000;
+  function isoDay(d) { return d.toISOString().slice(0, 10); }
+  function birthMoment() {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(state.dob || ""), t = /^(\d{1,2}):(\d{2})/.exec(state.time || "");
+    if (!m || !t) return null;
+    var local = Date.UTC(+m[1], +m[2] - 1, +m[3], +t[1], +t[2]);
+    return new Date(local - Number(state.utcOffset || 0) * 3600000);
+  }
+  function subperiods(lord, start, end) {
+    var dur = end - start, idx = D_ORDER.indexOf(lord), elapsed = 0, out = [];
+    for (var i = 0; i < 9; i++) {
+      var l = D_ORDER[(idx + i) % 9], s = new Date(start.getTime() + dur * elapsed);
+      elapsed += D_YEARS[l] / 120;
+      out.push({ lord: l, start: s, end: new Date(start.getTime() + dur * elapsed) });
+    }
+    return out;
+  }
+  function mahadashas() {
+    var c = chartNow(), birth = birthMoment();
+    if (!c || !c.placements || !c.placements.Moon || !birth) return null;
+    var moon = c.placements.Moon.longitude, seg = 360 / 27, lord0 = D_ORDER[Math.floor(moon / seg) % 9], progress = (moon % seg) / seg;
+    var cursor = new Date(birth.getTime() - progress * D_YEARS[lord0] * YEAR_MS), start = D_ORDER.indexOf(lord0), list = [];
+    for (var i = 0; i < 18; i++) {
+      var l = D_ORDER[(start + i) % 9], end = new Date(cursor.getTime() + D_YEARS[l] * YEAR_MS);
+      list.push({ lord: l, start: cursor, end: end }); cursor = end;
+    }
+    return list;
+  }
+  function find(periods, at) { for (var i = 0; i < periods.length; i++) if (at >= periods[i].start && at < periods[i].end) return periods[i]; return null; }
+  function serial(p) { return p ? { lord: p.lord, start: isoDay(p.start), end: isoDay(p.end) } : null; }
+  function dashaAt(at) {
+    var md = find(mahadashas() || [], at); if (!md) return null;
+    var ad = find(subperiods(md.lord, md.start, md.end), at), pd = ad && find(subperiods(ad.lord, ad.start, ad.end), at);
+    return { mahadasha: serial(md), antardasha: serial(ad), pratyantardasha: serial(pd) };
+  }
+  function dashaSummary() {
+    var list = mahadashas(); if (!list) return "";
+    var now = new Date(), cur = dashaAt(now), birth = birthMoment();
+    var md = find(list, now);
+    var lines = ["VIMSHOTTARI DASHA (calculated for today, " + isoDay(now) + "; this is the ONLY dasha source):",
+      "  Running now: Mahadasha " + cur.mahadasha.lord + " (" + cur.mahadasha.start + " to " + cur.mahadasha.end + "), Antardasha " + cur.antardasha.lord + " (" + cur.antardasha.start + " to " + cur.antardasha.end + "), Pratyantardasha " + cur.pratyantardasha.lord + " (" + cur.pratyantardasha.start + " to " + cur.pratyantardasha.end + ").",
+      "  All Mahadashas: " + list.filter(function (p) { return p.end > birth && p.start.getFullYear() < birth.getFullYear() + 110; }).map(function (p) { return p.lord + " " + isoDay(p.start < birth ? birth : p.start).slice(0, 7) + " to " + isoDay(p.end).slice(0, 7); }).join("; "),
+      "  Antardashas in the current " + md.lord + " Mahadasha: " + subperiods(md.lord, md.start, md.end).map(function (p) { return md.lord + "-" + p.lord + " " + isoDay(p.start) + " to " + isoDay(p.end); }).join("; ")];
+    return lines.join("\n");
+  }
+
   function chartNow() { try { return state && state.chart; } catch (e) { return null; } }
   function deg(p) { return typeof p.degree === "number" ? p.degree.toFixed(1) + "°" : ""; }
   function period(d) { return d && d.lord ? d.lord + " (" + [d.start, d.end].filter(Boolean).join(" to ") + ")" : ""; }
@@ -36,8 +87,10 @@
     lines.push("Native: " + [s.name, s.gender, "born " + s.dob + " " + s.time, s.place].filter(Boolean).join(", "));
     lines.push("Lagna " + c.ascendant.sign + " " + deg(c.ascendant) + "; Moon sign " + c.moonSign + "; Nakshatra " + (c.nakshatra ? c.nakshatra.name + " pada " + c.nakshatra.pada : "?"));
     lines.push("Natal planets: " + Object.keys(c.placements || {}).map(function (n) { var p = c.placements[n]; return n + " " + p.sign + " " + deg(p) + " H" + p.house + (p.longitudeSpeed < 0 && n !== "Rahu" && n !== "Ketu" ? " R" : ""); }).join("; "));
-    var d = c.dasha || {};
-    lines.push("Vimshottari dasha now: Mahadasha " + period(d.mahadasha || c.mahadasha) + (d.antardasha ? "; Antardasha " + period(d.antardasha) : "") + (d.pratyantardasha ? "; Pratyantardasha " + period(d.pratyantardasha) : ""));
+    var dash = "";
+    try { dash = dashaSummary(); } catch (e) { dash = ""; }
+    if (dash) lines.push(dash);
+    else { var d = c.dasha || {}; lines.push("Vimshottari dasha as of " + (d.at || "chart date") + ": Mahadasha " + period(d.mahadasha || c.mahadasha) + (d.antardasha ? "; Antardasha " + period(d.antardasha) : "") + ". Use get_dasha for today or any other date."); }
     var lord = c.derived && c.derived.lordships;
     if (lord) lines.push("House lords: " + Object.keys(lord).map(function (p) { return p + " rules " + lord[p].join(","); }).join("; "));
     var yogas = (c.derived && c.derived.yogas) || [];
@@ -74,13 +127,22 @@
   function validDate(v) { return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v); }
 
   var tools = {
+    get_dasha: async function (a) {
+      needChart();
+      var date = validDate(a.date) ? a.date : isoDay(new Date());
+      var at = new Date(date + "T12:00:00Z"), d = dashaAt(at);
+      if (!d) throw new Error("No dasha for that date (before birth or too far ahead).");
+      var md = find(mahadashas(), at);
+      return { date: date, mahadasha: d.mahadasha, antardasha: d.antardasha, pratyantardasha: d.pratyantardasha,
+        antardashasInThisMahadasha: subperiods(md.lord, md.start, md.end).map(function (p) { return md.lord + "-" + p.lord + " " + isoDay(p.start) + " to " + isoDay(p.end); }) };
+    },
     get_transits: async function (a) {
       needChart();
       if (!validDate(a.date)) throw new Error("Date must be YYYY-MM-DD.");
       var time = /^\d{2}:\d{2}$/.test(a.time || "") ? a.time : "12:00";
       var j = await post("/api/transits", transitRequestBody(a.date, time));
       var t = j.transit;
-      return { date: a.date, time: time, sidereal: true, positions: transitLines(t), transitMoonNakshatra: t.nakshatra ? t.nakshatra.name : undefined, runningDashaNow: (chartNow().dasha || {}).mahadasha ? chartNow().dasha.mahadasha.lord : undefined };
+      return { date: a.date, time: time, sidereal: true, positions: transitLines(t), transitMoonNakshatra: t.nakshatra ? t.nakshatra.name : undefined, dashaOnThatDate: (function () { var d = dashaAt(new Date(a.date + "T12:00:00Z")); return d ? d.mahadasha.lord + " Mahadasha / " + d.antardasha.lord + " Antardasha / " + d.pratyantardasha.lord + " Pratyantardasha" : undefined; })() };
     },
     get_transit_timeline: async function (a) {
       needChart();
@@ -99,7 +161,7 @@
   };
 
   if (window.DrishtiLive) {
-    window.DrishtiLive.init({
+    window.DrishtiLive.init({ _dashaAt: dashaAt,
       mode: "vedic", apiBase: "", button: "#voiceAgentToggle",
       getContext: context, getChatHistory: history, tools: tools,
       getUserName: function () { try { return String(state.name || "").trim(); } catch (e) { return ""; } },
