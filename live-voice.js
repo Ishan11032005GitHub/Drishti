@@ -444,6 +444,7 @@
           var tk = S.sources.size ? Math.min(1, Math.sqrt(a / level.length) * 5) : 0;
           talk += (tk - talk) * (tk > talk ? 0.6 : 0.3);
           ui.root.style.setProperty("--talk", talk.toFixed(3));
+          if (window.DrishtiFace) window.DrishtiFace.level(talk); // photo face: mouth and jaw follow the voice
         }
         S.raf = requestAnimationFrame(draw);
       })();
@@ -539,6 +540,7 @@
     if (!S || !S.active) return;
     finalT("user"); finalT("assistant");
     S.active = false; S.id++; cleanup();
+    if (window.DrishtiFace) window.DrishtiFace.stop();
     ui.root.hidden = true; document.documentElement.classList.remove("lv-open");
     try { cfg.onEnd && cfg.onEnd(); } catch (e) {}
   }
