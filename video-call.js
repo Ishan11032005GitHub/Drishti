@@ -88,17 +88,22 @@
   }
 
   // Photo portraits: preload each one; if it exists, use it instead of the SVG face.
-  var photoOk = {};
-  function photoUrl(p) { return "faces/" + p.id + ".webp?v=1"; }
+  var photoOk = {}, PHOTO_EXT = [".webp", ".jpg", ".png"];
+  function photoUrl(p) { return "faces/" + p.id + (photoOk[p.id] || ".webp") + "?v=2"; }
   function photoHtml(p) {
     return '<div class="avp" role="img" aria-label="' + p.name + ', AI astrologer"><img src="' + photoUrl(p) + '" alt="" decoding="async" draggable="false"></div>';
   }
   function face(p, small) { return photoOk[p.id] ? photoHtml(p) : faceSvg(p, small); }
   function preloadPhotos(onLoad) {
     PERSONAS.forEach(function (p) {
-      var img = new Image();
-      img.onload = function () { photoOk[p.id] = true; onLoad && onLoad(p); };
-      img.src = photoUrl(p);
+      if (photoOk[p.id]) { onLoad && onLoad(p); return; }
+      (function tryExt(i) { // webp first, then jpg, then png
+        if (i >= PHOTO_EXT.length) return;
+        var img = new Image();
+        img.onload = function () { photoOk[p.id] = PHOTO_EXT[i]; onLoad && onLoad(p); };
+        img.onerror = function () { tryExt(i + 1); };
+        img.src = "faces/" + p.id + PHOTO_EXT[i] + "?v=2";
+      })(0);
     });
   }
 
