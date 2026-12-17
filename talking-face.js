@@ -104,8 +104,8 @@
     function frame(now) {
       if (state.dead) return;
       ex.step(now, state.open);
-      state.open += (state.target - state.open) * (state.target > state.open ? 0.55 : 0.35); // opens fast, closes quickly for "m/b/p"
-      state.wide += (state.wideT - state.wide) * 0.3; state.teeth += (state.teethT - state.teeth) * 0.4;
+      state.open += (state.target - state.open) * (state.target > state.open ? 0.74 : 0.58); // low-lag attack/release for consonant closures
+      state.wide += (state.wideT - state.wide) * 0.52; state.teeth += (state.teethT - state.teeth) * 0.62;
       if (state.open < 0.004) state.open = 0;
       if (!state.blinkStart && now >= state.nextBlink) state.blinkStart = now;
       else if (!state.blinkStart && state.nextBlink === Infinity) { state.open = state.target; }
@@ -125,6 +125,7 @@
       level: function (x) { state.target = Math.max(0, Math.min(1, (x - 0.04) * 1.7)); state.wideT = 0; state.teethT = 0; },
       viseme: function (o, w, f) { state.target = Math.max(0, Math.min(1, o)); state.wideT = Math.max(-1, Math.min(1, w || 0)); state.teethT = Math.max(0, Math.min(1, f || 0)); },
       mood: function (m) { ex.mood(m); },
+      emotion: function (m) { ex.emotion(m); },
       expr: function (o) { ex.freeze = o; },
       lips: function (w, f) { state.wideT = state.wide = w; state.teethT = state.teeth = f; }, // visual checks
       pose: function (open, blink) { state.target = state.open = open; state.blink = blink; state.blinkStart = 0; state.nextBlink = Infinity; }, // for visual checks
@@ -139,7 +140,7 @@
   // Expression engine: smooth targets driven by the call state and the voice level.
   function expressions() {
     var E = { smile: 0.3, brow: 0, tilt: 0, sway: 0, nod: 0 }, T = { smile: 0.35, brow: 0, tilt: 0 };
-    var mood = "listening", since = performance.now(), last = since, spoke = false, greetUntil = 0;
+    var mood = "listening", emotion = "neutral", emotionUntil = 0, since = performance.now(), last = since, spoke = false, greetUntil = 0;
     var avg = 0, browKick = 0, browCool = 0, nods = [], nextNod = since + 2500, nextSmile = since + 5000, smileUntil = 0, nextLook = since + 4000;
     var phase = Math.random() * 6.28;
     function kickNod(a) { nods.push({ t: performance.now(), a: a }); if (nods.length > 4) nods.shift(); }
@@ -150,6 +151,7 @@
       if (m === "speaking") kickNod(0.006);
       if (m === "listening") nextNod = since + 1200 + Math.random() * 1800;
     };
+    E.emotion = function (m) { emotion = m || "neutral"; emotionUntil = performance.now() + 6500; };
     E.step = function (now, open) {
       if (E.freeze) { for (var key in E.freeze) E[key] = E.freeze[key]; return; } // for visual checks only
       var dt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -157,6 +159,13 @@
       if (mood === "thinking") { T.smile = 0.12; T.brow = -0.45; T.tilt = 0.035; }
       else if (mood === "speaking") { T.smile = now < greetUntil ? 0.85 : now < smileUntil ? 0.6 : 0.28; T.brow = 0; T.tilt = 0.01 * Math.sin(now / 1900 + phase); }
       else { T.smile = now < smileUntil ? 0.55 : 0.38; T.brow = 0.12; T.tilt = -0.02 + 0.012 * Math.sin(now / 2600 + phase); }
+      if (mood === "speaking" && now < emotionUntil) {
+        if (emotion === "concerned") { T.smile = 0.04; T.brow = -0.38; T.tilt = 0.025; }
+        else if (emotion === "bright") { T.smile = 0.78; T.brow = 0.3; T.tilt = -0.008; }
+        else if (emotion === "serious") { T.smile = 0.07; T.brow = -0.22; T.tilt = 0.012; }
+        else if (emotion === "curious") { T.smile = 0.24; T.brow = 0.52; T.tilt = -0.028; }
+        else if (emotion === "warm") { T.smile = 0.52; T.brow = 0.14; }
+      }
       // occasional warm smiles
       if (now > nextSmile) { smileUntil = now + 1400 + Math.random() * 1200; nextSmile = now + 6000 + Math.random() * 7000; }
       // emphasis: a jump in the voice raises the eyebrows and nods slightly
@@ -184,6 +193,7 @@
     mount: mount,
     level: function (x) { if (active) active.level(x); },
     mood: function (m) { if (active && active.mood) active.mood(m); },
+    emotion: function (m) { if (active && active.emotion) active.emotion(m); },
     viseme: function (o, w, f) { if (active) active.viseme(o, w, f); },
     _lips: function (w, f) { if (active) active.lips(w, f); },
     stop: stop,

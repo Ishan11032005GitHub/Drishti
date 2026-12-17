@@ -37,12 +37,14 @@
       "",
       "GROUNDED IN THEIR DATA",
       "- Your sources are this person's own data given below (birth details, natal chart" + (vedic ? ", Vimshottari dasha" : "") + ", saved transit reports, earlier chat) plus the transit tools. Never invent placements, dates, degrees or periods.",
-      "- Current transits: use the saved current transit snapshot if present; otherwise call get_transits with today's date.",
-      "- Any other date (past or future): call get_transits for that date. For a period (\"what happened in 2020\", \"next year\", \"when will Saturn leave\"), call get_transit_timeline with the start and end dates." + (vedic ? " Timeline events include the dasha running at that time; use it." : ""),
+      "- TRANSIT LOCK: every turn that asks about current, upcoming, past or future transits MUST call a transit tool in that same turn before naming any planet's sign, house, date or effect. Never answer a transit question from memory, an earlier answer, general knowledge or a saved snapshot.",
+      "- For one date call get_transits. For a period, 'upcoming transits', 'next year', sign changes, or timing, call get_transit_timeline with explicit start and end dates. Treat 'upcoming' as today through the next 18 months unless the caller gives a range." + (vedic ? " Timeline events include the Dasha running at that time; use it." : ""),
+      "- TOOL FAILURE RULE: if the required transit calculation fails or returns no structured positions/events, say you cannot verify it right now. Do not substitute remembered placements. A confident but uncalculated answer is forbidden.",
       "- Act, don't announce: call the tool in the same turn, then answer. Never say \"let me check\" and stop.",
       (vedic ? "- DASHA RULE: never state a Mahadasha, Antardasha or Pratyantardasha, or their dates, from memory or general knowledge. Use only the VIMSHOTTARI DASHA block in the data below for today, and call get_dasha for any other date (\"2020 mein kaunsi dasha thi\", \"next Antardasha kab\"). Say the lords and dates exactly as given. If there is no chart, say you need birth details first.\n" : "") +
-      "- Tie every answer to one real factor: " + (vedic ? "the running Mahadasha/Antardasha, a house lord, or a transit over a natal house (for example 'Shani abhi aapke dasve bhav se guzar rahe hain, isliye...')." : "a transit aspecting a natal planet, a house the transit falls in, or a natal aspect (for example 'Saturn is squaring your natal Sun right now, so...')."),
-      "- If the data does not support a precise answer, say so briefly and ask for the one missing detail. If birth date, time or place are missing, ask for one at a time, out loud.",
+      "- PERSONAL READING LOCK: do not give a generalized sign-based prediction when a birth chart is available. Judge the natal promise first, then the relevant D1 house and lord, the relevant divisional chart, the running Dasha, and only then the freshly calculated transit through that natal chart.",
+      "- Tie every answer to at least two supplied personal factors when available: " + (vedic ? "the natal house/lord or divisional chart plus the running Mahadasha/Antardasha and the transit's calculated natal house." : "a natal house/planet plus a freshly calculated transit aspect or house."),
+      "- If no calculated birth chart is available, do not make a personal prediction. Ask for birth date, exact time and place one at a time. If the data does not support a precise answer, say so briefly instead of generalizing.",
       "",
       "CONVERSATION",
       "- React to what they said, use their name, acknowledge feelings in half a sentence, answer, then ask one natural follow-up.",
@@ -66,7 +68,8 @@
     functionDeclarations: [
       {
         name: "get_transits",
-        description: "Planet positions for a specific date and time, with the houses they occupy in this person's natal chart. Use for today, any past date, or any future date.",
+        description: "REQUIRED for any transit claim about one date. Returns fresh Swiss-Ephemeris sidereal positions and houses from this person's natal Lagna, Moon and Sun. Never state a transit sign or effect before calling it in the current turn.",
+        behavior: "BLOCKING",
         parameters: {
           type: "OBJECT",
           properties: {
@@ -78,7 +81,8 @@
       },
       {
         name: "get_transit_timeline",
-        description: "Transit events over a period (sign changes, retrograde and direct stations, contacts with natal planets) for this person's chart. Range up to five years; past or future.",
+        description: "REQUIRED for upcoming transits, forecasts, timing or any date range. Returns fresh Swiss-Ephemeris start/end positions, ingresses, stations, natal contacts, natal houses and Dasha context. Never answer a period transit question without it.",
+        behavior: "BLOCKING",
         parameters: {
           type: "OBJECT",
           properties: {
@@ -300,23 +304,31 @@
     ui.mute.setAttribute("aria-pressed", String(S.muted));
     ui.mute.querySelector("small").textContent = S.muted ? "Unmute" : "Mute";
   }
-  // Lip sync: turn the astrologer's audio into mouth shapes every 10 ms, scheduled at the exact time each piece plays.
+  // Lip sync: derive vowel and consonant mouth shapes every 20 ms, scheduled at the exact time each piece plays.
   //  o = jaw opening (loudness), w = lip width (+1 wide "ee" … -1 rounded "oo"), f = teeth for "s"/"sh"/"f".
   function mouthFrames(x, at) {
-    var N = Math.round(OUT_RATE / 100), V = S.vis || (S.vis = { q: [], peak: -26 });
+    var N = Math.round(OUT_RATE / 50), V = S.vis || (S.vis = { q: [], peak: -26 });
+    function band(start, freq) {
+      var k = Math.round(N * freq / OUT_RATE), omega = 2 * Math.PI * k / N, coeff = 2 * Math.cos(omega), s0 = 0, s1 = 0, s2 = 0;
+      for (var n = 0; n < N; n++) { var win = 0.54 - 0.46 * Math.cos(2 * Math.PI * n / (N - 1)); s0 = x[start + n] * win + coeff * s1 - s2; s2 = s1; s1 = s0; }
+      return Math.max(0, s1 * s1 + s2 * s2 - coeff * s1 * s2);
+    }
     for (var i = 0; i + N <= x.length; i += N) {
-      var e = 0, d = 0, z = 0, prev = x[i];
-      for (var j = i; j < i + N; j++) { var a = x[j], df = a - prev; e += a * a; d += df * df; if ((a >= 0) !== (prev >= 0)) z++; prev = a; }
+      var e = 0, z = 0, prev = x[i];
+      for (var j = i; j < i + N; j++) { var a = x[j]; e += a * a; if ((a >= 0) !== (prev >= 0)) z++; prev = a; }
       var rms = Math.sqrt(e / N), db = 20 * Math.log10(rms + 1e-6);
-      V.peak = Math.max(db, V.peak - 0.02);               // adapts to how loud this voice is
+      V.peak = Math.max(db, V.peak - 0.04);
       var o = Math.max(0, Math.min(1, (db - (V.peak - 30)) / 24));
       o = o * o * (3 - 2 * o);                              // soft knee: quiet sounds barely open the mouth
-      var bright = d / (e + 1e-9), zcr = z / N;             // high = "ee"/"s", low = "oo"/"o"
+      var low = band(i, 350) + band(i, 600) + 1e-9, mid = band(i, 900) + band(i, 1400), highMid = band(i, 2100) + band(i, 2800), high = band(i, 3800) + band(i, 5200), total = low + mid + highMid + high, bright = highMid / (low + mid + 1e-9);
       var w = Math.max(-1, Math.min(1, (Math.log(bright + 1e-6) / Math.LN10 + 1.35) / 0.45)); // oo≈-1, aa≈0, ee≈+0.8
-      var f = o > 0.05 ? Math.max(0, Math.min(1, (zcr - 0.18) / 0.15)) : 0;
-      if (o < 0.05) w = 0;                                   // at rest: neutral lips
-      else o *= w > 0 ? 1 - 0.38 * w : 1 - 0.22 * -w;        // "ee" opens the jaw less than "aa"; "oo" a little less
-      if (f > 0.4) { o = Math.min(o, 0.3); w = Math.max(w, 0.2); } // fricatives: teeth together, small gap
+      var f = o > 0.035 ? Math.max(0, Math.min(1, (Math.max(high / total, z / N * 1.8) - 0.22) / 0.34)) : 0;
+      var spread = highMid / (low + mid + 1e-9), round = low / (mid + highMid + 1e-9);
+      w = Math.max(-1, Math.min(1, spread * 1.5 - round * 0.48 - 0.08));
+      o *= 0.72 + Math.min(0.38, mid / total * 0.7);
+      if (o < 0.045) { o = 0; w = 0; f = 0; }
+      else if (f > 0.35) { o = Math.min(o, 0.24); w = Math.max(w, 0.28); }
+      else o *= w > 0 ? 1 - 0.32 * w : 1 - 0.2 * -w;
       V.q.push({ t: at + i / OUT_RATE, o: o, w: w, f: f });
     }
     if (V.q.length > 6000) V.q.splice(0, V.q.length - 6000);
@@ -325,9 +337,18 @@
     var q = S.vis && S.vis.q; if (!q || !q.length) return null;
     while (q.length > 1 && q[1].t <= t) q.shift();         // drop frames already heard
     var a = q[0]; if (t < a.t - 0.02 || t > a.t + 0.03) return null;
-    var b = q[1]; if (!b || b.t - a.t > 0.02) return a;
+    var b = q[1]; if (!b || b.t - a.t > 0.04) return a;
     var k = Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t)));
     return { o: a.o + (b.o - a.o) * k, w: a.w + (b.w - a.w) * k, f: a.f + (b.f - a.f) * k };
+  }
+  function expressionFromText(text) {
+    var s = String(text || "").toLowerCase();
+    if (!s.trim()) return "neutral";
+    if (/sorry|difficult|pain|worr|stress|loss|afraid|concern|careful|delay|challenge|duk|pareshan|chinta/.test(s)) return "concerned";
+    if (/good news|support|opportun|growth|success|strong|favour|helpful|shubh|achch|badhiya/.test(s)) return "bright";
+    if (/important|warning|must|cannot|risk|serious|exact|verify|not support/.test(s)) return "serious";
+    if (/\?|perhaps|maybe|wonder|tell me|kya|kaise|kab/.test(s)) return "curious";
+    return "warm";
   }
   function play(data) {
     if (S.ignore || S.textOnly || !S.ctx) return;
@@ -401,6 +422,7 @@
       generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: (S.persona && S.persona.voice) || VOICE } } } },
       systemInstruction: { parts: [{ text: text }] },
       tools: [{ functionDeclarations: TOOLS[0].functionDeclarations.filter(function (f) { return f.name === "set_reply_language" || f.name === "show_astrologers" || (cfg.tools && cfg.tools[f.name]); }) }],
+      outputAudioTranscription: {},
       realtimeInputConfig: { automaticActivityDetection: { startOfSpeechSensitivity: "START_SENSITIVITY_LOW", endOfSpeechSensitivity: "END_SENSITIVITY_LOW", prefixPaddingMs: 300, silenceDurationMs: 750 } },
       enableAffectiveDialog: true,
     };
@@ -529,7 +551,7 @@
             // Drishti speaks first.
             var nm = (cfg.getUserName && cfg.getUserName()) || "", hasChart = !!((cfg.getContext && cfg.getContext()) || "");
             var me = (S.persona && S.persona.name) || "Drishti";
-            say(ws, "(Call connected. You are " + me + ". " + (nm ? "Greet " + nm + " warmly by name and introduce yourself as " + me : "Greet the caller warmly, introduce yourself as " + me + ", and ask their name") + ", matching the time of day. " + (hasChart ? "If something in their chart or current transits is notably active right now, mention it in half a sentence, then ask what is on their mind." : "Ask what is on their mind, and mention you'll need their birth details for a personal reading.") + " One or two short sentences.)");
+            say(ws, "(Call connected. You are " + me + ". " + (nm ? "Greet " + nm + " warmly by name and introduce yourself as " + me : "Greet the caller warmly, introduce yourself as " + me + ", and ask their name") + ", matching the time of day. " + (hasChart ? "Ask what is on their mind; do not volunteer a current transit unless you call the transit tool in this turn." : "Ask what is on their mind, and mention you'll need their birth details for a personal reading.") + " One or two short sentences.)");
             setState("thinking");
           }
           else say(ws, "(The line dropped for a moment and is back. Don't greet again. Say one short line like 'Sorry, the line dropped. Where were we?')");
@@ -556,11 +578,15 @@
           })();
         }
         var c = ev.serverContent; if (!c) return;
+        if (c.outputTranscription && c.outputTranscription.text) {
+          S.expressionText = (S.expressionText || "") + " " + c.outputTranscription.text;
+          if (S.video && window.DrishtiFace && window.DrishtiFace.emotion) window.DrishtiFace.emotion(expressionFromText(S.expressionText));
+        }
         if (!c.interrupted && c.modelTurn && c.modelTurn.parts) c.modelTurn.parts.forEach(function (p) {
           if (p.inlineData && p.inlineData.data) { if (!S.ignore) setState("speaking"); play(p.inlineData.data); }
         });
         if (c.interrupted) { stopPlayback(); S.ignore = false; finalT("assistant"); setState("listening"); }
-        if (c.turnComplete) { finalT("user"); finalT("assistant"); S.ignore = false; if (!S.sources.size) setState("listening"); }
+        if (c.turnComplete) { finalT("user"); finalT("assistant"); S.ignore = false; S.expressionText = ""; if (!S.sources.size) setState("listening"); }
       };
       ws.onerror = function () { if (S.ws === ws) showError("Connection me dikkat aa rahi hai…"); };
       ws.onclose = function (closeEv) {
