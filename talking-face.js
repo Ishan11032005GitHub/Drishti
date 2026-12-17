@@ -1,20 +1,32 @@
 /* Talking photo faces for the video call. Runs in any modern browser (laptop, tablet, iPad, phone) with WebGL1.
    No AI model runs on the device: mouth, jaw and eye positions were measured once per portrait (faces/landmarks.json).
    A fragment shader opens the mouth, drops the jaw and lifts the upper lip in time with the voice level, draws the
-   inside of the mouth (with teeth on wider openings), and blinks the eyes every few seconds. Falls back to the still photo. */
+   inside of the mouth (with teeth on wider openings), and blinks the eyes every few seconds. Falls back to the still photo.
+   Expressions: smiles (mouth corners and cheeks lift, eyes narrow a little), eyebrow raises on emphasis, a slight frown
+   while thinking, nods, head tilts and a gentle sway. They follow the call state (listening / thinking / speaking) and the voice. */
 (function () {
   "use strict";
   var VERT = "attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}";
   var FRAG = [
     "precision mediump float;",
-    "uniform sampler2D T;uniform vec4 M;uniform vec4 J;uniform float O;uniform vec4 E0;uniform vec4 E1;uniform float B;varying vec2 v;",
+    "uniform sampler2D T;uniform vec4 M;uniform vec4 J;uniform float O;uniform vec4 E0;uniform vec4 E1;uniform float B;uniform vec4 H;uniform vec2 X;varying vec2 v;",
+    // H = head angle (rad), dx, dy, zoom.  X = smile (0..1), brow raise (-1 frown .. 1 raise)
+    "vec2 brow(vec2 u,vec4 e){float dx=(u.x-e.x)/(e.z*1.9);float fx=max(0.,1.-dx*dx);float top=e.y;",
+    "  float a=top-e.z*2.3,pk=top-e.z*1.05,b=top-e.z*.18;float fy=u.y<pk?smoothstep(a,pk,u.y):1.-smoothstep(pk,b,u.y);",
+    "  return vec2(0.,X.y*e.z*.34*fx*fy);}",
     "vec3 tx(vec2 p){return texture2D(T,clamp(p,0.,1.)).rgb;}",
     "vec3 eye(vec3 c,vec2 u,vec4 e){", // e = cx, top, hw, bottom
     "  float hh=max((e.w-e.y)*.5,.002),cy=(e.y+e.w)*.5;vec2 q=(u-vec2(e.x,cy))/vec2(e.z*1.3,hh*2.6);float r=dot(q,q);",
     "  if(B<=0.||r>=1.)return c;float m=1.-smoothstep(.55,1.,r);float lid=e.y-hh*.4+B*(e.w-e.y+hh*.8);",
     "  if(u.y<lid&&u.y>e.y-hh*1.6){vec3 skin=tx(vec2(u.x,e.y-hh*1.9));c=mix(c,skin*.97,m*smoothstep(0.,hh*.35,lid-u.y));}",
     "  float lash=m*B*(1.-smoothstep(0.,hh*.3,abs(u.y-lid)));return mix(c,vec3(.07,.05,.05),lash*.75);}",
-    "void main(){vec2 u=v;float cx=M.x,ly=M.y,hw=M.z,mh=M.w,cy=J.x,jw=J.y;",
+    "void main(){float cx=M.x,ly=M.y,hw=M.z,mh=M.w,cy=J.x,jw=J.y;",
+    "  vec2 pv=vec2(cx,cy+(cy-ly)*1.6);float ca=cos(H.x),sa=sin(H.x);vec2 d=(v-pv)/H.w;",
+    "  vec2 u=pv+vec2(ca*d.x-sa*d.y,sa*d.x+ca*d.y)+H.yz;", // head pose (rotate about the neck, nod, sway)
+    "  u+=brow(u,E0)+brow(u,E1);", // eyebrows
+    "  float sd=u.x-cx,side=sd<0.?-1.:1.;vec2 cr=vec2(cx+side*hw,ly);float w1=exp(-dot(u-cr,u-cr)/(hw*hw*.55));",
+    "  float w2=exp(-dot(u-cr-vec2(side*hw*.35,-hw*.5),u-cr-vec2(side*hw*.35,-hw*.5))/(hw*hw*2.2));",
+    "  u+=X.x*(w1*vec2(-side*hw*.18,hw*.3)+w2*vec2(0.,hw*.11));", // smile: corners up and out, cheeks lift
     "  float o=O*mh*.62;vec2 s=u;bool inM=false;",
     "  if(u.y>=ly){float dep=clamp((u.y-ly)/max(cy-ly,.001),0.,1.);float w=mix(hw*1.05,jw,smoothstep(0.,1.,dep));",
     "    float dx=(u.x-cx)/w;float fx=smoothstep(0.,1.,max(0.,1.-dx*dx));float gy=1.-smoothstep(cy,cy+(cy-ly)*.9,u.y);",
@@ -74,7 +86,7 @@
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
-    var U = {}; ["T", "M", "J", "O", "E0", "E1", "B"].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
+    var U = {}; ["T", "M", "J", "O", "E0", "E1", "B", "H", "X"].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
     var m = lm.mouth, e = lm.eyes;
     gl.uniform1i(U.T, 0);
     gl.uniform4f(U.M, m.cx, m.lipY, m.halfW, Math.max(0.02, m.lower - m.upper));
@@ -84,8 +96,10 @@
     gl.viewport(0, 0, size, size);
 
     var state = { target: 0, open: 0, blink: 0, nextBlink: performance.now() + 1500 + Math.random() * 2500, blinkStart: 0, raf: 0, dead: false };
+    var ex = expressions();
     function frame(now) {
       if (state.dead) return;
+      ex.step(now, state.open);
       state.open += (state.target - state.open) * (state.target > state.open ? 0.5 : 0.28);
       if (state.open < 0.004) state.open = 0;
       if (!state.blinkStart && now >= state.nextBlink) state.blinkStart = now;
@@ -95,7 +109,8 @@
         state.blink = t < 0.5 ? t * 2 : Math.max(0, 2 - t * 2);
         if (t >= 1) { state.blinkStart = 0; state.blink = 0; state.nextBlink = now + 2200 + Math.random() * 4300; }
       }
-      gl.uniform1f(U.O, state.open); gl.uniform1f(U.B, state.blink);
+      gl.uniform1f(U.O, state.open); gl.uniform1f(U.B, Math.max(state.blink, ex.smile * 0.16));
+      gl.uniform4f(U.H, ex.tilt, ex.sway, ex.nod, 1.035); gl.uniform2f(U.X, ex.smile, ex.brow);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       state.raf = requestAnimationFrame(frame);
     }
@@ -103,6 +118,8 @@
     state.raf = requestAnimationFrame(frame);
     active = {
       level: function (x) { state.target = Math.max(0, Math.min(1, (x - 0.04) * 1.7)); },
+      mood: function (m) { ex.mood(m); },
+      expr: function (o) { ex.freeze = o; },
       pose: function (open, blink) { state.target = state.open = open; state.blink = blink; state.blinkStart = 0; state.nextBlink = Infinity; }, // for visual checks
       destroy: function () {
         state.dead = true; cancelAnimationFrame(state.raf);
@@ -112,13 +129,57 @@
     };
   }
 
+  // Expression engine: smooth targets driven by the call state and the voice level.
+  function expressions() {
+    var E = { smile: 0.3, brow: 0, tilt: 0, sway: 0, nod: 0 }, T = { smile: 0.35, brow: 0, tilt: 0 };
+    var mood = "listening", since = performance.now(), last = since, spoke = false, greetUntil = 0;
+    var avg = 0, browKick = 0, browCool = 0, nods = [], nextNod = since + 2500, nextSmile = since + 5000, smileUntil = 0, nextLook = since + 4000;
+    var phase = Math.random() * 6.28;
+    function kickNod(a) { nods.push({ t: performance.now(), a: a }); if (nods.length > 4) nods.shift(); }
+    E.mood = function (m) {
+      if (m === mood) return;
+      mood = m; since = performance.now();
+      if (m === "speaking" && !spoke) { spoke = true; greetUntil = since + 3800; } // warm smile while greeting
+      if (m === "speaking") kickNod(0.006);
+      if (m === "listening") nextNod = since + 1200 + Math.random() * 1800;
+    };
+    E.step = function (now, open) {
+      if (E.freeze) { for (var key in E.freeze) E[key] = E.freeze[key]; return; } // for visual checks only
+      var dt = Math.min(0.1, (now - last) / 1000); last = now;
+      // targets by state
+      if (mood === "thinking") { T.smile = 0.12; T.brow = -0.45; T.tilt = 0.035; }
+      else if (mood === "speaking") { T.smile = now < greetUntil ? 0.85 : now < smileUntil ? 0.6 : 0.28; T.brow = 0; T.tilt = 0.01 * Math.sin(now / 1900 + phase); }
+      else { T.smile = now < smileUntil ? 0.55 : 0.38; T.brow = 0.12; T.tilt = -0.02 + 0.012 * Math.sin(now / 2600 + phase); }
+      // occasional warm smiles
+      if (now > nextSmile) { smileUntil = now + 1400 + Math.random() * 1200; nextSmile = now + 6000 + Math.random() * 7000; }
+      // emphasis: a jump in the voice raises the eyebrows and nods slightly
+      avg += (open - avg) * Math.min(1, dt * 2.5);
+      if (mood === "speaking" && open > 0.35 && open > avg * 1.7 && now > browCool) { browKick = 1; browCool = now + 900 + Math.random() * 700; if (Math.random() < 0.6) kickNod(0.004); }
+      browKick = Math.max(0, browKick - dt * 2.4);
+      // attentive nods while listening; a curious brow lift now and then
+      if (mood === "listening" && now > nextNod) { kickNod(0.005); nextNod = now + 2800 + Math.random() * 3600; }
+      if (mood !== "speaking" && now > nextLook) { browKick = 0.55; nextLook = now + 5000 + Math.random() * 6000; }
+      E.smile += (T.smile - E.smile) * Math.min(1, dt * 3);
+      E.brow += (Math.max(-1, Math.min(1, T.brow + browKick * 0.9)) - E.brow) * Math.min(1, dt * 9);
+      E.tilt += (T.tilt - E.tilt) * Math.min(1, dt * 1.6);
+      E.sway = 0.004 * Math.sin(now / 2300 + phase) + 0.002 * Math.sin(now / 1100);
+      // nods: a small dip of the head that settles back (damped, ~0.6 s)
+      var n = 0;
+      nods = nods.filter(function (o) { var t = (now - o.t) / 1000; if (t > 1.4) return false; n -= o.a * Math.sin(t * 6.28 / 0.6) * Math.exp(-t / 0.35); return true; });
+      E.nod = Math.max(-0.012, Math.min(0.012, n)) + 0.0025 * Math.sin(now / 1700 + phase);
+    };
+    return E;
+  }
+
   function stop() { if (active) { active.destroy(); active = null; } }
 
   window.DrishtiFace = {
     mount: mount,
     level: function (x) { if (active) active.level(x); },
+    mood: function (m) { if (active && active.mood) active.mood(m); },
     stop: stop,
     _pose: function (open, blink) { if (active) active.pose(open, blink); },
+    _expr: function (o) { if (active && active.expr) active.expr(o); },
     preload: loadLandmarks
   };
 })();
