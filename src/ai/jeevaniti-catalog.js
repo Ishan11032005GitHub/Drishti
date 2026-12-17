@@ -68,6 +68,7 @@ async function load() {
   let products = prod.status === 'fulfilled' ? (prod.value?.products || []).map(shapeProduct).filter(Boolean) : [];
   const live = astrologers.length > 0 && products.length > 0;
   if (!astrologers.length) astrologers = FALLBACK.astrologers.map(shapeAstrologer).filter(Boolean);
+  const names = new Set(); astrologers = astrologers.filter((x) => { const k = x.name.toLowerCase(); if (names.has(k)) return false; names.add(k); return true; });
   if (!products.length) products = FALLBACK.products.map(([title, handle, price]) => shapeProduct({ title, handle, price })).filter(Boolean);
   // Drop duplicate titles (keep the cheaper listing).
   const seen = new Map();
