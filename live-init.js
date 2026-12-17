@@ -139,7 +139,27 @@
     return { planet: lord, occupiedHouse: p.house, ownedHouses: Array.isArray(owned) ? owned : [], aspectedHouses: impactedHouses(lord, p.house), sign: p.sign };
   }
 
+  // User-supplied traditional event catalogue; not a validated predictive model.
+  var EVENT_RULES = {"marriage":[[2,7,11],[1,6,10]],"love":[[5,11],[]],"love_marriage":[[2,5,7,11],[1,6,10]],"marital_disputes":[[6,7,12],[]],"employment":[[2,6,10,11],[]],"promotion":[[2,6,10,11],[]],"business":[[2,7,10,11],[8,12]],"salary":[[2,6,11],[]],"recognition":[[10,11],[]],"competition":[[3,6,11],[]],"job_change":[[1,5,9],[]],"transfer":[[3,10,12],[]],"wealth":[[2,11],[]],"financial_gains":[[2,6,11],[]],"financial_losses":[[5,8,12],[]],"education":[[4,9,11],[]],"higher_education":[[4,5,9,11],[]],"childbirth":[[2,5,11],[1,4,10]],"foreign_travel":[[3,9,12],[]],"foreign_employment":[[3,9,12,2,6,10,11],[]],"return_home":[[2,4,11],[]],"property":[[4,11,12],[]],"property_loan":[[4,6,11,12],[]],"property_sale":[[3,5,10],[]],"residence_change":[[3,10,12],[]],"rental":[[4,6,11],[]],"property_disputes":[[4,6,8,12],[]],"litigation":[[6,8,12],[]],"legal_success":[[6,11],[]]};
+  function eventEvidence(rule, houses) {
+    var unique = Array.from(new Set(houses.filter(function (h) { return Number.isInteger(h) && h >= 1 && h <= 12; })));
+    return { activated: unique, supporting: rule[0].filter(function (h) { return unique.includes(h); }), opposing: rule[1].filter(function (h) { return unique.includes(h); }), missingSupporting: rule[0].filter(function (h) { return !unique.includes(h); }) };
+  }
   var tools = {
+    analyze_event: async function (a) {
+      needChart();
+      if (!Object.prototype.hasOwnProperty.call(EVENT_RULES, a.event)) throw new Error("Choose a supported event: " + Object.keys(EVENT_RULES).join(", "));
+      if (!validDate(a.date)) throw new Error("Date must be YYYY-MM-DD.");
+      var rule = EVENT_RULES[a.event], d = await tools.get_dasha({date:a.date}), t = await tools.get_transits({date:a.date});
+      var levels = Object.entries(d.houseActivation).map(function (entry) {
+        var p = entry[1]; return { level: entry[0], activation: p, evidence: p ? eventEvidence(rule, [p.occupiedHouse].concat(p.ownedHouses, p.aspectedHouses)) : null };
+      });
+      var combined = eventEvidence(rule, levels.flatMap(function (l) { return l.evidence ? l.evidence.activated : []; }));
+      var transits = Object.entries(t.positions).map(function (entry) {
+        var p = entry[1]; return { planet: entry[0], sign: p.sign, occupiedHouse: p.houseFromNatalLagna, aspectedHouses: p.aspectedHousesFromNatalLagna, evidence: eventEvidence(rule, [p.houseFromNatalLagna].concat(p.aspectedHousesFromNatalLagna)) };
+      }).filter(function (p) { return p.evidence.supporting.length || p.evidence.opposing.length; });
+      return { event:a.event, date:a.date, rules:{supporting:rule[0], opposing:rule[1]}, dasha:d, levels:levels, combined:combined, relevantTransits:transits, limitation:"Whole-sign Parashari activation compared with user-supplied Nadi event rules; not KP or Four-Step calculations, not a probability or guaranteed outcome. Empty opposing group means unspecified." };
+    },
     get_dasha: async function (a) {
       needChart();
       var date = validDate(a.date) ? a.date : isoDay(new Date());
