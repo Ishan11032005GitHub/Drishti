@@ -126,6 +126,19 @@
   }
   function validDate(v) { return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v); }
 
+  // Whole-sign Parashari aspects; nodal aspects intentionally unspecified.
+  function impactedHouses(planet, house) {
+    if (!Number.isInteger(house) || house < 1 || house > 12) return [];
+    var offsets = { Sun: [7], Moon: [7], Mercury: [7], Venus: [7], Mars: [4,7,8], Jupiter: [5,7,9], Saturn: [3,7,10] };
+    return (offsets[planet] || []).map(function (n) { return (house + n - 2) % 12 + 1; });
+  }
+  function activation(lord) {
+    var c = chartNow(), p = c && c.placements && c.placements[lord];
+    var owned = c && c.derived && c.derived.lordships && c.derived.lordships[lord];
+    if (!p) return null;
+    return { planet: lord, occupiedHouse: p.house, ownedHouses: Array.isArray(owned) ? owned : [], aspectedHouses: impactedHouses(lord, p.house), sign: p.sign };
+  }
+
   var tools = {
     get_dasha: async function (a) {
       needChart();
@@ -134,6 +147,7 @@
       if (!d) throw new Error("No dasha for that date (before birth or too far ahead).");
       var md = find(mahadashas(), at);
       return { date: date, mahadasha: d.mahadasha, antardasha: d.antardasha, pratyantardasha: d.pratyantardasha,
+        houseActivation: { mahadasha: activation(d.mahadasha.lord), antardasha: d.antardasha ? activation(d.antardasha.lord) : null, pratyantardasha: d.pratyantardasha ? activation(d.pratyantardasha.lord) : null },
         antardashasInThisMahadasha: subperiods(md.lord, md.start, md.end).map(function (p) { return md.lord + "-" + p.lord + " " + isoDay(p.start) + " to " + isoDay(p.end); }) };
     },
     get_transits: async function (a) {
@@ -143,7 +157,7 @@
       var j = await post("/api/transits", transitRequestBody(a.date, time));
       var t = j.transit;
       return { calculated: true, source: t.engine, conventions: t.conventions, date: a.date, time: time, targetUtc: t.targetUtc, sidereal: true,
-        positions: Object.fromEntries(Object.entries(t.placements || {}).map(function (entry) { var n = entry[0], p = entry[1]; return [n, { sign: p.sign, degree: p.degree, retrograde: p.longitudeSpeed < 0, houseFromNatalLagna: p.natalLagnaHouse, houseFromNatalMoon: p.natalMoonHouse, houseFromNatalSun: p.natalSunHouse }]; })),
+        positions: Object.fromEntries(Object.entries(t.placements || {}).map(function (entry) { var n = entry[0], p = entry[1]; return [n, { sign: p.sign, degree: p.degree, retrograde: p.longitudeSpeed < 0, houseFromNatalLagna: p.natalLagnaHouse, houseFromNatalMoon: p.natalMoonHouse, houseFromNatalSun: p.natalSunHouse, aspectedHousesFromNatalLagna: impactedHouses(n, p.natalLagnaHouse), aspectedHousesFromNatalMoon: impactedHouses(n, p.natalMoonHouse) }]; })),
         transitMoonNakshatra: t.nakshatra ? t.nakshatra.name : undefined, natalChart: { lagna: chartNow().ascendant.sign, moon: chartNow().moonSign },
         dashaOnThatDate: (function () { var d = dashaAt(new Date(a.date + "T12:00:00Z")); return d ? { mahadasha: d.mahadasha, antardasha: d.antardasha, pratyantardasha: d.pratyantardasha } : undefined; })() };
     },
