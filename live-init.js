@@ -142,11 +142,19 @@
       if (fraction < cursor || i === 8) return { nakshatraIndex: index, starLord: star, subLord: sub };
     }
   }
+  function planetaryLinks(lord) {
+    var c = chartNow(), p = c && c.placements && c.placements[lord];
+    if (!p || !Number.isInteger(p.signIndex)) return [];
+    return Object.entries(c.placements).filter(function (e) { return e[0] !== lord && Number.isInteger(e[1].signIndex); }).map(function (e) {
+      var distance = (e[1].signIndex - p.signIndex + 12) % 12;
+      return { planet:e[0], sign:e[1].sign, house:e[1].house, relation:distance === 0 ? "same sign" : [4,8].includes(distance) ? "trinal sign" : distance === 6 ? "opposite sign" : null };
+    }).filter(function (e) { return e.relation; });
+  }
   function activation(lord) {
     var c = chartNow(), p = c && c.placements && c.placements[lord];
     var owned = c && c.derived && c.derived.lordships && c.derived.lordships[lord];
     if (!p) return null;
-    return { planet: lord, occupiedHouse: p.house, ownedHouses: Array.isArray(owned) ? owned : [], aspectedHouses: impactedHouses(lord, p.house), stellarLords: stellarLords(p.longitude), sign: p.sign };
+    return { planet: lord, occupiedHouse: p.house, ownedHouses: Array.isArray(owned) ? owned : [], aspectedHouses: impactedHouses(lord, p.house), stellarLords: stellarLords(p.longitude), planetaryLinks: planetaryLinks(lord), sign: p.sign };
   }
 
   // User-supplied traditional event catalogue; not a validated predictive model.
@@ -164,11 +172,15 @@
       var levels = Object.entries(d.houseActivation).map(function (entry) {
         var p = entry[1]; return { level: entry[0], activation: p, evidence: p ? eventEvidence(rule, [p.occupiedHouse].concat(p.ownedHouses, p.aspectedHouses)) : null };
       });
+      var stellarEvidence = levels.map(function (l) {
+        var p = l.activation, stars = p && p.stellarLords;
+        return { level:l.level, planet:p, starLord:stars ? activation(stars.starLord) : null, subLord:stars ? activation(stars.subLord) : null };
+      });
       var combined = eventEvidence(rule, levels.flatMap(function (l) { return l.evidence ? l.evidence.activated : []; }));
       var transits = Object.entries(t.positions).map(function (entry) {
         var p = entry[1]; return { planet: entry[0], sign: p.sign, occupiedHouse: p.houseFromNatalLagna, aspectedHouses: p.aspectedHousesFromNatalLagna, evidence: eventEvidence(rule, [p.houseFromNatalLagna].concat(p.aspectedHousesFromNatalLagna)) };
       }).filter(function (p) { return p.evidence.supporting.length || p.evidence.opposing.length; });
-      return { event:a.event, date:a.date, rules:{supporting:rule[0], opposing:rule[1]}, dasha:d, levels:levels, combined:combined, relevantTransits:transits, limitation:"Whole-sign Parashari activation compared with user-supplied Nadi event rules; not KP or Four-Step calculations, not a probability or guaranteed outcome. Empty opposing group means unspecified." };
+      return { event:a.event, date:a.date, rules:{supporting:rule[0], opposing:rule[1]}, dasha:d, levels:levels, stellarEvidence:stellarEvidence, combined:combined, relevantTransits:transits, limitation:"Whole-sign Parashari activation compared with user-supplied Nadi event rules; not KP or Four-Step calculations, not a probability or guaranteed outcome. Empty opposing group means unspecified." };
     },
     get_dasha: async function (a) {
       needChart();
