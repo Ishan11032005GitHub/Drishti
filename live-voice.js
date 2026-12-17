@@ -51,6 +51,7 @@
       "- If you are not sure you heard a name, date, time or place correctly, confirm it briefly instead of guessing.",
       "- Do not flip a reading just because they push back. Re-check the data; change only for new facts, and say what changed.",
       "- Remedies: at most one small practical suggestion and one simple traditional remedy, only when it fits or they ask. Never guarantee results, never ask for money. Gemstones only after consulting a senior astrologer.",
+      "- HUMAN ASTROLOGERS: Jeevan Niti also has human astrologers. After you answer a question about a specific area (marriage, career, money, health, family, vastu, education...), or when they ask about astrologers, call show_astrologers with that topic, then add ONE short sentence suggesting the first name it returns (for example \"Is vishay par aap hamare ___ ji se bhi baat kar sakte hain, unka naam screen par hai\"). Once per topic. Use only names the tool returns; never claim to be the only astrologer.",
       "- Medical, legal or money matters: give only the astrological view in a sentence and suggest a qualified professional.",
       "",
       "LANGUAGE",
@@ -92,6 +93,11 @@
         name: "get_dasha",
         description: "Vimshottari dasha (Mahadasha, Antardasha, Pratyantardasha with exact dates) running on any date, plus all Antardashas of that Mahadasha. Use for every dasha question about a date other than today.",
         parameters: { type: "OBJECT", properties: { date: { type: "STRING", description: "YYYY-MM-DD; default today" } }, required: [] }
+      },
+      {
+        name: "show_astrologers",
+        description: "Find the Jeevan Niti astrologers whose specialities match a topic (marriage, career, money, health, family, vastu, education, kundli...) and show their booking links on the caller's screen.",
+        parameters: { type: "OBJECT", properties: { topic: { type: "STRING", description: "The area, e.g. marriage, career, money" } }, required: ["topic"] }
       },
       {
         name: "set_reply_language",
@@ -231,6 +237,7 @@
       '<h2 class="lv-state" id="lvState">Connecting…</h2>' +
       '<p class="lv-sub" id="lvSub"></p>' +
       '<p class="lv-err" id="lvErr" hidden></p>' +
+      '<div class="lv-picks" id="lvPicks" hidden></div>' +
       '<div class="lv-controls">' +
       '<button type="button" id="lvMute" aria-pressed="false"><span>🎙</span><small>Mute</small></button>' +
       '<button type="button" id="lvMode" aria-pressed="false"><span>🔊</span><small>Voice</small></button>' +
@@ -239,7 +246,7 @@
       '<button type="button" id="lvEnd" class="lv-end"><span>✆</span><small>End</small></button></div>' +
       '<p class="lv-hint">Bolte rahiye — beech me rokna ho to seedha bol dijiye. AI astrologer; sirf margdarshan, nischit bhavishyavani nahi.</p>';
     document.body.appendChild(el);
-    ui = { root: el, state: $("#lvState"), sub: $("#lvSub"), err: $("#lvErr"), mute: $("#lvMute"), mode: $("#lvMode"), amb: $("#lvAmb"),
+    ui = { root: el, picks: $("#lvPicks"), state: $("#lvState"), sub: $("#lvSub"), err: $("#lvErr"), mute: $("#lvMute"), mode: $("#lvMode"), amb: $("#lvAmb"),
       stage: $("#lvStage"), video: $("#lvVideo"), face: $("#lvFace"), name: $("#lvName"), brandTitle: el.querySelector(".lv-brand strong"), brandSub: el.querySelector(".lv-brand small"), mark: el.querySelector(".lv-mark"), brandSubText: el.querySelector(".lv-brand small").textContent };
     $("#lvClose").addEventListener("click", end);
     $("#lvEnd").addEventListener("click", end);
@@ -350,12 +357,28 @@
       store(LANG_KEY, lang === "auto" ? null : lang);
       return { ok: true, language: lang };
     }
+    if (name === "show_astrologers") {
+      try {
+        var rr = await fetch((cfg.apiBase || "") + "/api/jeevaniti/recommend?topic=" + encodeURIComponent(String(args.topic || "").slice(0, 200))).then(function (r) { return r.json(); });
+        showPicks(rr.astrologers || []);
+        return { astrologers: (rr.astrologers || []).map(function (a) { return { name: a.name, specialities: a.specialities, years: a.years }; }), note: "Their booking links are on the caller's screen." };
+      } catch (e) { return { error: "List unavailable; say they can see all astrologers on jeevaniti.com." }; }
+    }
     var tool = cfg.tools && cfg.tools[name];
     if (!tool) return { error: "Unknown tool " + name };
     setSub(name === "get_transit_timeline" ? "Reading the transit timeline…" : "Calculating transits…");
     try { return await tool(args); }
     catch (e) { return { error: (e && e.message) || "Calculation failed." }; }
     finally { setSub(""); }
+  }
+
+  // Booking links for the suggested astrologers (a voice call can't carry a link).
+  function showPicks(list) {
+    if (!ui || !ui.picks || !list.length) return;
+    var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
+    var safe = function (u) { return /^https:\/\/jeevaniti\.com\//.test(u) ? u : "https://jeevaniti.com/pages/astrologers"; };
+    ui.picks.innerHTML = "<p>Suggested Jeevan Niti astrologers</p>" + list.map(function (a) { return '<a href="' + safe(a.url) + '" target="_blank" rel="noopener"><b>' + esc(a.name) + "</b><small>" + esc((a.specialities || []).slice(0, 2).join(" · ") || "Astrologer") + " · Book</small></a>"; }).join("");
+    ui.picks.hidden = false;
   }
 
   /* ---------------- Session ---------------- */
@@ -377,7 +400,7 @@
       model: token.model,
       generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: (S.persona && S.persona.voice) || VOICE } } } },
       systemInstruction: { parts: [{ text: text }] },
-      tools: [{ functionDeclarations: TOOLS[0].functionDeclarations.filter(function (f) { return f.name === "set_reply_language" || (cfg.tools && cfg.tools[f.name]); }) }],
+      tools: [{ functionDeclarations: TOOLS[0].functionDeclarations.filter(function (f) { return f.name === "set_reply_language" || f.name === "show_astrologers" || (cfg.tools && cfg.tools[f.name]); }) }],
       realtimeInputConfig: { automaticActivityDetection: { startOfSpeechSensitivity: "START_SENSITIVITY_LOW", endOfSpeechSensitivity: "END_SENSITIVITY_LOW", prefixPaddingMs: 300, silenceDurationMs: 750 } },
       enableAffectiveDialog: true,
     };
