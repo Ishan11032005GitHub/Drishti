@@ -2,9 +2,9 @@
 // Mints single-use Gemini Live ephemeral tokens (same approach as the VOX voice agent).
 // The permanent API key never leaves the server.
 const MODEL = process.env.GEMINI_LIVE_MODEL || 'gemini-4-live';
-const VOICE = 'Sulafat'; // default voice: warm female
+const VOICE = 'Gacrux'; // default voice: calm, mature female (devotional, not breathy)
 // Same 8 Gemini voices as VOX. The chosen one is locked into the token (as VOX does), so the call can't drift to another voice.
-const VOICES = { Charon: 'male', Algieba: 'male', Puck: 'male', Fenrir: 'male', Sulafat: 'female', Aoede: 'female', Kore: 'female', Leda: 'female' };
+const VOICES = { Charon: 'male', Algieba: 'male', Puck: 'male', Fenrir: 'male', Sulafat: 'female', Aoede: 'female', Kore: 'female', Leda: 'female', Gacrux: 'female' };
 const hits = new Map();
 function limited(ip) {
   const now = Date.now(), list = (hits.get(ip) || []).filter((t) => now - t < 60000);

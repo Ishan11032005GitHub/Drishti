@@ -88,3 +88,12 @@ test('chat list is unified across Vedic and Western and opens the right mode',()
 });
 test('video call astrologers introduce themselves by their own name, with their own gender',()=>{const lv=require('fs').readFileSync(require('path').join(__dirname,'..','live-voice.js'),'utf8');assert.doesNotMatch(lv,/Call connected\. You are Drishti\./);assert.match(lv,/introduce yourself as " \+ me/);assert.match(lv,/never say Drishti, Drishti AI/);assert.match(lv,/as\.gender !== "male"/)});
 test('talking faces have expressions: smile, eyebrows, nods and head tilt driven by call state',()=>{const tf=require('fs').readFileSync(require('path').join(__dirname,'..','talking-face.js'),'utf8');for(const k of ['uniform vec4 H','uniform vec2 X','function expressions','mood: function','kickNod','greetUntil'])assert.ok(tf.includes(k),k)});
+test('devotional female voice; two video astrologers (one man, one woman); timed lip shapes',()=>{
+  const fs=require('fs'),P=require('path'),r=f=>fs.readFileSync(P.join(__dirname,'..',f),'utf8');
+  const lv=r('live-voice.js'),tf=r('talking-face.js'),vc=r('video-call.js');
+  assert.match(lv,/VOICE = "Gacrux"/);assert.match(lv,/Never breathy, whispery, flirtatious, sultry, seductive/);
+  assert.equal(require('../src/ai/live-token').VOICE,'Gacrux');
+  assert.equal((vc.match(/\{ id: "/g)||[]).length,2);assert.match(vc,/id: "dev".*gender: "male"/);assert.match(vc,/id: "gauri".*gender: "female"/);
+  for(const k of ['function mouthFrames','function mouthAt','getOutputTimestamp','DrishtiFace.viseme'])assert.ok(lv.includes(k),k);
+  for(const k of ['uniform vec2 L','viseme: function'])assert.ok(tf.includes(k),k);
+});
