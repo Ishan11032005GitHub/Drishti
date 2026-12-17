@@ -114,7 +114,7 @@
     var d = document.createElement("dialog");
     d.id = "vcPicker"; d.className = "vc-picker";
     d.setAttribute("aria-label", "Choose your AI astrologer for a video call");
-    d.innerHTML = '<div class="vc-head"><div><h2>Video call with an AI astrologer</h2><p>Choose who you would like to talk to. Every astrologer is an AI with its own voice and style.</p></div>' +
+    d.innerHTML = '<div class="vc-head"><div><h2>Video call with Drishti</h2><p>Choose who you would like to talk to. Every astrologer is an AI with its own voice and style.</p></div>' +
       '<button type="button" class="vc-x" aria-label="Close">✕</button></div>' +
       '<div class="vc-grid">' + PERSONAS.map(function (p) {
         return '<button type="button" class="vc-card" data-id="' + p.id + '" aria-pressed="' + (p.id === chosen()) + '">' +

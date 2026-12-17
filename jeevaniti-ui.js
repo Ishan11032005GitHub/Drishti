@@ -12,7 +12,7 @@
     panel.setAttribute("data-empty", !hasUser && rows.length <= 1 ? "true" : "false");
   }
 
-  var ASTRO = /^https?:\/\/(?:www\.)?jeevaniti\.(?:com\/pages\/astrologer-|(?:com|onrender\.com)\/astrologers\/)([a-z0-9-]+)\/?(?:[?#].*)?$/i;
+  var ASTRO = /^https?:\/\/(?:www\.)?jeevaniti\.(?:com|onrender\.com)\/astrologers\/([a-z0-9-]+)\/?(?:[?#].*)?$/i;
   var SKIP = /^(acharya|dr\.?|pt\.?|pandit|shri|sri|mr\.?|ms\.?)$/i;
   function initials(name) {
     var parts = name.split(/\s+/).filter(function (w) { return w && !SKIP.test(w); });
@@ -33,7 +33,7 @@
       var nm = document.createElement("div"); nm.className = "jv-name"; nm.textContent = name;
       var badge = document.createElement("span"); badge.className = "jv-badge"; badge.textContent = "✓ Verified by Jeevaniti";
       var book = document.createElement("a"); book.className = "jv-book"; book.textContent = "Book Your Slot";
-      book.href = "https://jeevaniti.com/pages/astrologer-" + m[1]; book.target = "_blank"; book.rel = "noopener noreferrer";
+      book.href = "https://jeevaniti.onrender.com/book/" + m[1]; book.target = "_blank"; book.rel = "noopener noreferrer";
       book.setAttribute("aria-label", "Book a slot with " + name);
       card.append(av, nm, badge, book);
       after.insertAdjacentElement("afterend", card); after = card;
