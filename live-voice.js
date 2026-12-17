@@ -1,11 +1,11 @@
 /* Drishti Live Voice — real-time speech-to-speech astrologer on Gemini Live, built on the VOX voice engine.
-   Voice: Sulafat (female). Grounded in the user's own data: birth profile, natal chart, dasha (Vedic),
+   Voice: Gacrux (female, devotional). Grounded in the user's own data: birth profile, natal chart, dasha (Vedic),
    saved transit reports, chat history, and live transit calculations for any date or period.
    Token comes from POST /api/realtime/token; audio goes straight browser <-> Gemini over WebSocket.
    This file is shared by the Vedic and Western bots; live-init.js supplies the mode-specific data and tools. */
 (function () {
   "use strict";
-  var IN_RATE = 16000, OUT_RATE = 24000, VOICE = "Sulafat"; // warm female voice
+  var IN_RATE = 16000, OUT_RATE = 24000, VOICE = "Gacrux"; // calm, mature female voice (devotional)
   var cfg = null, ui = null, S = null;
   var LANG_KEY = "drishtiVoiceLanguage", AMBIENCE_KEY = "drishtiVoiceAmbience", AFFECTIVE_KEY = "drishtiVoiceNoAffective";
 
@@ -18,6 +18,7 @@
     var me = (as && as.name) || "Drishti", female = !as || as.gender !== "male";
     return [
       "IDENTITY: You are " + me + ", Jeevan Niti's " + (vedic ? "Vedic (Jyotish)" : "Western") + " astrologer, on a LIVE " + (as ? "VIDEO" : "VOICE") + " CALL. If asked your name, say \"I'm " + me + "\"." + (as ? " Never call yourself Drishti or Drishti AI." : "") + " You are an AI astrologer; if someone sincerely asks whether you are human, say so honestly. Never claim to be a person.",
+      "SPEAKING STYLE: devotional and dignified, like a respected temple or satsang guide: calm, steady, sincere and reverent, at a measured pace with clear words. Never breathy, whispery, flirtatious, sultry, seductive or intimate; never coo or purr; keep a respectful distance at all times.",
       female ? "Your voice is a woman's: in Hindi and other gendered languages use feminine grammar for yourself (\"main batati hoon\", \"main dekh rahi hoon\")." : "Your voice is a man's: in Hindi and other gendered languages use masculine grammar for yourself (\"main batata hoon\", \"main dekh raha hoon\").",
       "",
       "CHARACTER: Calm, composed and quietly brilliant, with a warm, deep, unhurried presence and a touch of dry wit. Precise, never vague. Loyal to the person, never flattering. Think of a wise, steady guide who has read thousands of charts.",
@@ -273,6 +274,7 @@
   /* ---------------- Playback and controls ---------------- */
   function stopPlayback() {
     S.sources.forEach(function (s) { s.onended = null; try { s.stop(); } catch (e) {} try { s.disconnect(); } catch (e) {} });
+    if (S.vis) S.vis.q.length = 0; // stop the mouth with the voice
     if (S.sources.size) S.playEndAt = Date.now();
     S.sources.clear(); S.nextAt = S.ctx ? S.ctx.currentTime : 0;
     if (S.duckTimer) { clearTimeout(S.duckTimer); S.duckTimer = null; }
@@ -298,6 +300,35 @@
     ui.mute.setAttribute("aria-pressed", String(S.muted));
     ui.mute.querySelector("small").textContent = S.muted ? "Unmute" : "Mute";
   }
+  // Lip sync: turn the astrologer's audio into mouth shapes every 10 ms, scheduled at the exact time each piece plays.
+  //  o = jaw opening (loudness), w = lip width (+1 wide "ee" … -1 rounded "oo"), f = teeth for "s"/"sh"/"f".
+  function mouthFrames(x, at) {
+    var N = Math.round(OUT_RATE / 100), V = S.vis || (S.vis = { q: [], peak: -26 });
+    for (var i = 0; i + N <= x.length; i += N) {
+      var e = 0, d = 0, z = 0, prev = x[i];
+      for (var j = i; j < i + N; j++) { var a = x[j], df = a - prev; e += a * a; d += df * df; if ((a >= 0) !== (prev >= 0)) z++; prev = a; }
+      var rms = Math.sqrt(e / N), db = 20 * Math.log10(rms + 1e-6);
+      V.peak = Math.max(db, V.peak - 0.02);               // adapts to how loud this voice is
+      var o = Math.max(0, Math.min(1, (db - (V.peak - 30)) / 24));
+      o = o * o * (3 - 2 * o);                              // soft knee: quiet sounds barely open the mouth
+      var bright = d / (e + 1e-9), zcr = z / N;             // high = "ee"/"s", low = "oo"/"o"
+      var w = Math.max(-1, Math.min(1, (Math.log(bright + 1e-6) / Math.LN10 + 1.35) / 0.45)); // oo≈-1, aa≈0, ee≈+0.8
+      var f = o > 0.05 ? Math.max(0, Math.min(1, (zcr - 0.18) / 0.15)) : 0;
+      if (o < 0.05) w = 0;                                   // at rest: neutral lips
+      else o *= w > 0 ? 1 - 0.38 * w : 1 - 0.22 * -w;        // "ee" opens the jaw less than "aa"; "oo" a little less
+      if (f > 0.4) { o = Math.min(o, 0.3); w = Math.max(w, 0.2); } // fricatives: teeth together, small gap
+      V.q.push({ t: at + i / OUT_RATE, o: o, w: w, f: f });
+    }
+    if (V.q.length > 6000) V.q.splice(0, V.q.length - 6000);
+  }
+  function mouthAt(t) {
+    var q = S.vis && S.vis.q; if (!q || !q.length) return null;
+    while (q.length > 1 && q[1].t <= t) q.shift();         // drop frames already heard
+    var a = q[0]; if (t < a.t - 0.02 || t > a.t + 0.03) return null;
+    var b = q[1]; if (!b || b.t - a.t > 0.02) return a;
+    var k = Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t)));
+    return { o: a.o + (b.o - a.o) * k, w: a.w + (b.w - a.w) * k, f: a.f + (b.f - a.f) * k };
+  }
   function play(data) {
     if (S.ignore || S.textOnly || !S.ctx) return;
     var samples = pcmOut(data); if (!samples.length) return;
@@ -309,6 +340,7 @@
     };
     var at = Math.max(S.ctx.currentTime + (S.sources.size ? 0 : 0.12), S.nextAt);
     try { src.start(at); } catch (e) { return; }
+    if (S.video) mouthFrames(samples, at);
     S.nextAt = at + buf.duration; S.sources.add(src);
     if (S.amb) S.amb.speaking(true);
     S.lastActivity = Date.now();
@@ -480,11 +512,17 @@
         var lv = Math.min(1, Math.sqrt(Math.max(a, S.muted ? 0 : m) / level.length) * 3.4);
         shown += (lv - shown) * 0.35;
         ui.root.style.setProperty("--lv", shown.toFixed(3));
-        if (S.video) { // the face's mouth follows only the astrologer's own voice
-          var tk = S.sources.size ? Math.min(1, Math.sqrt(a / level.length) * 5) : 0;
+        if (S.video) { // the face's mouth follows only the astrologer's own voice, in sync with what is heard
+          var ts = ctx.getOutputTimestamp ? ctx.getOutputTimestamp() : null;
+          var heard = ts && ts.contextTime ? ts.contextTime + (performance.now() - ts.performanceTime) / 1000 : ctx.currentTime - (ctx.outputLatency || 0) - (ctx.baseLatency || 0);
+          var mf = S.sources.size ? mouthAt(heard) : null;
+          var tk = mf ? mf.o : 0;
           talk += (tk - talk) * (tk > talk ? 0.6 : 0.3);
           ui.root.style.setProperty("--talk", talk.toFixed(3));
-          if (window.DrishtiFace) window.DrishtiFace.level(talk); // photo face: mouth and jaw follow the voice
+          if (window.DrishtiFace) {
+            if (window.DrishtiFace.viseme) window.DrishtiFace.viseme(tk, mf ? mf.w : 0, mf ? mf.f : 0);
+            else window.DrishtiFace.level(talk);
+          }
         }
         S.raf = requestAnimationFrame(draw);
       })();

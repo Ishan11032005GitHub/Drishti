@@ -4,24 +4,12 @@
 (function () {
   "use strict";
 
-  // Same 8 Gemini Live voices and personalities as VOX, as Jeevan Niti astrologers.
+  // Two Jeevan Niti AI astrologers: one man, one woman.
   var PERSONAS = [
-    { id: "dev", name: "Acharya Dev", voice: "Charon", gender: "male", tag: "Calm & wise", persona: "calm, composed senior Acharya: precise, unhurried, a gentle dry wit and quiet steadiness",
+    { id: "dev", name: "Acharya Dev", voice: "Charon", gender: "male", tag: "Calm & wise", persona: "calm, devoted senior Acharya: precise, unhurried and reverent, speaks with the steady warmth of a temple priest",
       face: { skin: "#c68b5e", shade: "#a8714a", hair: "#d9d4cc", style: "bald", cloth: "#f3e6c8", cloth2: "#c9822b", iris: "#3b2414", extras: ["tilak", "beard-grey", "rudraksha"] } },
-    { id: "arjun", name: "Arjun", voice: "Algieba", gender: "male", tag: "Thoughtful analyst", persona: "smooth and thoughtful: weighs both sides of the chart and explains clearly",
-      face: { skin: "#b97a50", shade: "#9a6140", hair: "#1d1410", style: "side", cloth: "#2f4a6b", cloth2: "#e9dcc4", iris: "#2a1a10", extras: ["glasses", "stubble"] } },
-    { id: "kabir", name: "Kabir", voice: "Puck", gender: "male", tag: "Upbeat & friendly", persona: "upbeat and playful: light humour, big encouragement, keeps the mood bright",
-      face: { skin: "#d4a074", shade: "#b98558", hair: "#2a1c14", style: "curly", cloth: "#d9692a", cloth2: "#f6e3c8", iris: "#3a2516", extras: [] } },
-    { id: "vikram", name: "Vikram", voice: "Fenrir", gender: "male", tag: "Bold motivator", persona: "energetic and bold: direct, motivating, loves turning a challenge into a plan",
-      face: { skin: "#a86c45", shade: "#8b5636", hair: "#120c09", style: "short", cloth: "#4a235f", cloth2: "#e8b84a", iris: "#22150d", extras: ["beard"] } },
-    { id: "sanskriti", name: "Sanskriti", voice: "Sulafat", gender: "female", tag: "Warm & caring", persona: "warm and caring: empathetic, encouraging, notices how the person feels",
-      face: { skin: "#c98f63", shade: "#ad754d", hair: "#1a110c", style: "long", cloth: "#8a2f4c", cloth2: "#e8b84a", iris: "#2b190f", extras: ["bindi", "earrings"] } },
-    { id: "meera", name: "Meera", voice: "Aoede", gender: "female", tag: "Creative & gentle", persona: "breezy and creative: imaginative, gentle, a little dreamy, uses lovely images",
-      face: { skin: "#dcae84", shade: "#c39268", hair: "#3a2418", style: "braid", cloth: "#2f7a6b", cloth2: "#f4dfa6", iris: "#4a2f1c", extras: ["bindi-small", "flower"] } },
-    { id: "gauri", name: "Gauri", voice: "Kore", gender: "female", tag: "Clear & decisive", persona: "confident and decisive: the strategist who cuts straight to what to do next",
-      face: { skin: "#b5784d", shade: "#97603b", hair: "#140d0a", style: "bun", cloth: "#c0392b", cloth2: "#f0d28c", iris: "#24160e", extras: ["bindi", "studs"] } },
-    { id: "tara", name: "Tara", voice: "Leda", gender: "female", tag: "Young & curious", persona: "youthful and curious: friendly, asks good questions, explains things in a fresh modern way",
-      face: { skin: "#d9a57a", shade: "#bd8a60", hair: "#2b1a12", style: "bob", cloth: "#e8b84a", cloth2: "#4a235f", iris: "#3a2416", extras: ["studs"] } }
+    { id: "gauri", name: "Gauri", voice: "Gacrux", gender: "female", tag: "Devoted & clear", persona: "devoted and composed: speaks with the calm reverence of a satsang guide, clear and kind, cuts straight to what to do next",
+      face: { skin: "#b5784d", shade: "#97603b", hair: "#140d0a", style: "bun", cloth: "#c0392b", cloth2: "#f0d28c", iris: "#24160e", extras: ["bindi", "studs"] } }
   ];
 
   function hairBack(f) {

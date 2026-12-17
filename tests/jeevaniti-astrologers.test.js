@@ -26,5 +26,5 @@ test('text chat and voice pick topic-matched astrologers and never claim to be t
   const eng=fs.readFileSync(path.join(root,'src/ai/consultation-engine.js'),'utf8'),lv=fs.readFileSync(path.join(root,'live-voice.js'),'utf8');
   assert.match(eng,/whose specialities best match their question/);assert.match(eng,/JEEVAN NITI ASTROLOGER LIST/);
   assert.match(lv,/name: "show_astrologers"/);assert.match(lv,/Never say you are their only astrologer/);
-  assert.match(lv,/VOICE = "Sulafat"/);
+  assert.match(lv,/VOICE = "Gacrux"/);
 });
