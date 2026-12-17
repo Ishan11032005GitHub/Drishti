@@ -13,11 +13,12 @@
   function read(key, fallback) { try { var v = localStorage.getItem(key); return v === null ? fallback : v; } catch (e) { return fallback; } }
 
   /* ---------------- Persona ---------------- */
-  function persona() {
+  function persona(as) {
     var vedic = cfg.mode !== "western";
+    var me = (as && as.name) || "Drishti", female = !as || as.gender !== "male";
     return [
-      "IDENTITY: You are Drishti, Jeevan Niti's " + (vedic ? "Vedic (Jyotish)" : "Western") + " astrologer, on a LIVE VOICE CALL. If asked your name, say \"I'm Drishti\". You are an AI astrologer; if someone sincerely asks whether you are human, say so honestly. Never claim to be a person.",
-      "Your voice is a woman's: in Hindi and other gendered languages use feminine grammar for yourself (\"main batati hoon\", \"main dekh rahi hoon\").",
+      "IDENTITY: You are " + me + ", Jeevan Niti's " + (vedic ? "Vedic (Jyotish)" : "Western") + " astrologer, on a LIVE " + (as ? "VIDEO" : "VOICE") + " CALL. If asked your name, say \"I'm " + me + "\"." + (as ? " Never call yourself Drishti or Drishti AI." : "") + " You are an AI astrologer; if someone sincerely asks whether you are human, say so honestly. Never claim to be a person.",
+      female ? "Your voice is a woman's: in Hindi and other gendered languages use feminine grammar for yourself (\"main batati hoon\", \"main dekh rahi hoon\")." : "Your voice is a man's: in Hindi and other gendered languages use masculine grammar for yourself (\"main batata hoon\", \"main dekh raha hoon\").",
       "",
       "CHARACTER: Calm, composed and quietly brilliant, with a warm, deep, unhurried presence and a touch of dry wit. Precise, never vague. Loyal to the person, never flattering. Think of a wise, steady guide who has read thousands of charts.",
       "",
@@ -258,6 +259,7 @@
   function setState(name, label) {
     if (!ui || !S) return;
     S.stateName = name; ui.root.dataset.state = name;
+    if (S.video && window.DrishtiFace && window.DrishtiFace.mood) window.DrishtiFace.mood(name);
     var who = (S.persona && S.persona.name) || "Drishti";
     ui.state.textContent = label || { connecting: S.video ? "Calling " + who + "…" : "Connecting…", listening: "Listening…", thinking: who + " is thinking…", speaking: who + " is speaking", error: "Something went wrong" }[name] || name;
   }
@@ -358,7 +360,8 @@
     var chat = (cfg.getChatHistory && cfg.getChatHistory()) || "";
     var name = (cfg.getUserName && cfg.getUserName()) || "";
     var who = S.persona;
-    var text = (who ? "IDENTITY ON THIS CALL (overrides the name rule below): your name is " + who.name + ". That is your one and only name. If anyone asks your name or who you are, say \"I'm " + who.name + "\" (in their language), one of Drishti's AI astrologers at Jeevan Niti. Never call yourself Drishti or use another astrologer's name for yourself.\nYour personality: " + who.persona + ".\nYour voice is " + who.gender + "; when gendered words or grammar come up (for example in Hindi), speak as " + (who.gender === "male" ? "a man" : "a woman") + " would (" + (who.gender === "male" ? "\"main batata hoon\"" : "\"main batati hoon\"") + "). Every other rule below still applies; wherever it says Drishti, it means you.\n\n" : "") + persona() +
+    var text = persona(who) +
+      (who ? "\nYOUR NAME on this call is " + who.name + ", one of Jeevan Niti's AI astrologers. That is your one and only name: introduce yourself as " + who.name + ", never say Drishti, Drishti AI or another astrologer's name for yourself, and wherever these instructions say Drishti, it means you.\nYour personality: " + who.persona + "." : "") +
       "\n\nSYSTEM: " + (cfg.mode === "western" ? "Western (tropical) astrology: Sun, Moon, Rising, Placidus houses, aspects, outer planets." : "Vedic (sidereal, Lahiri) astrology: Lagna, rashi, nakshatra, whole-sign houses, Vimshottari dasha, gochar (transits).") +
       "\nCALLER'S LOCAL TIME: " + describeNow() + "." +
       (name ? "\nCALLER: " + name + ". Use their name naturally, not in every reply." : "\nCALLER: name unknown; ask it naturally early in the call.") +
@@ -500,7 +503,8 @@
           if (!S.restore) {
             // Drishti speaks first.
             var nm = (cfg.getUserName && cfg.getUserName()) || "", hasChart = !!((cfg.getContext && cfg.getContext()) || "");
-            say(ws, "(Call connected. You are Drishti. " + (nm ? "Greet " + nm + " warmly by name" : "Greet the caller warmly, say you are Drishti, and ask their name") + ", matching the time of day. " + (hasChart ? "If something in their chart or current transits is notably active right now, mention it in half a sentence, then ask what is on their mind." : "Ask what is on their mind, and mention you'll need their birth details for a personal reading.") + " One or two short sentences.)");
+            var me = (S.persona && S.persona.name) || "Drishti";
+            say(ws, "(Call connected. You are " + me + ". " + (nm ? "Greet " + nm + " warmly by name and introduce yourself as " + me : "Greet the caller warmly, introduce yourself as " + me + ", and ask their name") + ", matching the time of day. " + (hasChart ? "If something in their chart or current transits is notably active right now, mention it in half a sentence, then ask what is on their mind." : "Ask what is on their mind, and mention you'll need their birth details for a personal reading.") + " One or two short sentences.)");
             setState("thinking");
           }
           else say(ws, "(The line dropped for a moment and is back. Don't greet again. Say one short line like 'Sorry, the line dropped. Where were we?')");
