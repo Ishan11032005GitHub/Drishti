@@ -142,7 +142,10 @@
       var time = /^\d{2}:\d{2}$/.test(a.time || "") ? a.time : "12:00";
       var j = await post("/api/transits", transitRequestBody(a.date, time));
       var t = j.transit;
-      return { date: a.date, time: time, sidereal: true, positions: transitLines(t), transitMoonNakshatra: t.nakshatra ? t.nakshatra.name : undefined, dashaOnThatDate: (function () { var d = dashaAt(new Date(a.date + "T12:00:00Z")); return d ? d.mahadasha.lord + " Mahadasha / " + d.antardasha.lord + " Antardasha / " + d.pratyantardasha.lord + " Pratyantardasha" : undefined; })() };
+      return { calculated: true, source: t.engine, conventions: t.conventions, date: a.date, time: time, targetUtc: t.targetUtc, sidereal: true,
+        positions: Object.fromEntries(Object.entries(t.placements || {}).map(function (entry) { var n = entry[0], p = entry[1]; return [n, { sign: p.sign, degree: p.degree, retrograde: p.longitudeSpeed < 0, houseFromNatalLagna: p.natalLagnaHouse, houseFromNatalMoon: p.natalMoonHouse, houseFromNatalSun: p.natalSunHouse }]; })),
+        transitMoonNakshatra: t.nakshatra ? t.nakshatra.name : undefined, natalChart: { lagna: chartNow().ascendant.sign, moon: chartNow().moonSign },
+        dashaOnThatDate: (function () { var d = dashaAt(new Date(a.date + "T12:00:00Z")); return d ? { mahadasha: d.mahadasha, antardasha: d.antardasha, pratyantardasha: d.pratyantardasha } : undefined; })() };
     },
     get_transit_timeline: async function (a) {
       needChart();
@@ -152,10 +155,11 @@
       var j = await post("/api/transit-timeline", body);
       var t = j.timeline, events = (t.events || []);
       return {
-        range: t.startDate + " to " + t.endDate, planets: t.focusPlanets,
-        dashaAtStart: t.activeDashaAtStart && t.activeDashaAtStart.mahadasha ? t.activeDashaAtStart.mahadasha.lord + "/" + (t.activeDashaAtStart.antardasha ? t.activeDashaAtStart.antardasha.lord : "") : undefined,
-        eventCount: events.length, events: events.slice(0, 40).map(eventLine),
-        note: events.length > 40 ? "Only the first 40 events are listed; narrow the range for more." : undefined
+        calculated: true, source: t.engine, conventions: t.conventions, range: t.startDate + " to " + t.endDate, planets: t.focusPlanets,
+        natalChart: { lagna: chartNow().ascendant.sign, moon: chartNow().moonSign }, dashaAtStart: t.activeDashaAtStart,
+        startPositions: t.startPositions, endPositions: t.endPositions, eventCount: events.length,
+        events: events.slice(0, 60).map(function (e) { return { type: e.type, planet: e.planet, atLocal: e.atLocal, fromSign: e.fromSign, toSign: e.toSign, sign: e.sign, direction: e.direction, state: e.state, natalPlanet: e.natalPlanet, houses: e.houses, dasha: e.dasha, summary: eventLine(e) }; }),
+        note: events.length > 60 ? "Only the first 60 events are listed; narrow the range for more." : undefined
       };
     }
   };
