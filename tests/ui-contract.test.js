@@ -91,7 +91,7 @@ test('talking faces have expressions: smile, eyebrows, nods and head tilt driven
 test('devotional female voice; two video astrologers (one man, one woman); timed lip shapes',()=>{
   const fs=require('fs'),P=require('path'),r=f=>fs.readFileSync(P.join(__dirname,'..',f),'utf8');
   const lv=r('live-voice.js'),tf=r('talking-face.js'),vc=r('video-call.js');
-  assert.match(lv,/VOICE = "Gacrux"/);assert.match(lv,/Never breathy, whispery, flirtatious, sultry, seductive/);
+  assert.match(lv,/VOICE = "Gacrux"/);assert.match(lv,/Never breathy, whispery, flirtatious, sultry, seductive/);assert.match(lv,/changes only the sound of your voice/);
   assert.equal(require('../src/ai/live-token').VOICE,'Gacrux');
   assert.equal((vc.match(/\{ id: "/g)||[]).length,2);assert.match(vc,/id: "dev".*gender: "male"/);assert.match(vc,/id: "gauri".*gender: "female"/);
   for(const k of ['function mouthFrames','function mouthAt','getOutputTimestamp','DrishtiFace.viseme'])assert.ok(lv.includes(k),k);
