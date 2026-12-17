@@ -1,4 +1,4 @@
-/* Wires the Drishti live voice (VOX engine, Sulafat female voice) into the Vedic chat.
+/* Wires the Drishti live voice (VOX engine, Gacrux female voice) into the Vedic chat.
    Supplies the caller's own data (profile, natal chart, dasha, yogas, saved transit reports, memory, chat)
    and live transit tools backed by /api/transits and /api/transit-timeline. Also adds touch-keyboard Enter handling. */
 (function () {
