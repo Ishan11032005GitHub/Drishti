@@ -9,7 +9,8 @@
   var VERT = "attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}";
   var FRAG = [
     "precision mediump float;",
-    "uniform sampler2D T;uniform vec4 M;uniform vec4 J;uniform float O;uniform vec4 E0;uniform vec4 E1;uniform float B;uniform vec4 H;uniform vec2 X;varying vec2 v;",
+    "uniform sampler2D T;uniform vec4 M;uniform vec4 J;uniform float O;uniform vec4 E0;uniform vec4 E1;uniform float B;uniform vec4 H;uniform vec2 X;uniform vec2 L;varying vec2 v;",
+    // L = lip width (+ wide "ee", - rounded "oo"), teeth for "s"/"sh"
     // H = head angle (rad), dx, dy, zoom.  X = smile (0..1), brow raise (-1 frown .. 1 raise)
     "vec2 brow(vec2 u,vec4 e){float dx=(u.x-e.x)/(e.z*1.9);float fx=max(0.,1.-dx*dx);float top=e.y;",
     "  float a=top-e.z*2.3,pk=top-e.z*1.05,b=top-e.z*.18;float fy=u.y<pk?smoothstep(a,pk,u.y):1.-smoothstep(pk,b,u.y);",
@@ -27,6 +28,8 @@
     "  float sd=u.x-cx,side=sd<0.?-1.:1.;vec2 cr=vec2(cx+side*hw,ly);float w1=exp(-dot(u-cr,u-cr)/(hw*hw*.55));",
     "  float w2=exp(-dot(u-cr-vec2(side*hw*.35,-hw*.5),u-cr-vec2(side*hw*.35,-hw*.5))/(hw*hw*2.2));",
     "  u+=X.x*(w1*vec2(-side*hw*.18,hw*.3)+w2*vec2(0.,hw*.11));", // smile: corners up and out, cheeks lift
+    "  {float dm=u.x-cx;float mw=exp(-pow((u.y-ly)/(mh*1.6+hw*.55),2.))*(1.-smoothstep(hw*1.15,hw*2.1,abs(dm)));",
+    "   u.x=cx+dm/(1.+(L.x>0.?.16:.34)*L.x*mw);}", // lip width: spread for "ee", rounded and narrower for "oo"/"o"
     "  float o=O*mh*.62;vec2 s=u;bool inM=false;",
     "  if(u.y>=ly){float dep=clamp((u.y-ly)/max(cy-ly,.001),0.,1.);float w=mix(hw*1.05,jw,smoothstep(0.,1.,dep));",
     "    float dx=(u.x-cx)/w;float fx=smoothstep(0.,1.,max(0.,1.-dx*dx));float gy=1.-smoothstep(cy,cy+(cy-ly)*.9,u.y);",
@@ -36,7 +39,8 @@
     "  vec3 c;",
     "  if(inM){float dx=(u.x-cx)/hw;float fm=max(0.,1.-dx*dx);float top=ly-.2*o*fm,bot=ly+o*fm;float t=clamp((u.y-top)/max(bot-top,1e-4),0.,1.);",
     "    c=mix(vec3(.11,.035,.04),vec3(.38,.12,.13),smoothstep(.5,1.,t));",
-    "    float teeth=(1.-smoothstep(.16,.3,t))*smoothstep(.3,.6,O)*(1.-smoothstep(.5,.78,abs(dx)));",
+    "    float teeth=(1.-smoothstep(.16,.3,t))*max(smoothstep(.3,.6,O),L.y*.95)*(1.-smoothstep(.5,.78,abs(dx)));",
+    "    teeth=max(teeth,L.y*(1.-smoothstep(.55,.85,t))*(1.-smoothstep(.45,.75,abs(dx)))*.9);", // "s"/"sh": teeth together
     "    c=mix(c,vec3(.84,.8,.74)*(.8+.2*(1.-t)),teeth);c*=.7+.3*fm;",
     "    vec3 lip=tx(vec2(u.x,ly));c=mix(c,lip*.55,smoothstep(.0,.08,.08-min(t,1.-t))*.6);", // soft lip edges
     "  }else c=tx(s);",
@@ -86,7 +90,7 @@
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
-    var U = {}; ["T", "M", "J", "O", "E0", "E1", "B", "H", "X"].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
+    var U = {}; ["T", "M", "J", "O", "E0", "E1", "B", "H", "X", "L"].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
     var m = lm.mouth, e = lm.eyes;
     gl.uniform1i(U.T, 0);
     gl.uniform4f(U.M, m.cx, m.lipY, m.halfW, Math.max(0.02, m.lower - m.upper));
@@ -95,12 +99,13 @@
     gl.uniform4f(U.E1, e[1].cx, e[1].top, e[1].hw, e[1].bottom);
     gl.viewport(0, 0, size, size);
 
-    var state = { target: 0, open: 0, blink: 0, nextBlink: performance.now() + 1500 + Math.random() * 2500, blinkStart: 0, raf: 0, dead: false };
+    var state = { target: 0, open: 0, wide: 0, wideT: 0, teeth: 0, teethT: 0, blink: 0, nextBlink: performance.now() + 1500 + Math.random() * 2500, blinkStart: 0, raf: 0, dead: false };
     var ex = expressions();
     function frame(now) {
       if (state.dead) return;
       ex.step(now, state.open);
-      state.open += (state.target - state.open) * (state.target > state.open ? 0.5 : 0.28);
+      state.open += (state.target - state.open) * (state.target > state.open ? 0.55 : 0.35); // opens fast, closes quickly for "m/b/p"
+      state.wide += (state.wideT - state.wide) * 0.3; state.teeth += (state.teethT - state.teeth) * 0.4;
       if (state.open < 0.004) state.open = 0;
       if (!state.blinkStart && now >= state.nextBlink) state.blinkStart = now;
       else if (!state.blinkStart && state.nextBlink === Infinity) { state.open = state.target; }
@@ -110,16 +115,18 @@
         if (t >= 1) { state.blinkStart = 0; state.blink = 0; state.nextBlink = now + 2200 + Math.random() * 4300; }
       }
       gl.uniform1f(U.O, state.open); gl.uniform1f(U.B, Math.max(state.blink, ex.smile * 0.16));
-      gl.uniform4f(U.H, ex.tilt, ex.sway, ex.nod, 1.035); gl.uniform2f(U.X, ex.smile, ex.brow);
+      gl.uniform4f(U.H, ex.tilt, ex.sway, ex.nod, 1.035); gl.uniform2f(U.X, ex.smile, ex.brow); gl.uniform2f(U.L, state.wide * Math.min(1, state.open * 3 + 0.3), state.teeth);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       state.raf = requestAnimationFrame(frame);
     }
     host.insertBefore(canvas, img); img.style.visibility = "hidden";
     state.raf = requestAnimationFrame(frame);
     active = {
-      level: function (x) { state.target = Math.max(0, Math.min(1, (x - 0.04) * 1.7)); },
+      level: function (x) { state.target = Math.max(0, Math.min(1, (x - 0.04) * 1.7)); state.wideT = 0; state.teethT = 0; },
+      viseme: function (o, w, f) { state.target = Math.max(0, Math.min(1, o)); state.wideT = Math.max(-1, Math.min(1, w || 0)); state.teethT = Math.max(0, Math.min(1, f || 0)); },
       mood: function (m) { ex.mood(m); },
       expr: function (o) { ex.freeze = o; },
+      lips: function (w, f) { state.wideT = state.wide = w; state.teethT = state.teeth = f; }, // visual checks
       pose: function (open, blink) { state.target = state.open = open; state.blink = blink; state.blinkStart = 0; state.nextBlink = Infinity; }, // for visual checks
       destroy: function () {
         state.dead = true; cancelAnimationFrame(state.raf);
@@ -177,6 +184,8 @@
     mount: mount,
     level: function (x) { if (active) active.level(x); },
     mood: function (m) { if (active && active.mood) active.mood(m); },
+    viseme: function (o, w, f) { if (active) active.viseme(o, w, f); },
+    _lips: function (w, f) { if (active) active.lips(w, f); },
     stop: stop,
     _pose: function (open, blink) { if (active) active.pose(open, blink); },
     _expr: function (o) { if (active && active.expr) active.expr(o); },
