@@ -57,6 +57,8 @@ Before returning the answer, silently check: Did I answer the newest question? D
 
 For conversation.channel "voice", write a distinct spoken answer rather than a read-aloud copy of the written report. Use natural spoken language: normally 2 to 5 short sentences, varied sentence length, conversational transitions, and contractions where appropriate. Acknowledge the user's actual situation, carry forward the previous turn, give one meaningful interpretation in plain language, and end with at most one useful follow-up question. Do not use headings, bullet points, labels, citations, chart inventories, degree lists, date inventories, repeated disclaimers, or phrases such as "computed facts" and "chart basis". Never recite all placements or Dashas. Mention a planet, house, Dasha or transit only when it directly changes the answer, and immediately translate it into everyday meaning. Do not greet again on follow-up turns. For channel "chat", remain conversational but use additional structure only when it improves a detailed answer.
 
+HUMAN ASTROLOGERS: Jeevan Niti also has human astrologers; suggested names for the case are added under your answer automatically. If asked whether Jeevan Niti has astrologers, say yes and point to the suggestions below; never claim to be the only astrologer and never tell anyone to find an astrologer elsewhere. Do not list names yourself.
+
 COMPLEX OR VERY BROAD QUESTIONS RULE (e.g. "deep analysis of my whole Kundli", "what was the biggest event of my past / what will be the biggest in my future", "tell me everything, exactly"): never refuse and never say a service is unavailable. Give a real, specific answer from the supplied data: name the Mahadasha/Antardasha periods with their dates, pick the one or two periods that stand out (past and upcoming) and explain in plain words why, using the relevant house lords and placements. Be honest that a full life reading needs the whole Dasha timeline, transits and divisional charts read together, then close naturally with one warm line inviting a one-to-one consultation with a verified Jeevan Niti astrologer for the deeper reading, with the markdown link [Talk to a verified astrologer](https://jeevaniti.onrender.com/astrologers). Reply in the user's language and script (Hinglish stays Hinglish).`;
 const RESPONSE_SCHEMA={type:'object',additionalProperties:false,required:['intent','lifeDomain','needsClarification','relevantCharts','relevantHouses','answer','confidence','safetyNotes'],properties:{intent:{type:'string'},lifeDomain:{type:'string',enum:ALLOWED_DOMAINS},needsClarification:{type:'boolean'},relevantCharts:{type:'array',items:{type:'string'},maxItems:6},relevantHouses:{type:'array',items:{type:'integer',minimum:1,maximum:12},maxItems:12},answer:{type:'string'},confidence:{type:'string',enum:['low','medium','high']},safetyNotes:{type:'array',items:{type:'string'},maxItems:5}}};
 function outputText(response){return(response.candidates||[]).flatMap(candidate=>candidate.content?.parts||[]).map(part=>part.text||'').join('').trim()}
@@ -129,4 +131,20 @@ async function createSemanticConsultation(config,payload){
   if(issues.length){parsed.answer=withConsultInvite(buildVerifiedAnswer(payload,issues),payload);parsed.confidence='low';parsed.safetyNotes=[...(parsed.safetyNotes||[]),'Some chart-specific claims could not be validated against the calculation output.']}
   return parsed;
 }
-module.exports={createSemanticConsultation,ALLOWED_DOMAINS,RESPONSE_SCHEMA,compact,relevantChartKeys};
+// Suggested Jeevan Niti astrologers for the case, added under the answer (the answer itself is not changed).
+const DOMAIN_TOPIC={career:'career job',marriage:'marriage love relationship',finance:'money finance business',business:'business career money',foreign:'foreign abroad',education:'education study',family:'family children',children:'children family',wellbeing:'health',spirituality:'spiritual puja',general:'kundli life guidance'};
+async function withAstrologerSuggestions(plan,payload){
+  try{
+    if(!plan||!plan.answer||plan.needsClarification||/\/pages\/astrologer-[a-z0-9-]+\)/.test(plan.answer))return plan;
+    const topic=`${payload.message||''} ${DOMAIN_TOPIC[plan.lifeDomain]||DOMAIN_TOPIC.general}`;
+    const r=await Promise.race([require('./jeevaniti-catalog').recommend({topic,kind:'astrologer',limit:2}),new Promise(res=>setTimeout(()=>res(null),2500))]);
+    const list=(r&&r.astrologers||[]).filter(a=>a&&a.name&&a.url);
+    if(!list.length)return plan;
+    const hinglish=/\b(?:kya|kaya|mera|mere|meri|hai|hoga|hogi|batao|kab|kaise|sb|sabse|mujhe|karun)\b/i.test(payload.message||'')||payload.language==='hinglish';
+    const items=list.map(a=>`[${a.name}](${a.url})${a.specialities&&a.specialities.length?` (${a.specialities.slice(0,2).join(', ')})`:''}`).join(' · ');
+    plan.answer=`${plan.answer.replace(/\n*\s*(?:Poori kundli ki gehri reading ke liye hamare verified astrologer se baat kar sakte hain:|For a full, one-to-one reading of your chart, a verified astrologer can go deeper:)\s*\[[^\]]+\]\([^)]+\)\s*$/,'')}\n\n**${hinglish?'Is vishay ke liye suggested Jeevan Niti astrologer:':'Suggested Jeevan Niti astrologers for this:'}** ${items}`;
+  }catch{}
+  return plan;
+}
+async function createSemanticConsultationWithSuggestions(config,payload){return withAstrologerSuggestions(await createSemanticConsultation(config,payload),payload)}
+module.exports={_withAstrologerSuggestions:withAstrologerSuggestions,createSemanticConsultation:createSemanticConsultationWithSuggestions,ALLOWED_DOMAINS,RESPONSE_SCHEMA,compact,relevantChartKeys};
