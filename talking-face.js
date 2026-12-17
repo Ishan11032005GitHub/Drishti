@@ -9,13 +9,14 @@
   var VERT = "attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}";
   var FRAG = [
     "precision mediump float;",
-    "uniform sampler2D T;uniform vec4 M;uniform vec4 J;uniform float O;uniform vec4 E0;uniform vec4 E1;uniform float B;uniform vec4 H;uniform vec2 X;uniform vec2 L;varying vec2 v;",
+    "uniform sampler2D T;uniform vec4 M;uniform vec4 J;uniform float O;uniform vec4 E0;uniform vec4 E1;uniform float B;uniform vec4 H;uniform vec2 X;uniform vec2 L;uniform vec2 G;varying vec2 v;",
     // L = lip width (+ wide "ee", - rounded "oo"), teeth for "s"/"sh"
     // H = head angle (rad), dx, dy, zoom.  X = smile (0..1), brow raise (-1 frown .. 1 raise)
     "vec2 brow(vec2 u,vec4 e){float dx=(u.x-e.x)/(e.z*1.9);float fx=max(0.,1.-dx*dx);float top=e.y;",
     "  float a=top-e.z*2.3,pk=top-e.z*1.05,b=top-e.z*.18;float fy=u.y<pk?smoothstep(a,pk,u.y):1.-smoothstep(pk,b,u.y);",
     "  return vec2(0.,X.y*e.z*.34*fx*fy);}",
     "vec3 tx(vec2 p){return texture2D(T,clamp(p,0.,1.)).rgb;}",
+    "vec2 gaze(vec2 u,vec4 e){float hh=max((e.w-e.y)*.5,.002);vec2 q=(u-vec2(e.x,(e.y+e.w)*.5))/vec2(e.z,hh);float w=1.-smoothstep(.15,.95,dot(q,q));return G*vec2(e.z,hh)*w;}",
     "vec3 eye(vec3 c,vec2 u,vec4 e){", // e = cx, top, hw, bottom
     "  float hh=max((e.w-e.y)*.5,.002),cy=(e.y+e.w)*.5;vec2 q=(u-vec2(e.x,cy))/vec2(e.z*1.3,hh*2.6);float r=dot(q,q);",
     "  if(B<=0.||r>=1.)return c;float m=1.-smoothstep(.55,1.,r);float lid=e.y-hh*.4+B*(e.w-e.y+hh*.8);",
@@ -43,11 +44,11 @@
     "    teeth=max(teeth,L.y*(1.-smoothstep(.55,.85,t))*(1.-smoothstep(.45,.75,abs(dx)))*.9);", // "s"/"sh": teeth together
     "    c=mix(c,vec3(.84,.8,.74)*(.8+.2*(1.-t)),teeth);c*=.7+.3*fm;",
     "    vec3 lip=tx(vec2(u.x,ly));c=mix(c,lip*.55,smoothstep(.0,.08,.08-min(t,1.-t))*.6);", // soft lip edges
-    "  }else c=tx(s);",
+    "  }else c=tx(s+gaze(u,E0)+gaze(u,E1));",
     "  c=eye(c,u,E0);c=eye(c,u,E1);gl_FragColor=vec4(c,1.);}"
   ].join("\n");
 
-  var landmarks = null, landmarksReq = null, active = null;
+  var landmarks = null, landmarksReq = null, active = null, mountGeneration = 0;
   function loadLandmarks() {
     if (!landmarksReq) landmarksReq = fetch("faces/landmarks.json?v=1").then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) { landmarks = j; return j; }).catch(function () { landmarks = {}; return {}; });
     return landmarksReq;
@@ -62,12 +63,13 @@
   function mount(host, id) {
     stop();
     if (!host) return;
+    var generation = mountGeneration;
     var img = host.querySelector("img");
     loadLandmarks().then(function (all) {
       var lm = all && all[id];
       if (!lm || !img) return;
       var ready = img.complete && img.naturalWidth ? Promise.resolve() : new Promise(function (res, rej) { img.onload = res; img.onerror = rej; });
-      return ready.then(function () { start(host, img, lm); });
+      return ready.then(function () { if (generation === mountGeneration && host.isConnected) start(host, img, lm); });
     }).catch(function (e) { console.warn("[talking-face] using still photo:", e && e.message); });
   }
 
@@ -90,7 +92,7 @@
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
-    var U = {}; ["T", "M", "J", "O", "E0", "E1", "B", "H", "X", "L"].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
+    var U = {}; ["T", "M", "J", "O", "E0", "E1", "B", "H", "X", "L", "G"].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
     var m = lm.mouth, e = lm.eyes;
     gl.uniform1i(U.T, 0);
     gl.uniform4f(U.M, m.cx, m.lipY, m.halfW, Math.max(0.02, m.lower - m.upper));
@@ -100,22 +102,26 @@
     gl.viewport(0, 0, size, size);
 
     var state = { target: 0, open: 0, wide: 0, wideT: 0, teeth: 0, teethT: 0, blink: 0, nextBlink: performance.now() + 1500 + Math.random() * 2500, blinkStart: 0, raf: 0, dead: false };
-    var ex = expressions();
+    var ex = expressions(), lastFrame = performance.now(), gx = 0, gy = 0, targetX = 0, targetY = 0, nextGaze = lastFrame + 1800, doubleBlink = false;
     function frame(now) {
       if (state.dead) return;
+      var dt = Math.max(0, Math.min(100, now - lastFrame)); lastFrame = now;
       ex.step(now, state.open);
-      state.open += (state.target - state.open) * (state.target > state.open ? 0.74 : 0.58); // low-lag attack/release for consonant closures
-      state.wide += (state.wideT - state.wide) * 0.52; state.teeth += (state.teethT - state.teeth) * 0.62;
+      if (now >= nextGaze) { targetX = (Math.random() - .5) * .16; targetY = (Math.random() - .5) * .12; nextGaze = now + 900 + Math.random() * 2400; }
+      gx += (targetX-gx)*(1-Math.exp(-dt/85)); gy += (targetY-gy)*(1-Math.exp(-dt/85));
+      gl.uniform2f(U.G,gx,gy);
+      state.open += (state.target - state.open) * (1-Math.exp(-dt/(state.target > state.open ? 13 : 20))); // low-lag attack/release for consonant closures
+      state.wide += (state.wideT - state.wide) * (1-Math.exp(-dt/23)); state.teeth += (state.teethT - state.teeth) * (1-Math.exp(-dt/17));
       if (state.open < 0.004) state.open = 0;
       if (!state.blinkStart && now >= state.nextBlink) state.blinkStart = now;
       else if (!state.blinkStart && state.nextBlink === Infinity) { state.open = state.target; }
       if (state.blinkStart) {
         var t = (now - state.blinkStart) / 170; // ~170 ms blink
-        state.blink = t < 0.5 ? t * 2 : Math.max(0, 2 - t * 2);
-        if (t >= 1) { state.blinkStart = 0; state.blink = 0; state.nextBlink = now + 2200 + Math.random() * 4300; }
+        state.blink = t < 0.38 ? Math.sin(t / .38 * Math.PI / 2) : Math.max(0, Math.cos((t-.38)/.62*Math.PI/2));
+        if (t >= 1) { state.blinkStart = 0; state.blink = 0; if (!doubleBlink && Math.random() < .13) { doubleBlink = true; state.nextBlink = now + 140; } else { doubleBlink = false; state.nextBlink = now + 2200 + Math.random() * 4300; } }
       }
       gl.uniform1f(U.O, state.open); gl.uniform1f(U.B, Math.max(state.blink, ex.smile * 0.16));
-      gl.uniform4f(U.H, ex.tilt, ex.sway, ex.nod, 1.035); gl.uniform2f(U.X, ex.smile, ex.brow); gl.uniform2f(U.L, state.wide * Math.min(1, state.open * 3 + 0.3), state.teeth);
+      gl.uniform4f(U.H, ex.tilt, ex.sway, ex.nod, 1.035 + .002 * Math.sin(now/950)); gl.uniform2f(U.X, ex.smile, ex.brow); gl.uniform2f(U.L, state.wide * Math.min(1, state.open * 3 + 0.3), state.teeth);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       state.raf = requestAnimationFrame(frame);
     }
@@ -187,7 +193,7 @@
     return E;
   }
 
-  function stop() { if (active) { active.destroy(); active = null; } }
+  function stop() { mountGeneration++; if (active) { active.destroy(); active = null; } }
 
   window.DrishtiFace = {
     mount: mount,
