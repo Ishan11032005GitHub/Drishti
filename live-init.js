@@ -132,11 +132,21 @@
     var offsets = { Sun: [7], Moon: [7], Mercury: [7], Venus: [7], Mars: [4,7,8], Jupiter: [5,7,9], Saturn: [3,7,10] };
     return (offsets[planet] || []).map(function (n) { return (house + n - 2) % 12 + 1; });
   }
+  // Vimshottari subdivisions of sidereal longitude; not a full KP cusp engine.
+  function stellarLords(longitude) {
+    if (!Number.isFinite(longitude)) return null;
+    var x = ((longitude % 360) + 360) % 360, width = 360 / 27, index = Math.floor(x / width), fraction = (x - index * width) / width;
+    var star = D_ORDER[index % 9], cursor = 0;
+    for (var i = 0; i < 9; i++) {
+      var sub = D_ORDER[(index + i) % 9]; cursor += D_YEARS[sub] / 120;
+      if (fraction < cursor || i === 8) return { nakshatraIndex: index, starLord: star, subLord: sub };
+    }
+  }
   function activation(lord) {
     var c = chartNow(), p = c && c.placements && c.placements[lord];
     var owned = c && c.derived && c.derived.lordships && c.derived.lordships[lord];
     if (!p) return null;
-    return { planet: lord, occupiedHouse: p.house, ownedHouses: Array.isArray(owned) ? owned : [], aspectedHouses: impactedHouses(lord, p.house), sign: p.sign };
+    return { planet: lord, occupiedHouse: p.house, ownedHouses: Array.isArray(owned) ? owned : [], aspectedHouses: impactedHouses(lord, p.house), stellarLords: stellarLords(p.longitude), sign: p.sign };
   }
 
   // User-supplied traditional event catalogue; not a validated predictive model.
@@ -150,7 +160,7 @@
       needChart();
       if (!Object.prototype.hasOwnProperty.call(EVENT_RULES, a.event)) throw new Error("Choose a supported event: " + Object.keys(EVENT_RULES).join(", "));
       if (!validDate(a.date)) throw new Error("Date must be YYYY-MM-DD.");
-      var rule = EVENT_RULES[a.event], d = await tools.get_dasha({date:a.date}), t = await tools.get_transits({date:a.date});
+      var rule = EVENT_RULES[a.event], results = await Promise.all([tools.get_dasha({date:a.date}), tools.get_transits({date:a.date})]), d = results[0], t = results[1];
       var levels = Object.entries(d.houseActivation).map(function (entry) {
         var p = entry[1]; return { level: entry[0], activation: p, evidence: p ? eventEvidence(rule, [p.occupiedHouse].concat(p.ownedHouses, p.aspectedHouses)) : null };
       });
@@ -163,7 +173,9 @@
     get_dasha: async function (a) {
       needChart();
       var date = validDate(a.date) ? a.date : isoDay(new Date());
-      var at = new Date(date + "T12:00:00Z"), d = dashaAt(at);
+      var at = new Date(date + "T12:00:00Z"), birth = birthMoment();
+      if (!birth || at < birth) throw new Error("Date precedes birth.");
+      var d = dashaAt(at);
       if (!d) throw new Error("No dasha for that date (before birth or too far ahead).");
       var md = find(mahadashas(), at);
       return { date: date, mahadasha: d.mahadasha, antardasha: d.antardasha, pratyantardasha: d.pratyantardasha,
