@@ -260,6 +260,20 @@ function readJson(req) {
   });
 }
 async function handleApi(req, res, url) {
+  if (req.method === "GET" && url.pathname === "/api/jeevaniti/catalog") {
+    const cat = require("./src/ai/jeevaniti-catalog");
+    try {
+      if (url.searchParams.get("format") === "prompt") return json(res, 200, { ok: true, prompt: await cat.promptBlock() });
+      const c = await cat.getCatalog();
+      return json(res, 200, { ok: true, astrologers: c.astrologers, products: c.products, astrologersPage: c.astrologersPage, shop: c.shop });
+    } catch { return json(res, 502, { ok: false, error: "Catalog unavailable." }); }
+  }
+  if (req.method === "GET" && url.pathname === "/api/jeevaniti/recommend") {
+    try {
+      const r = await require("./src/ai/jeevaniti-catalog").recommend({ topic: String(url.searchParams.get("topic") || "").slice(0, 200), kind: url.searchParams.get("kind") || "both", limit: url.searchParams.get("limit") });
+      return json(res, 200, { ok: true, ...r });
+    } catch { return json(res, 502, { ok: false, error: "Catalog unavailable." }); }
+  }
   if (req.method === "POST" && url.pathname === "/api/realtime/token") {
     const body = await readJson(req).catch(() => ({}));
     const result = await require("./src/ai/live-token").mintLiveToken(config.geminiApiKey, req.socket.remoteAddress, body && body.voice);
