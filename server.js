@@ -409,7 +409,11 @@ async function handleApi(req, res, url) {
     (url.pathname === "/api/chart" || url.pathname === "/api/transits")
   ) {
     try {
-      const input = await readJson(req),
+      const input = await readJson(req);
+      if (url.pathname === "/api/transits" && input.astrologyMode && input.astrologyMode !== "vedic") {
+        throw Object.assign(new Error("This endpoint calculates Vedic transits only; use the Western service for tropical calculations."), { statusCode: 409 });
+      }
+      const
         result =
           url.pathname === "/api/chart"
             ? await calculateChart(input, { rootDir: ROOT })
@@ -419,7 +423,7 @@ async function handleApi(req, res, url) {
         200,
         url.pathname === "/api/chart"
           ? { ok: true, chart: result }
-          : { ok: true, transit: result },
+          : { ok: true, astrologyMode: "vedic", calculatedAtUtc: new Date().toISOString(), transit: result },
       );
     } catch (error) {
       const status =

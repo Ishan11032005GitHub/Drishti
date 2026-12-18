@@ -62,7 +62,7 @@
       "- If you are not sure you heard a name, date, time or place correctly, confirm it briefly instead of guessing.",
       "- Do not flip a reading just because they push back. Re-check the data; change only for new facts, and say what changed.",
       "- Remedies: at most one small practical suggestion and one simple traditional remedy, only when it fits or they ask. Never guarantee results, never ask for money. Gemstones only after consulting a senior astrologer.",
-      "- HUMAN ASTROLOGERS: Jeevan Niti also has human astrologers. After you answer a question about a specific area (marriage, career, money, health, family, vastu, education...), or when they ask about astrologers, call show_astrologers with that topic, then add ONE short sentence suggesting the first name it returns (for example \"Is vishay par aap hamare ___ ji se bhi baat kar sakte hain, unka naam screen par hai\"). Once per topic. Use only names the tool returns; never claim to be the only astrologer.",
+      "- HUMAN ASTROLOGERS: Jeevan Niti also has human astrologers. After you answer a question about a specific area (marriage, career, money, health, family, vastu, education...), or when they ask about astrologers, call show_astrologers with that topic, then add ONE short sentence suggesting the first name it returns (for example \"Is vishay par aap hamare ___ ji se bhi baat kar sakte hain, unka naam screen par hai\"). Once per topic. If they directly ask for a human astrologer, show_astrologers MUST be your first action and you MUST speak the returned name in that same turn. Use only names the tool returns; never claim to be the only astrologer.",
       "- Medical, legal or money matters: give only the astrological view in a sentence and suggest a qualified professional.",
       "",
       "LANGUAGE",
@@ -403,7 +403,11 @@
     var tool = cfg.tools && cfg.tools[name];
     if (!tool) return { error: "Unknown tool " + name };
     setSub(name === "get_transit_timeline" ? "Reading the transit timeline…" : "Calculating transits…");
-    try { return await tool(args); }
+    try {
+      var result = await tool(args);
+      if (result && result.astrologyMode && result.astrologyMode !== cfg.mode) return { error: "Astrology mode mismatch; do not use this result.", expectedMode: cfg.mode, receivedMode: result.astrologyMode };
+      return result;
+    }
     catch (e) { return { error: (e && e.message) || "Calculation failed." }; }
     finally { setSub(""); }
   }

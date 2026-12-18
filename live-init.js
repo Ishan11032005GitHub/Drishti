@@ -206,7 +206,7 @@
       var time = /^\d{2}:\d{2}$/.test(a.time || "") ? a.time : "12:00";
       var j = await post("/api/transits", transitRequestBody(a.date, time));
       var t = j.transit;
-      return { calculated: true, source: t.engine, conventions: t.conventions, date: a.date, time: time, targetUtc: t.targetUtc, sidereal: true,
+      return { calculated: true, astrologyMode: "vedic", zodiac: "sidereal", source: t.engine, conventions: t.conventions, date: a.date, time: time, targetUtc: t.targetUtc, calculatedAtUtc: j.calculatedAtUtc, sidereal: true,
         positions: Object.fromEntries(Object.entries(t.placements || {}).map(function (entry) { var n = entry[0], p = entry[1]; return [n, { sign: p.sign, degree: p.degree, retrograde: p.longitudeSpeed < 0, houseFromNatalLagna: p.natalLagnaHouse, houseFromNatalMoon: p.natalMoonHouse, houseFromNatalSun: p.natalSunHouse, aspectedHousesFromNatalLagna: impactedHouses(n, p.natalLagnaHouse), aspectedHousesFromNatalMoon: impactedHouses(n, p.natalMoonHouse) }]; })),
         transitMoonNakshatra: t.nakshatra ? t.nakshatra.name : undefined, natalChart: { lagna: chartNow().ascendant.sign, moon: chartNow().moonSign },
         dashaOnThatDate: (function () { var d = dashaAt(new Date(a.date + "T12:00:00Z")); return d ? { mahadasha: d.mahadasha, antardasha: d.antardasha, pratyantardasha: d.pratyantardasha } : undefined; })() };
@@ -219,7 +219,7 @@
       var j = await post("/api/transit-timeline", body);
       var t = j.timeline, events = (t.events || []);
       return {
-        calculated: true, source: t.engine, conventions: t.conventions, range: t.startDate + " to " + t.endDate, planets: t.focusPlanets,
+        calculated: true, astrologyMode: "vedic", zodiac: "sidereal", source: t.engine, conventions: t.conventions, range: t.startDate + " to " + t.endDate, planets: t.focusPlanets,
         natalChart: { lagna: chartNow().ascendant.sign, moon: chartNow().moonSign }, dashaAtStart: t.activeDashaAtStart,
         startPositions: t.startPositions, endPositions: t.endPositions, eventCount: events.length,
         events: events.slice(0, 60).map(function (e) { return { type: e.type, planet: e.planet, atLocal: e.atLocal, fromSign: e.fromSign, toSign: e.toSign, sign: e.sign, direction: e.direction, state: e.state, natalPlanet: e.natalPlanet, houses: e.houses, dasha: e.dasha, summary: eventLine(e) }; }),
