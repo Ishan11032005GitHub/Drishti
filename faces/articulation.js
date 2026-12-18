@@ -166,43 +166,114 @@
       // On underrun use the actual short tail with padded context. Never
       // predict across a playback gap or borrow frames from another turn.
       if(segment && t>=segment.at && t>=segment.at+(segment.idx-6)*.01)finish();
-      while(head<q.length && q[head].end<t-.09)head++;
+      while(head<q.length && q[head].end<t-.28)head++;
       if(head>128){q.splice(0,head);head=0;}
       let i=head;
       while(i<q.length && q[i].end<=t+1e-9)i++;
       if(!q[i] || q[i].t>t+1e-9)return null;
-      return blend(q,i,t);
+      return trajectory(q,i,t);
     }
     function reset(){segment=null;head=0;q.length=0;}
     return {push,finish,sample,reset,q};
   }
-  // Continuous time-domain kernels, evaluated at the output clock, so neither
-  // RAF frequency nor network packetization controls the gesture duration.
+  // Require support on both sides of a contact. A single misclassified
+  // 10 ms frame should not turn a vowel into an instantaneous lip seal.
+  const ease=x=>{x=clamp(x);return x*x*(3-2*x);};
+  function shortSeal(q,i,ms) {
+    const f=q[i];
+    if(f.p[1]<=.5)return 0;
+    const neighbor=offset=>q[i+offset]?.group===f.group ? q[i+offset].p[1] : 0;
+    if(neighbor(-2)>=.5 || neighbor(2)>=.5)return 0;
+    const support=.25*(neighbor(-1)+2*f.p[1]+neighbor(1));
+    const press=ease(1-Math.max(0,Math.abs(ms)-9)/(ms>0?38:30));
+    return press*ease((support-.50)/.17);
+  }
+  function contactStrength(q,i,k){
+    const f=q[i], left=q[i-1], right=q[i+1];
+    const before=left && left.group===f.group ? left.p[k] : 0;
+    const after=right && right.group===f.group ? right.p[k] : 0;
+    return ease((.25*(before+2*f.p[k]+after)-.42)/.48);
+  }
+
+  // Evaluate the trajectories on the audio timeline. The jaw follows the
+  // syllable while the lips can touch without raising the whole lower face.
+  // Timings in milliseconds, asymmetric around the gesture's acoustic mark.
   function blend(q,i,t){
-    const result=new Float32Array(6);
-    let weight=0, seal=0, bite=0, jaw=0, jawWeight=0;
-    for(let j=Math.max(0,i-8);j<=Math.min(q.length-1,i+9);j++){
+    let rest=0, jaw=0, jawMass=0, opening=0, openMass=0;
+    let width=0, teeth=0, tongue=0, shapeMass=0, seal=0, bite=0, brief=0;
+    for(let j=Math.max(0,i-16);j<=Math.min(q.length-1,i+11);j++){
       const frame=q[j];
       if(frame.group!==q[i].group)continue;
       const ms=((frame.t+frame.end)/2-t)*1000;
-      const co=Math.exp(-.5*(ms/(ms>0?34:27))**2);
-      // More preparation to open, faster release into a consonant.
-      const aperture=Math.exp(-.5*(ms/(ms>0?25:18))**2);
-      weight+=co; jawWeight+=aperture;
+      const shape=Math.exp(-.5*(ms/(ms>0?41:38))**2);
+      const hinge=Math.exp(-.5*(ms/(ms>0?52:62))**2);
+      const aperture=Math.exp(-.5*(ms/(ms>0?31:25))**2);
+      rest+=frame.p[0]*aperture;
+      shapeMass+=shape; jawMass+=hinge; openMass+=aperture;
       for(let k=1;k<frame.p.length;k++){
-        const a=poses[model.classes[k]], p=frame.p[k];
-        jaw+=a[0]*p*aperture;
-        for(let h=1;h<6;h++)result[h]+=a[h]*p*co;
+        const pose=poses[model.classes[k]], p=frame.p[k];
+        opening+=pose[0]*p*aperture;
+        jaw+=(k===1 ? .14 : pose[0])*p*hinge;
+        width+=pose[1]*p*shape;
+        teeth+=pose[2]*p*shape;
+        tongue+=pose[5]*p*shape;
       }
-      const contact=Math.exp(-.5*(ms/18)**2);
-      seal+=contact*frame.p[1];bite+=contact*frame.p[2];
+      // Peak at contact, then ease out over several frames. Accumulating
+      // probabilities here used to saturate the seal and snap it open again.
+      const envelope=ease(1-Math.max(0,Math.abs(ms)-2)/(ms>0?44:38));
+      if(envelope>0){
+        seal=Math.max(seal,envelope*contactStrength(q,j,1));
+        // A 20-30 ms stop may lie entirely between two display frames.
+        // Widen only short contacts supported by the neighboring posteriors.
+        brief=Math.max(brief,shortSeal(q,j,ms));
+        bite=Math.max(bite,envelope*contactStrength(q,j,2));
+      }
     }
-    const curve=x=>{x=clamp(x);return x*x*(3-2*x);};
-    const close=curve(seal/2.85), lip=curve(bite/3.25)*(1-close);
+    jaw/=jawMass;
+    const gap=(.96*opening/openMass+.04*jaw)*(1-ease((rest/openMass-.46)/.48));
+    seal=Math.max(seal,brief);
+    const o=Math.min(gap*(1-.5*brief),.80*(1-seal));
     return {label:q[i].label,t:q[i].t,end:q[i].end,
-      o:((jaw/jawWeight)*(1-lip)+.14*lip)*(1-close),
-      w:result[1]/weight*(1-.84*close), f:Math.max(lip,result[2]/weight)*(1-close),
-      seal:close,bite:lip,tongue:result[5]/weight*(1-close)};
+      jaw,o:Math.min(o+(.14-o)*bite,.8*(1-seal)),
+      w:width/shapeMass*(1-.38*seal), f:Math.max(bite,teeth/shapeMass)*(1-seal),
+      seal,bite:bite*(1-seal),tongue:tongue/shapeMass*(1-seal)};
+  }
+  // Impose a speed limit in audio time rather than per paint. Each nearby
+  // target bounds the travel possible to/from that target at time t. When
+  // two demands conflict, share the travel between anticipation and release.
+  const speeds={o:9.7,w:10.5,f:9,bite:17,seal:16,tongue:10};
+  function trajectory(q,i,t){
+    const low={},high={};
+    for(const key in speeds){low[key]=-Infinity;high[key]=Infinity;}
+    for(let j=Math.max(0,i-9);j<=Math.min(q.length-1,i+9);j++){
+      const frame=q[j];
+      if(frame.group!==q[i].group)continue;
+      const at=(frame.t+frame.end)*.5;
+      const distance=Math.abs(t-at);
+      const target=frame.target || blend(q,j,at);
+      if(j+11<q.length)frame.target=target;
+      for(const key in speeds){
+        const reach=distance*speeds[key];
+        low[key]=Math.max(low[key],target[key]-reach);
+        high[key]=Math.min(high[key],target[key]+reach);
+      }
+    }
+    const result={label:q[i].label,t:q[i].t,end:q[i].end};
+    for(const key in speeds)result[key]=(low[key]+high[key])*.5;
+    result.jaw=blend(q,i,t).jaw;
+    // Recover the extremes that a symmetric velocity envelope rounds off.
+    result.o=clamp(result.o-.03+.106*ease((result.o-.19)/.48),0,.82);
+    // No time to anticipate a stream beginning abruptly on an open vowel.
+    // Ease only the first 48 ms of an isolated segment, never each packet.
+    if(i<5 || q[i-5].group!==q[i].group){
+      let first=i;
+      while(first>0 && q[first-1].group===q[i].group)first--;
+      const onset=ease((t-q[first].t)/.048);
+      for(const key of ["o","w","f","bite","tongue","jaw"])result[key]*=onset;
+    }
+    result.bite=ease(result.bite);
+    result.seal=ease(result.seal);
+    return result;
   }
   const api={create,poses};
   if(node)module.exports=api;else root.DrishtiSpeech=api;
