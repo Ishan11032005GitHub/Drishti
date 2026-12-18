@@ -24,20 +24,23 @@ function match(boyChart,girlChart){
   const add=(name,score,max,detail)=>kootas.push({name,score,max,detail});
   add('Varna',VARNA[b.s]>=VARNA[g.s]?1:0,1,'Temperament and ego compatibility');
   const vb=VASHYA[b.s],vg=VASHYA[g.s];add('Vashya',vb===vg?2:(vb==='K'||vg==='K'||vb==='V'||vg==='V')&&vb!==vg?0:1,2,'Mutual attraction and influence (simplified table)');
-  const t1=((g.n-b.n+27)%9)||9,t2=((b.n-g.n+27)%9)||9,bad=x=>[3,5,7].includes(x);
-  add('Tara',3-(bad(t1)?1.5:0)-(bad(t2)?1.5:0),3,'Health and well-being through birth stars');
-  const yb=YONI[b.n],yg=YONI[g.n];add('Yoni',yb===yg?4:YONI_ENEMY.some(p=>p.includes(yb)&&p.includes(yg))?0:2,4,`Physical and instinctive compatibility (${yb} / ${yg}; simplified table)`);
+  // Inclusive counting in both directions; remainder 3, 5 or 7 is unfavourable.
+  const t1=((g.n-b.n+27)%27)%9+1,t2=((b.n-g.n+27)%27)%9+1,bad=x=>[3,5,7].includes(x);
+  add('Tara',3-(bad(t1)?1.5:0)-(bad(t2)?1.5:0),3,'Traditional birth-star compatibility');
+  // B.V. Raman, Muhurtha, Marriage chapter, Yoni Kuta: Krittika/Chitra = 1.
+  // Remaining non-enemy pairs still use the legacy simplified score.
+  const yb=YONI[b.n],yg=YONI[g.n];add('Yoni',yb===yg?4:YONI_ENEMY.some(p=>p.includes(yb)&&p.includes(yg))?0:([yb,yg].includes('Sheep')&&[yb,yg].includes('Tiger'))?1:2,4,`Physical and instinctive compatibility (${yb} / ${yg}; simplified table)`);
   add('Graha Maitri',maitri(LORDS[b.s],LORDS[g.s]),5,`Mental compatibility (${LORDS[b.s]} / ${LORDS[g.s]})`);
   add('Gana',GANA_SCORE[GANA[b.n]+GANA[g.n]],6,`Nature and temperament (${GANA_NAME[GANA[b.n]]} / ${GANA_NAME[GANA[g.n]]})`);
   const d=((g.s-b.s+12)%12)+1,bhakootBad=[2,12,5,9,6,8].includes(d);add('Bhakoot',bhakootBad?0:7,7,'Emotional bond, family and prosperity');
-  add('Nadi',NADI[b.n]!==NADI[g.n]?8:0,8,`Health and genetics (${NADI_NAME[NADI[b.n]]} / ${NADI_NAME[NADI[g.n]]})`);
+  add('Nadi',NADI[b.n]!==NADI[g.n]?8:0,8,`Traditional Nadi compatibility (${NADI_NAME[NADI[b.n]]} / ${NADI_NAME[NADI[g.n]]})`);
   const total=kootas.reduce((sum,k)=>sum+k.score,0),mb=mangalDosha(boyChart),mg=mangalDosha(girlChart);
   const verdict=total>=28?'Excellent match':total>=21?'Good match':total>=18?'Acceptable match':'Needs careful consideration';
   const notes=[];
   if(!kootas.find(k=>k.name==='Nadi').score)notes.push('Nadi dosha is present (same Nadi). Traditions treat this seriously; many have exceptions, so discuss with a qualified astrologer.');
   if(!kootas.find(k=>k.name==='Bhakoot').score)notes.push('Bhakoot dosha is present (moon signs fall in a 2/12, 5/9 or 6/8 relationship).');
   if(mb!==mg)notes.push(`Mangal dosha is present only in the ${mb?'boy':'girl'}'s chart, which traditions say should be balanced.`);
-  else if(mb&&mg)notes.push('Mangal dosha is present in both charts, which traditionally cancels out.');
+  else if(mb&&mg)notes.push('Mangal dosha is present in both charts from Lagna; cancellation is not established by this check alone.');
   return{total,max:36,verdict,kootas,boy:{moonSign:b.sign,nakshatra:b.nakshatra,mangalDosha:mb},girl:{moonSign:g.sign,nakshatra:g.nakshatra,mangalDosha:mg},notes};
 }
 module.exports={match};
