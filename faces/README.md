@@ -2,7 +2,9 @@
 
 The video call shows a realistic portrait for each AI astrologer, styled like a live webcam frame.
 These must be **AI-generated, fictional people**. Never use a photo of a real person, or an image taken from another product or website.
-Until a portrait exists, that astrologer keeps the animated SVG face. Every face is shown with an "AI" label.
+The picker can show an SVG while a portrait loads. Calls mount the photo renderer on the final video host and display its status on failure. Every face is shown with an "AI" label.
+
+See the [streaming articulation model](../scripts/articulation/README.md) and [browser replay results](../tests/lip-replay/README.md) for Acharya Dev and Gauri.
 
 ## Generate all 8 with your Gemini key
 

@@ -46,7 +46,7 @@ function createHarness({worklet=false,aec=false,latency=0,config={}}={}) {
   }
   const tracks=[{enabled:true,stop(){},getSettings(){return {echoCancellation:aec}}}], face={moods:[],emotions:[],visemes:[],emotion(m){this.emotions.push(m)},viseme(...v){this.visemes.push(v)},mood(m){this.moods.push(m)},stop(){}};
   const context = {
-    window:{AudioContext:function(){return fakeCtx},DrishtiAstrologerIntent:intent,DrishtiFace:face,...(worklet?{AudioWorkletNode:FakeWorklet}:{})},
+    window:{DrishtiSpeech:require('../faces/articulation'),AudioContext:function(){return fakeCtx},DrishtiAstrologerIntent:intent,DrishtiFace:face,...(worklet?{AudioWorkletNode:FakeWorklet}:{})},
     document:{querySelector:elem,createElement:el,body:{appendChild(){}},documentElement:el(),addEventListener(){}},
     navigator:{mediaDevices:{getUserMedia:async()=>({getTracks:()=>tracks,getAudioTracks:()=>tracks})}},
     localStorage:{getItem(){return null},setItem(){},removeItem(){}},
@@ -58,7 +58,7 @@ function createHarness({worklet=false,aec=false,latency=0,config={}}={}) {
   const live=context.window.DrishtiLive;
   live.init({mode:'vedic',tools:{},...config});
   const wait=()=>new Promise(resolve=>setImmediate(resolve));
-  return {live,dom,sockets,buffers,face,fakeCtx,wait,tracks,processors,worklets,requests,frame(){frames.shift()?.(performance.now())},advance(ms){clock+=ms;fakeCtx.currentTime+=ms/1000}};
+  return {live,dom,sockets,buffers,face,fakeCtx,wait,context,tracks,processors,worklets,requests,frame(){frames.shift()?.(performance.now())},advance(ms){clock+=ms;fakeCtx.currentTime+=ms/1000}};
 }
 
 test('voice/video setup requests input and output transcripts and omits unsupported affective dialog', () => {
@@ -140,6 +140,10 @@ test('explicit speech recommendation still displays and asks for spoken names if
   }finally{h.live.end()}
 });
 
+function vowelChunk(seconds) {
+  const pcm=Buffer.from(require('./vowel.json').data,'base64').subarray(0,seconds*48000);
+  return {inlineData:{data:pcm.toString('base64'), mimeType:'audio/pcm;rate=24000'}};
+}
 function audioChunk(seconds=0.1,rate=24000,amplitude=.18) {
   const pcm=Buffer.alloc(Math.round(seconds*rate)*2);
   for(let i=0;i<pcm.length/2;i++) pcm.writeInt16LE(Math.round(amplitude*32767*Math.sin(i*2*Math.PI*220/rate)),i*2);
@@ -217,7 +221,7 @@ test('video visemes follow actual audible clock, remain silent in gaps, and stop
   const h=createHarness({latency:.08});try{
     const ws=await openCall(h,true);
     ws.binary({serverContent:{outputTranscription:{text:'This is a good opportunity',startOffset:'0s'}}});
-    output(ws,audioChunk(.2));
+    output(ws,vowelChunk(.2));
     h.frame();assert.equal(h.face.visemes.at(-1)[0],0);assert.notEqual(h.face.moods.at(-1),'speaking');
     h.advance(300);h.frame();assert.ok(h.face.visemes.at(-1)[0]>.05);
     assert.equal(h.face.emotions.at(-1),'bright');assert.equal(h.face.moods.at(-1),'speaking');
@@ -230,11 +234,14 @@ test('video visemes follow actual audible clock, remain silent in gaps, and stop
 test('10 ms mouth frames reflect real speech and silence; Hindi expressions and timestamps are interpreted',()=>{
   const t=createHarness().live._test,rate=24000;
   const samples=new Float32Array(rate/10);
-  for(let i=0;i<rate/20;i++)samples[i]=.2*Math.sin(i*2*Math.PI*220/rate);
-  const v=t.mouthFrames(samples,1,rate,{q:[],peak:-26});
+  const speech=Buffer.from(vowelChunk(.05).inlineData.data,'base64');
+  for(let i=0;i<rate/20;i++)samples[i]=speech.readInt16LE(2*i)/32768;
+  const v=t.mouthFrames(samples,1,rate,require('../faces/articulation').create());
+  v.finish();
   assert.equal(v.q.length,10);
   assert.ok(t.mouthAt(1.02,v).o>.05);
-  assert.equal(t.mouthAt(1.08,v).o,0);
+  assert.equal(t.mouthAt(1.08,v).label,'REST');
+  assert.ok(t.mouthAt(1.08,v).o<.08);
   assert.equal(t.mouthAt(1.11,v),null);
   assert.equal(t.expressionFromText('यह एक अच्छा अवसर है'),'bright');
   assert.equal(t.expressionFromText('यह चिंता की बात है'),'concerned');
@@ -245,7 +252,7 @@ test('10 ms mouth frames reflect real speech and silence; Hindi expressions and 
 
 test('video final syllables remain animated until hardware output drains',async()=>{
   const h=createHarness({latency:.08});try{
-    const ws=await openCall(h,true);output(ws,audioChunk(.1));
+    const ws=await openCall(h,true);output(ws,vowelChunk(.1));
     ws.binary({serverContent:{turnComplete:true}});
     const buf=h.buffers.at(-1);
     h.advance((buf.at+buf.buffer.duration-h.fakeCtx.currentTime)*1000);
@@ -417,4 +424,46 @@ test('spoken birth tool reaches live voice and video through the same audio sess
    assert.equal(received.length,2);assert.ok(received[1].turn>received[0].turn);assert.ok(received.every(x=>x.active));
   }finally{h.live.end()}
  }
+});
+
+
+test('muting output keeps the same vowel on screen, and the paint hook detaches on hangup',async()=>{
+  const h=createHarness();
+  let paint,outputGain;
+  const gain=h.fakeCtx.createGain;
+  h.fakeCtx.createGain=()=>{const node=gain();if(!outputGain)outputGain=node;return node;};
+  h.face.onBeforePaint=fn=>{paint=fn;};
+  h.face.mount=host=>{host.dataset.portraitRenderer='atlas-active';};
+  try{
+    const ws=await openCall(h,true);
+    output(ws,vowelChunk(.2));
+    h.advance(255);
+    paint();
+    const pose=h.face.visemes.at(-1);
+    assert.equal(pose[3].label,'AA');
+    assert.ok(pose[0]>.55);
+    outputGain.gain.value=0;
+    paint();
+    assert.deepEqual(h.face.visemes.at(-1),pose);
+    ws.binary({serverContent:{interrupted:true}});
+    paint();
+    assert.equal(h.face.visemes.at(-1)[0],0);
+  }finally{h.live.end();}
+  assert.equal(paint,null);
+});
+
+test('missing recognizer is visible and never substitutes output volume for articulation',async()=>{
+  const h=createHarness();
+  h.context.window.DrishtiSpeech=undefined;
+  h.context.console={...console,error(){}};
+  h.fakeCtx.createAnalyser=()=>({connect(){},fftSize:256,frequencyBinCount:128,getByteTimeDomainData(a){a.fill(250);}});
+  try{
+    const ws=await openCall(h,true);
+    output(ws,vowelChunk(.2));
+    h.advance(255);h.frame();
+    assert.equal(h.face.visemes.at(-1)[0],0);
+    assert.equal(h.dom.get('#lvLipStatus').hidden,false);
+    assert.match(h.dom.get('#lvLipStatus').textContent,/speech model failed/);
+    assert.equal(h.buffers.at(-1).buffer.duration,.2);
+  }finally{h.live.end();}
 });
