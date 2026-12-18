@@ -86,7 +86,132 @@
   // Use only the active consultation. Do not search other charts, other sessions,
   // visitor contact data, or assistant-generated messages for a native's birth details.
   function activeId() { try { return session.id; } catch (e) { return null; } }
+  // Spoken details are staged per active consultation. Only the confirmed,
+  // validated chart is persisted; raw call audio/transcripts are not saved.
+  var spokenDrafts = new Map(), spokenRevision = 0;
+  function profileIdentity() {
+    return JSON.stringify(["name","dob","time","place","latitude","longitude","timeZone","utcOffset"].map(function(k){return state[k];}));
+  }
+  function spokenDraft() {
+    var id=activeId(), d=spokenDrafts.get(id);
+    if(d && (d.baseIdentity!==profileIdentity() || Date.now()-d.updatedAt>30*60*1000)){
+      spokenDrafts.delete(id);return null;
+    }
+    return d || null;
+  }
+  function validSpokenDate(value) {
+    if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+    var d=new Date(value+"T00:00:00Z");
+    return Number.isFinite(d.getTime()) && d.toISOString().slice(0,10)===value && d.getTime()<=Date.now()+86400000 && +value.slice(0,4)>0;
+  }
+  function validSpokenTime(value) {return typeof value==="string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);}
+  function cleanSpokenText(value,limit) {
+    if(typeof value!=="string")return "";
+    value=value.trim().replace(/\s+/g," ");
+    return value.length<=limit && !/[<>\u0000-\u001f]/.test(value)?value:"";
+  }
+  function spokenResult(d,status,note,extra) {
+    var p=d&&d.profile||{},missing=[];
+    if(!p.dob)missing.push("date of birth");
+    if(!p.time)missing.push("exact birth time");
+    if(!p.place)missing.push("birthplace");
+    return Object.assign({astrologyMode:"vedic",status:status,profile:{name:p.name||null,dateOfBirth:p.dob||null,birthTime:p.time||null,birthplace:p.place||null},missingRequired:missing,confirmationId:d&&d.confirmationId||null,note:note},extra||{});
+  }
+  function sameWord(a,b) {return String(a||"").trim().toLocaleLowerCase()===String(b||"").trim().toLocaleLowerCase();}
+  function spokenMissing(p) {return !p.dob||!p.time||!p.place;}
+  function matchesCity(label,place) {
+    var parts=String(label||"").toLocaleLowerCase().split(",").map(function(v){return v.trim();}).filter(Boolean);
+    var words=String(place||"").toLocaleLowerCase().split(",").map(function(v){return v.trim();}).filter(Boolean);
+    return words.length>0 && parts[0]===words[0] && words.every(function(w){return parts.includes(w);});
+  }
+  async function resolveSpokenLocation(p) {
+    if(sameWord(p.place,state.place)&&Number.isFinite(state.latitude)&&Number.isFinite(state.longitude)&&state.timeZone){
+      return {label:state.place,latitude:state.latitude,longitude:state.longitude,timeZone:state.timeZone};
+    }
+    var query=p.place.split(",")[0].trim();
+    var response=await fetch("/api/locations?q="+encodeURIComponent(query),{signal:AbortSignal.timeout(12000)});
+    var result=await response.json();
+    if(!response.ok||!result.ok)throw Error("Birthplace lookup temporarily unavailable. Retain the details and ask to retry verbally.");
+    var candidates=(result.locations||[]).filter(function(x){return !x.approximate && x.latitude!==null && x.longitude!==null && Number.isFinite(Number(x.latitude)) && Number.isFinite(Number(x.longitude)) && Math.abs(Number(x.latitude))<=90 && Math.abs(Number(x.longitude))<=180 && x.timeZone;});
+    var seen=new Set(), matches=candidates.filter(function(x){
+      if(!matchesCity(x.label,p.place))return false;
+      var key=JSON.stringify([x.label,Number(x.latitude),Number(x.longitude),x.timeZone]);
+      if(seen.has(key))return false;seen.add(key);return true;
+    });
+    if(matches.length!==1)return {choices:(matches.length?matches:candidates).slice(0,6).map(function(x){return x.label;})};
+    return matches[0];
+  }
+  // Resolve the local birth moment using the verified IANA zone; reject
+  // DST gaps/overlaps instead of guessing a default offset.
+  function verifiedSpokenOffset(dob,time,zone) {
+    var local=Date.parse(dob+"T"+time+":00Z");
+    if(!zone||!Number.isFinite(local))throw Error("Birth timezone or local time is invalid.");
+    var fmt=new Intl.DateTimeFormat("en-CA",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
+    function shown(ms){
+      var p=Object.fromEntries(fmt.formatToParts(new Date(ms)).map(function(x){return [x.type,x.value];}));
+      return Date.parse(p.year+"-"+p.month+"-"+p.day+"T"+p.hour+":"+p.minute+":"+p.second+"Z");
+    }
+    var offsets=new Set();
+    [-36,-12,0,12,36].forEach(function(hours){var instant=local+hours*3600000;offsets.add((shown(instant)-instant)/3600000);});
+    var valid=Array.from(offsets).filter(function(offset){return Number.isFinite(offset)&&shown(local-offset*3600000)===local;});
+    if(valid.length!==1)throw Error(valid.length?"That birth time occurred twice due to a clock change. Ask the caller for the unambiguous local birth time or exact UTC offset; do not calculate.":"That local birth time did not occur due to a clock change. Ask the caller to verify the birth time.");
+    return valid[0];
+  }
+  async function saveSpokenBirth(a,call) {
+    a=a||{};var id=activeId(), d=spokenDraft();
+    if(!id||!call||!call.isCurrent())return {error:"No active voice consultation."};
+    if(a.action==="cancel"){spokenDrafts.delete(id);return spokenResult(null,"cancelled","Spoken draft discarded; existing saved birth profile is unchanged.");}
+    if(a.subject==="other")return spokenResult(d,"different_native","To keep profiles separate, end this call and start a new consultation for that person. Do not combine their details with the current native.");
+    if(a.action==="stage"){
+      if(d&&d.saving)return spokenResult(d,"calculating","The confirmed chart is being calculated. Wait for its actual result.");
+      var next={}, invalid=[];
+      if(a.name!==undefined){next.name=cleanSpokenText(a.name,120);if(!next.name)invalid.push("name");}
+      if(a.dateOfBirth!==undefined){if(validSpokenDate(a.dateOfBirth))next.dob=a.dateOfBirth;else invalid.push("date of birth");}
+      if(a.birthTime!==undefined){if(validSpokenTime(a.birthTime))next.time=a.birthTime;else invalid.push("exact birth time");}
+      if(a.birthplace!==undefined){next.place=cleanSpokenText(a.birthplace,180);if(!next.place)invalid.push("birthplace");}
+      if(invalid.length)return spokenResult(d,"invalid_details","Ask the caller to clarify only: "+invalid.join(", ")+". Do not guess.",{invalidFields:invalid});
+      var base=d?d.profile:birthProfile().profile;
+      if(!a.correction && (d?["name","dob"]:["name","dob","time","place"]).some(function(k){return next[k]&&base[k]&&!sameWord(next[k],base[k]);}))
+        return spokenResult(null,"clarify_identity","These details differ from the saved native. Ask whether this is a correction to the same person or another person's chart. Stage with correction=true only if the caller confirms the former.");
+      if(!Object.keys(next).length && !Object.keys(base).some(function(k){return ["name","dob","time","place"].includes(k)&&base[k];}))
+        return spokenResult(null,"missing_details","Ask the caller for their date of birth, exact local time and birthplace.");
+      var p={};["name","dob","time","place"].forEach(function(k){if(next[k]||base[k])p[k]=next[k]||base[k];});
+      // A fresh draft is never mixed with a different consultation; a correction
+      // of a pending spoken field is allowed after the caller readback.
+      d={profile:p,baseIdentity:profileIdentity(),confirmationId:"spoken-"+(++spokenRevision),turn:call.turn,callId:call.callId,updatedAt:Date.now()};
+      spokenDrafts.set(id,d);
+      return spokenResult(d,spokenMissing(p)?"missing_details":"confirmation_required",spokenMissing(p)?"Ask only the missing required fields aloud; retain the rest.":"Read back the exact date, time including AM/PM and birthplace aloud. Ask the caller for verbal confirmation before calculating.");
+    }
+    if(a.action!=="confirm")return {error:"Use stage, confirm or cancel."};
+    if(!d||spokenMissing(d.profile)||a.confirmationId!==d.confirmationId)return spokenResult(d,"confirmation_required","Stage complete details and read them back before asking for a new verbal confirmation.");
+    if(d.callId!==call.callId||call.turn<=d.turn)return spokenResult(d,"confirmation_required","Wait for the caller's explicit spoken confirmation in a later turn. If this is a resumed call, stage and read back the details again.");
+    if(d.saving)return spokenResult(d,"calculating","The confirmed chart is being calculated. Wait for the result.");
+    d.saving=true;
+    try {
+      var p=d.profile,loc=await resolveSpokenLocation(p);
+      if(!call.isCurrent()||activeId()!==id||spokenDraft()!==d)throw Error("Active consultation or spoken details changed. Do not save this result.");
+      if(loc.choices)return spokenResult(d,"clarify_birthplace","Ask the caller to specify the correct city, state or country aloud; then stage the refined birthplace and confirm it.",{choices:loc.choices});
+      var offset=verifiedSpokenOffset(p.dob,p.time,loc.timeZone);
+      var payload={name:p.name||"",dob:p.dob,time:p.time,place:loc.label,latitude:Number(loc.latitude),longitude:Number(loc.longitude),timeZone:loc.timeZone,utcOffset:offset};
+      var j=await post("/api/chart",payload,25000);
+      if(!j.chart||!j.chart.ascendant||!j.chart.placements||!j.chart.placements.Sun)throw Error("The calculation did not return a valid chart.");
+      if(!call.isCurrent()||activeId()!==id||spokenDraft()!==d)throw Error("Active consultation or spoken details changed during calculation.");
+      Object.assign(state,payload,{chart:j.chart,lagna:j.chart.ascendant.sign,sunSign:j.chart.placements.Sun.sign,sign:j.chart.moonSign});
+      delete state.lastTransit;session.transitQuery=null;
+      spokenDrafts.delete(id);
+      if(typeof clearActiveBirthDraft==="function")clearActiveBirthDraft();
+      if(typeof persist==="function"){if(typeof nativeSessionTitle==="function")session.title=nativeSessionTitle(state);persist();}
+      if(typeof populateProfileForm==="function")populateProfileForm();
+      if(typeof renderChartSummary==="function")renderChartSummary();
+      if(typeof updateProfileSummary==="function")updateProfileSummary();
+      return {astrologyMode:"vedic",status:"saved",birth:birthContext(),calculatedChartContext:context(),note:"Birth details confirmed verbally and chart calculated. Now answer the pending question using this chart and relevant tools, or ask what the caller wants to know."};
+    }catch(e){return spokenResult(d,"calculation_unavailable",e.message||"Could not verify the birth chart. Retain the spoken details and offer a verbal retry.");}
+    finally{d.saving=false;}
+  }
+
   function birthProfile() {
+    var spoken=spokenDraft();
+    if(spoken)return {profile:spoken.profile,source:"unconfirmed spoken birth details"};
     var s = state || {}, p = {}, source = "active profile";
     ["name","dob","time","place","timeZone","gender"].forEach(function(k) {
       if (typeof s[k] === "string" && s[k].trim()) p[k] = s[k].trim();
@@ -128,7 +253,7 @@
     return {profile:p,source:source};
   }
   function birthContext() {
-    var data = birthProfile(), p = data.profile, c = chartNow();
+    var data = birthProfile(), p = data.profile, pending=spokenDraft(), c = pending?null:chartNow();
     var missing = [];
     if (!p.dob) missing.push("date of birth");
     if (!p.time) missing.push("exact birth time");
@@ -136,11 +261,12 @@
     return {
       astrologyMode:"vedic", source:data.source, profile:{name:p.name||null,dateOfBirth:p.dob||null,birthTime:p.time||null,birthplace:p.place||null,timeZone:p.timeZone||null,utcOffset:p.place&&p.utcOffset!==undefined?p.utcOffset:null},
       missingRequired:missing, chartAvailable:!!c, completeBirthDetails:missing.length===0,
-      note:c?"Use this active profile and its calculated chart; do not ask for known fields.":data.source.indexOf("confirm before")>=0?"Read back these earlier user-supplied values and confirm/save them before calculating.":missing.length?"Read back known values when asked; request only missing fields.":"All required birth fields are already available. Calculate from the active details if a chart is needed; don't ask the caller to repeat them."
+      ...(pending?{confirmationRequired:true,confirmationId:pending.confirmationId}:{}),
+      note:pending?"Spoken birth details are pending. Ask only missing fields, or read back and confirm aloud via save_spoken_birth_details before using a chart.":c?"Use this active profile and its calculated chart; do not ask for known fields.":data.source.indexOf("confirm before")>=0?"Read back these earlier user-supplied values and confirm/save them before calculating.":missing.length?"Read back known values when asked; request only missing fields.":"All required birth fields are already available. Calculate from the active details if a chart is needed; don't ask the caller to repeat them."
     };
   }
   function context() {
-    var c = chartNow(), data = birthContext(), p = data.profile, lines = [], s = state;
+    var data = birthContext(), c = data.chartAvailable?chartNow():null, p = data.profile, lines = [], s = state;
     lines.push("ACTIVE BIRTH PROFILE (" + data.source + "):");
     lines.push("Name: " + (p.name || "not supplied") + "; Date of birth: " + (p.dateOfBirth || "not supplied") + "; Exact local birth time: " + (p.birthTime || "not supplied") + "; Birthplace: " + (p.birthplace || "not supplied") + (p.timeZone ? "; Birth timezone: " + p.timeZone : "") + ".");
     lines.push("Required birth fields missing: " + (data.missingRequired.join(", ") || "none") + ". Calculated natal chart: " + (data.chartAvailable ? "available" : "not yet available") + ".");
@@ -179,10 +305,11 @@
 
   var chartRequests = new Map();
   async function needChart() {
+    if (spokenDraft()) throw new Error("Spoken birth details are pending. Use save_spoken_birth_details to collect missing fields or confirm verbally before calculating.");
     if (chartNow()) return chartNow();
     var data = birthProfile(), p = data.profile, details = birthContext(), id = activeId();
     if (details.missingRequired.length) throw new Error("Birth details already in context: " + JSON.stringify(details.profile) + ". Ask only for: " + details.missingRequired.join(", ") + ".");
-    if (data.source.indexOf("confirm before") >= 0) throw new Error("Birth details found in earlier chat; read them back and ask the caller to confirm/save them in the birth form before calculating. Do not ask them to repeat the information.");
+    if (data.source.indexOf("confirm before") >= 0) throw new Error("Birth details found in earlier chat; read them back and ask the caller to confirm/save them verbally using save_spoken_birth_details before calculating. Do not ask them to repeat the information.");
     if (!id) throw new Error("No active consultation.");
     var identity = JSON.stringify(p), key = id + ":" + identity;
     if (chartRequests.has(key)) return chartRequests.get(key);
@@ -194,18 +321,18 @@
         var query = p.place.split(",")[0].trim();
         var response = await fetch("/api/locations?q=" + encodeURIComponent(query), {signal:AbortSignal.timeout(12000)});
         var result = await response.json();
-        if (!response.ok || !result.ok) throw new Error("I have the birth details, but could not verify the birthplace location. Try again or select it in the Kundli form.");
+        if (!response.ok || !result.ok) throw new Error("I have the birth details, but could not verify the birthplace location. Ask the caller to retry or clarify the location aloud.");
         var words = p.place.toLowerCase().split(",").map(function(x){return x.trim();}).filter(Boolean);
         var matches = (result.locations||[]).filter(function(x){
           var label = String(x.label||"").toLowerCase().split(",").map(function(y){return y.trim();});
           return !x.approximate && label[0]===words[0] && words.every(function(w){return label.indexOf(w)>=0;});
         });
-        if (matches.length!==1) throw new Error("Birth details are known, but the birthplace is ambiguous. Ask the caller to confirm/select the correct city in the Kundli form.");
+        if (matches.length!==1) throw new Error("Birth details are known, but the birthplace is ambiguous. Ask the caller to specify the correct city, state or country aloud and stage it with save_spoken_birth_details.");
         var found=matches[0]; location=found.label;lat=Number(found.latitude);lon=Number(found.longitude);zone=found.timeZone;
-        if (!Number.isFinite(lat)||!Number.isFinite(lon)||!zone) throw new Error("Birth details are known, but location/timezone could not be verified. Select the birthplace in the Kundli form.");
+        if (!Number.isFinite(lat)||!Number.isFinite(lon)||!zone) throw new Error("Birth details are known, but location/timezone could not be verified. Ask for the exact birthplace aloud.");
       }
       if (zone && typeof offsetForTimeZone==="function") offset=offsetForTimeZone(p.dob,p.time,zone);
-      if (!Number.isFinite(offset)) throw new Error("Birth details are known, but the birth timezone needs confirmation in the Kundli form.");
+      if (!Number.isFinite(offset)) throw new Error("Birth details are known, but the birth timezone needs verbal clarification before calculating.");
       var payload = {name:p.name||"",dob:p.dob,time:p.time,place:location,latitude:lat,longitude:lon,timeZone:zone||"",utcOffset:offset};
       var j=await post("/api/chart",payload,25000);
       if (!j.chart || !j.chart.ascendant || !j.chart.placements || !j.chart.placements.Sun) throw new Error("Birth details are known, but the chart calculation did not return a valid chart.");
@@ -276,6 +403,7 @@
   }
   var tools = {
     get_birth_context: async function() { return birthContext(); },
+    save_spoken_birth_details: saveSpokenBirth,
     get_natal_chart: async function() {
       await needChart();
       return {astrologyMode:"vedic",birth:birthContext(),calculatedChartContext:context()};
@@ -366,3 +494,4 @@
     }, true);
   }
 })();
+

@@ -396,3 +396,25 @@ test('large function results remain structured JSON and preserve core dasha and 
   assert.equal(value.events.length,60);
   assert.equal(result.events.length,60);
 });
+
+
+test('spoken birth tool reaches live voice and video through the same audio session',async()=>{
+ for(const video of [false,true]){
+  const received=[],h=createHarness({config:{getBirthContext:()=>({profile:{},missingRequired:['date of birth','exact birth time','birthplace']}),tools:{save_spoken_birth_details:async(args,c)=>{received.push({args,turn:c.turn,active:c.isCurrent()});return {status:args.action==='stage'?'confirmation_required':'saved',confirmationId:'spoken-1'};}}}});
+  try{
+   const ws=await openCall(h,video),setup=ws.sent.find(x=>x.setup).setup;
+   assert.ok(setup.tools[0].functionDeclarations.some(x=>x.name==='save_spoken_birth_details'));
+   assert.match(setup.systemInstruction.parts[0].text,/SPOKEN BIRTH DETAILS/);
+   caller(ws,'Mera janm 12 April 1992 subah 8:30 baje Raipur mein hua tha');
+   ws.emit({toolCall:{functionCalls:[{id:'stage',name:'save_spoken_birth_details',args:{action:'stage',dateOfBirth:'1992-04-12',birthTime:'08:30',birthplace:'Raipur'}}]}});
+   await h.wait();await h.wait();
+   assert.equal(ws.sent.findLast(x=>x.toolResponse).toolResponse.functionResponses[0].response.result.status,'confirmation_required');
+   transcript(ws,'12 April 1992, 8:30 AM, Raipur. Is that correct?',true);
+   caller(ws,'Haan bilkul sahi hai');
+   ws.emit({toolCall:{functionCalls:[{id:'confirm',name:'save_spoken_birth_details',args:{action:'confirm',confirmationId:'spoken-1'}}]}});
+   await h.wait();await h.wait();
+   assert.equal(ws.sent.findLast(x=>x.toolResponse).toolResponse.functionResponses[0].response.result.status,'saved');
+   assert.equal(received.length,2);assert.ok(received[1].turn>received[0].turn);assert.ok(received.every(x=>x.active));
+  }finally{h.live.end()}
+ }
+});
