@@ -864,13 +864,15 @@
           var offset = audioOffsetAt(heard, S.audioTimeline);
           var mf = offset === null ? null : mouthAt(heard);
           var audibleGain = S.out ? Math.min(1, Math.max(0, S.out.gain.value)) : 1;
-          var tk = mf ? mf.o * audibleGain : 0;
+          // Visual-only recovery: use actual output energy when timed mouth frames are missing.
+          var outputMouth = Math.min(0.65, Math.max(0, (Math.sqrt(a / level.length) - 0.012) * 3.2));
+          var tk = mf && mf.o > 0.015 ? mf.o * audibleGain : outputMouth;
           var emotion = expressionAt(offset, S.expressionCues);
           // Keep the face attentive during real pauses; begin speaking only when the
           // queued audio reaches the listener. Do not exaggerate silent mouth movements.
           var briefGap = S.generating && S.faceMood === "speaking" && heard >= S.nextAt && heard - S.nextAt < 0.28;
-          var faceMood = offset !== null || briefGap ? "speaking" : S.generating ? "thinking" : S.stateName;
-          if (offset === null && !briefGap && faceMood === "speaking") faceMood = "listening";
+          var faceMood = offset !== null || briefGap || outputMouth > 0.025 ? "speaking" : S.generating ? "thinking" : S.stateName;
+          if (offset === null && !briefGap && outputMouth <= 0.025 && faceMood === "speaking") faceMood = "listening";
           if (faceMood !== S.faceMood && window.DrishtiFace && window.DrishtiFace.mood) {
             window.DrishtiFace.mood(faceMood); S.faceMood = faceMood;
           }
