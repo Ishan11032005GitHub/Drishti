@@ -38,7 +38,8 @@
       "",
       "GROUNDED IN THEIR DATA",
       "- Your sources are this person's own data given below (birth details, natal chart" + (vedic ? ", Vimshottari dasha" : "") + ", saved transit reports, earlier chat) plus the transit tools. Never invent placements, dates, degrees or periods.",
-      (cfg.getBirthContext ? "- BIRTH CONTEXT: The active birth profile is separate from whether its Kundli has been calculated. Use get_birth_context before answering any question about the caller's saved name, date of birth, exact local birth time, birthplace or whether you already know their details, and before asking for any birth information. Read back the exact known values when asked; never ask again for fields already supplied. If all required values are present but the chart is not ready, call get_natal_chart or the relevant calculation tool; do not ask the caller to repeat their details. If only some details are available, ask solely for the specific missing field(s). Do not mix profiles or infer birth details from transit dates or older unrelated chats. If the source is an unconfirmed earlier message or city/timezone is ambiguous, read it back and request confirmation in the Kundli form rather than guessing. The latest tool result takes precedence over saved examples and earlier text. For new or corrected birth details, ask them to confirm/update the form before calculating." : ""),
+      (cfg.getBirthContext ? "- BIRTH CONTEXT: The active birth profile is separate from whether its Kundli has been calculated. Use get_birth_context before answering any question about the caller's saved name, date of birth, exact local birth time, birthplace or whether you already know their details, and before asking for any birth information. Read back the exact known values when asked; never ask again for fields already supplied. If all required values are present but the chart is not ready, call get_natal_chart or the relevant calculation tool; do not ask the caller to repeat their details. If only some details are available, ask solely for the specific missing field(s). Do not mix profiles or infer birth details from transit dates or older unrelated chats. If the source is an unconfirmed earlier message or city/timezone is ambiguous, read it back and request verbal clarification and confirmation using save_spoken_birth_details when available rather than guessing. The latest tool result takes precedence over saved examples and earlier text. For new or corrected birth details, use save_spoken_birth_details when available; never require typing or the form when that tool is available." : ""),
+      (cfg.tools && cfg.tools.save_spoken_birth_details ? "- SPOKEN BIRTH DETAILS: Listen to the caller in any language. When they provide or correct their own name, date, exact birth time or birthplace verbally, call save_spoken_birth_details with action stage BEFORE answering or calculating. Normalize a clearly spoken date to YYYY-MM-DD and a clearly spoken local time to HH:MM (24-hour); never guess AM/PM, year, dates, places or missing fields. Convert date/time words in Hindi, Hinglish or other languages as needed. Capture only actual birth facts, not forecast dates, examples or other people. Fields may arrive across several turns. If the tool returns missingRequired, ask only for those fields. If it returns confirmation_required, read the exact complete details back aloud (including AM/PM), and ask if they are correct. On the caller’s explicit spoken yes in a later turn, call the same tool with action confirm and the returned confirmationId; do not stage or confirm both in one turn. For a correction, call stage with correction=true; for a different native, mark subject=other. Never confirm on the caller’s behalf. If the tool returns location choices, ask which city/state/country aloud and stage the refined place. If the caller rejects the details, stage their correction or cancel. Once saved, immediately answer their original pending personal question using the returned chart or relevant calculation tool; if no question was asked, briefly confirm the calculated chart and ask what they want to know. Do not just say noted or ask them to enter the form. Do not calculate from any previous native while verbal details are pending." : ""),
       "- TRANSIT LOCK: every turn that asks about current, upcoming, past or future transits MUST call a transit tool (analyze_event counts for a single date only) in that same turn before naming any planet's sign, house, date or effect. Never answer a transit question from memory, an earlier answer, general knowledge or a saved snapshot.",
       "- For one date call get_transits. For a period, 'upcoming transits', 'next year', sign changes, or timing, call get_transit_timeline with explicit start and end dates. Treat 'upcoming' as today through the next 18 months unless the caller gives a range." + (vedic ? " Timeline events include the Dasha running at that time; use it." : ""),
       "- TOOL FAILURE RULE: if the required transit calculation fails or returns no structured positions/events, say you cannot verify it right now. Do not substitute remembered placements. A confident but uncalculated answer is forbidden.",
@@ -80,7 +81,8 @@
 
   var TOOLS = [{
     functionDeclarations: [
-      {name:"get_birth_context",description:"Read the current consultation's actual saved or typed birth profile: name, date, exact birth time, place, timezone, missing fields and chart availability. Required before answering birth-detail readback questions or requesting any details.",behavior:"BLOCKING",parameters:{type:"OBJECT",properties:{},required:[]}},
+      {name:"get_birth_context",description:"Read the current consultation's actual saved, typed or staged spoken birth profile: name, date, exact birth time, place, timezone, missing fields and chart availability. Required before answering birth-detail readback questions or requesting any details.",behavior:"BLOCKING",parameters:{type:"OBJECT",properties:{},required:[]}},
+      {name:"save_spoken_birth_details",description:"Capture the caller’s own verbal birth details across turns, read back and verbally confirm exact values, then calculate and save the chart. Stage first, confirm only after explicit spoken confirmation in a later turn. Never invent details.",behavior:"BLOCKING",parameters:{type:"OBJECT",properties:{action:{type:"STRING",enum:["stage","confirm","cancel"]},name:{type:"STRING",description:"Caller’s stated name"},dateOfBirth:{type:"STRING",description:"Stated exact date normalized to YYYY-MM-DD"},birthTime:{type:"STRING",description:"Stated exact local birth time normalized to HH:MM, 24-hour; omit unclear AM/PM"},birthplace:{type:"STRING",description:"Stated city, state and/or country"},subject:{type:"STRING",enum:["current","other"],description:"Current native or a different person"},correction:{type:"BOOLEAN",description:"True only if caller explicitly corrects the current native’s birth details"},confirmationId:{type:"STRING",description:"Exact ID returned by stage; required for confirm"}},required:["action"]}},
       {name:"get_natal_chart",description:"Return the active native's calculated chart, birth profile, placements and Dasha context. If the chart is missing, calculate from the active confirmed birth details; never ask for already known fields or supply guessed details.",behavior:"BLOCKING",parameters:{type:"OBJECT",properties:{},required:[]}},
       {
         name: "analyze_event",
@@ -524,6 +526,11 @@
     var spoken = a.results.length ? a.postToolText : a.text;
     return spoken.trim() ? !placeholderOnly(spoken) : (a.results.length ? a.audioAfterTool : a.audio);
   }
+  function explicitSpokenBirth(text) {
+    var q=String(text||"");
+    if (/\b(?:already saved|are saved|is saved|in context|on file|not known|unknown|not sure)\b/i.test(q)) return false;
+    return /(?:\bi was born\b|\bmy (?:date of birth|birth date|dob|birth time|birthplace|birth place|birth details) (?:is|are|was|:)|\bmera janm\b|\bmeri (?:dob|date of birth|birth date|birth time)\b|मेरा जन्म|मेरी जन्म तिथि)/iu.test(q)&&!/^(?:what|when|where|do you|can you|tell me|repeat|read back)\b/i.test(q);
+  }
   function followThrough(session) {
     var a = session.answer;
     if (S !== session || !a || !session.active || !session.ready || !sameConversation(session) || session.ignore || a.pending.size || session.sources.size || session.drainTimer || session.directoryRepair) return;
@@ -533,7 +540,8 @@
     if (completed ? now - Math.max(a.endedAt,a.lastProgress) < 700 : now - a.lastProgress < 9000) return;
     // No transcript can be a provider transcription omission. If audible
     // speech really arrived after the last tool, don't replay blindly.
-    var useful = hasActualAnswer(a);
+    var missedBirth = !!(cfg.tools && cfg.tools.save_spoken_birth_details && explicitSpokenBirth(a.question) && !a.results.some(function(r){return r.name==="save_spoken_birth_details";}));
+    var useful = hasActualAnswer(a) && !missedBirth;
     if (useful) {
       session.answer = null;
       session.generating = false; setState("listening");
@@ -548,7 +556,7 @@
     session.generating = true; setState("thinking"); showError("");
     // Use the original query and actual returned data, not a synthetic follow-up
     // question. This repairs both skipped functions and lost post-tool audio.
-    var facts = a.results.length ? "\nVerified tool results already returned (use them, do not repeat successful calls):\n" + JSON.stringify(a.results) : "\nIf a fresh calculation is required and no result has arrived, call the appropriate tool now, then speak its result.";
+    var facts = missedBirth ? "\nThe caller just spoke new birth details. Call save_spoken_birth_details with action stage now, then read back the result and ask only missing details or verbal confirmation." : a.results.length ? "\nVerified tool results already returned (use them, do not repeat successful calls):\n" + JSON.stringify(a.results) : "\nIf a fresh calculation is required and no result has arrived, call the appropriate tool now, then speak its result.";
     say(session.ws, "(Finish the caller's unanswered question NOW in their language. Say the actual answer, not another waiting phrase, apology, or promise. If data is missing, ask the specific missing detail. If a tool failed, explain why. Original question: " + JSON.stringify(a.question || "the most recent spoken question in this call") + facts + ")");
   }
   function maybeSpeakDirectoryRepair(session) {
@@ -637,7 +645,7 @@
   function sameConversation(call) {
     return !cfg.getConversationId || !call || call.conversationId === cfg.getConversationId();
   }
-  async function runTool(name, args) {
+  async function runTool(name, args, callId) {
     var owner = S;
     if (!sameConversation(owner)) return {error:"Active consultation changed. End this call and start another for the correct native."};
     args = args && typeof args === "object" ? args : {};
@@ -658,9 +666,9 @@
     }
     var tool = cfg.tools && cfg.tools[name];
     if (!tool) return { error: "Unknown tool " + name };
-    setSub(name === "get_birth_context" ? "Reading your birth details…" : name === "get_natal_chart" ? "Reading your Kundli…" : name === "get_transit_timeline" ? "Reading the transit timeline…" : "Calculating transits…");
+    setSub(name === "save_spoken_birth_details" ? "Checking your birth details…" : name === "get_birth_context" ? "Reading your birth details…" : name === "get_natal_chart" ? "Reading your Kundli…" : name === "get_transit_timeline" ? "Reading the transit timeline…" : "Calculating transits…");
     try {
-      var result = await tool(args);
+      var result = await tool(args, {callId:owner.id, turn:owner.birthTurn||0, sequence:owner.inputSequence||0, isCurrent:function(){return S===owner&&owner.active&&sameConversation(owner)&&(!owner.cancelledTools||!owner.cancelledTools.has(callId));}});
       if (S !== owner || !sameConversation(owner)) return {error:"Active consultation changed. Start a new call."};
       if (result && result.astrologyMode && result.astrologyMode !== cfg.mode) return { error: "Astrology mode mismatch; do not use this result.", expectedMode: cfg.mode, receivedMode: result.astrologyMode };
       return result;
@@ -693,7 +701,7 @@
       "\nCALLER'S LOCAL TIME: " + describeNow() + "." +
       (name ? "\nCALLER: " + name + ". Use their name naturally, not in every reply." : "\nCALLER: name unknown; ask it naturally early in the call.") +
       (requested ? "\nREPLY LANGUAGE: " + requested + ", as the caller requested. Keep to it until they ask otherwise." : appLang ? "\nLanguage selected in the app: " + appLang + ". Still follow the language they actually speak." : "") +
-      (ctx ? "\n\nTHE CALLER'S DATA (your only source; do not invent beyond it):\n" + ctx : "\n\nNo chart is available yet. If they want a personal reading, request only missing birth fields and ask them to use the form for an exact chart.") +
+      (ctx ? "\n\nTHE CALLER'S DATA (your only source; do not invent beyond it):\n" + ctx : "\n\nNo chart is available yet. If they want a personal reading, request only missing birth fields and collect birth details verbally using save_spoken_birth_details if available.") +
       (birth ? "\n\nCURRENT BIRTH CONTEXT (structured; authoritative for the active consultation):\n" + JSON.stringify(birth) : "") +
       (chat ? "\n\nEARLIER WRITTEN CHAT (background only; never read it out):\n" + chat : "") +
       (S.directorySeed && S.directorySeed.astrologers.length ? "\n\nDIRECTORY FALLBACK (server-supplied entries, not guaranteed available; use only if show_astrologers is unavailable): " + S.directorySeed.astrologers.map(function(a) { return a.name + " (" + (a.specialities || []).join(", ") + ")"; }).join("; ") : "");
@@ -926,7 +934,7 @@
           Promise.all(calls.map(function(call) {
             var timeout;
             return Promise.race([
-              Promise.resolve().then(function() { return S === session && S.ws === ws && sameConversation(session) && !session.cancelledTools.has(call.id) ? runTool(call.name, call.args) : {error:"Tool call cancelled."}; }),
+              Promise.resolve().then(function() { return S === session && S.ws === ws && sameConversation(session) && !session.cancelledTools.has(call.id) ? runTool(call.name, call.args, call.id) : {error:"Tool call cancelled."}; }),
               new Promise(function(resolve) {
                 timeout = setTimeout(function() { resolve({error:"Calculation timed out. Tell the caller what could not be verified; suggest a narrower date range or retry."}); }, 45000);
                 session.toolTimers.set(call.id,{timer:timeout,resolve:resolve});
@@ -1001,6 +1009,7 @@
         }
         if ((c.waitingForInput || c.turnComplete) && S.answer && !c.interrupted) S.answer.endedAt = Date.now();
         if (c.turnComplete) {
+          S.birthTurn=(S.birthTurn||0)+1;
           finalT("user"); finalT("assistant"); S.ignore = false;
           clearTimeout(S.directoryTimer); explicitDirectory(S.userText, session);
           if (!c.interrupted && !(S.answer && S.answer.retried) && !S.directoryToolUsed && S.userText && window.DrishtiAstrologerIntent && window.DrishtiAstrologerIntent.isRecommendation(S.userText)) {
@@ -1079,6 +1088,7 @@
       if (existing) existing.addEventListener("click", function (e) { e.preventDefault(); e.stopImmediatePropagation(); start(); }, true);
     },
     start: start, end: end,
-    _test: { isStop: isStop, joinText: joinText, makeResampler: makeResampler, makeGate: makeGate, durationSeconds: durationSeconds, audioOffsetAt: audioOffsetAt, expressionAt: expressionAt, scheduleStart: scheduleStart, makePlaybackClock: makePlaybackClock, heardClock: heardClock, mouthFrames: mouthFrames, mouthAt: mouthAt, pcmRate: pcmRate, expressionCueOffset: expressionCueOffset, expressionFromText: expressionFromText, placeholderOnly: placeholderOnly, compactToolResult: compactToolResult, checkAnswer: function(){ if(S) followThrough(S); }, config: function () { return cfg; }, setup: function () { var keep = S; S = S || { transcript: [] }; try { return setupMessage({ model: "models/test" }); } finally { S = keep; } } }
+    _test: { isStop: isStop, joinText: joinText, makeResampler: makeResampler, makeGate: makeGate, durationSeconds: durationSeconds, audioOffsetAt: audioOffsetAt, expressionAt: expressionAt, scheduleStart: scheduleStart, makePlaybackClock: makePlaybackClock, heardClock: heardClock, mouthFrames: mouthFrames, mouthAt: mouthAt, pcmRate: pcmRate, expressionCueOffset: expressionCueOffset, expressionFromText: expressionFromText, placeholderOnly: placeholderOnly, compactToolResult: compactToolResult, explicitSpokenBirth:explicitSpokenBirth, checkAnswer: function(){ if(S) followThrough(S); }, config: function () { return cfg; }, setup: function () { var keep = S; S = S || { transcript: [] }; try { return setupMessage({ model: "models/test" }); } finally { S = keep; } } }
   };
 })();
+

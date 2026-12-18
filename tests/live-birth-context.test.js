@@ -72,3 +72,78 @@ test('an ambiguous location is not silently selected for automatic calculation',
  await assert.rejects(h.config.tools.get_natal_chart({}),/ambiguous/);
  assert.equal(calls,1);assert.equal(h.ctx.state.chart,undefined);
 });
+
+
+const call=(turn=0,callId=1,isCurrent=()=>true)=>({turn,callId,isCurrent});
+const verifiedCity={label:'Fixture City, Fixture State, India',latitude:21,longitude:81,timeZone:'Asia/Kolkata'};
+const ok=data=>({ok:true,json:async()=>({ok:true,...data})});
+test('spoken birth details accumulate, require separate verbal confirmation and save an actual chart',async()=>{
+ const calls=[],h=fixture({fetch:async(url,opts)=>{
+   calls.push(url);
+   if(url.startsWith('/api/locations'))return ok({locations:[verifiedCity]});
+   assert.equal(url,'/api/chart');
+   const payload=JSON.parse(opts.body);
+   assert.deepEqual(payload,{name:native.name,dob:native.dob,time:native.time,place:native.place,latitude:21,longitude:81,timeZone:'Asia/Kolkata',utcOffset:5.5});
+   return ok({chart:fixtureChart()});
+ }});
+ const save=h.config.tools.save_spoken_birth_details;
+ const a=await save({action:'stage',name:native.name,dateOfBirth:native.dob},call());
+ assert.equal(a.status,'missing_details');
+ assert.deepEqual(Array.from(a.missingRequired),['exact birth time','birthplace']);
+ assert.equal(h.ctx.state.dob,undefined);
+ const b=await save({action:'stage',birthTime:native.time,birthplace:'Fixture City'},call(1));
+ assert.equal(b.status,'confirmation_required');assert.equal(b.profile.dateOfBirth,native.dob);
+ assert.equal((await save({action:'confirm',confirmationId:b.confirmationId},call(1))).status,'confirmation_required');
+ assert.equal((await save({action:'confirm',confirmationId:b.confirmationId},call(2,77))).status,'confirmation_required');
+ assert.equal(calls.length,0);
+ await assert.rejects(h.config.tools.get_natal_chart({}),/pending/);
+ const c=await save({action:'confirm',confirmationId:b.confirmationId},call(2));
+ assert.equal(c.status,'saved');assert.equal(c.birth.chartAvailable,true);
+ assert.equal(h.ctx.state.dob,native.dob);assert.equal(h.ctx.state.place,native.place);
+ assert.equal(h.counts().saved,1);assert.equal(calls.length,2);
+ assert.match((await h.config.tools.get_natal_chart({})).calculatedChartContext,/Lagna Virgo/);
+ assert.equal(calls.length,2);
+});
+test('spoken corrections never use stale charts or silently merge a different native',async()=>{
+ const h=fixture({state:{...native,chart:fixtureChart()}}),save=h.config.tools.save_spoken_birth_details;
+ assert.equal((await save({action:'stage',name:'Different Person',subject:'other'},call())).status,'different_native');
+ assert.equal((await save({action:'stage',dateOfBirth:'2001-02-01'},call())).status,'clarify_identity');
+ const d=await save({action:'stage',birthTime:'09:30',correction:true},call());
+ assert.equal(d.profile.birthTime,'09:30');assert.equal(h.config.getBirthContext().chartAvailable,false);
+ assert.equal((await save({action:'stage',name:'Different Person'},call(1))).status,'clarify_identity');
+ await assert.rejects(h.config.tools.get_natal_chart({}),/pending/);
+ await save({action:'cancel'},call(2));
+ assert.equal(h.config.getBirthContext().chartAvailable,true);assert.equal(h.ctx.state.time,native.time);
+});
+test('spoken invalid calendar date or unclear time is rejected without guessing',async()=>{
+ const h=fixture(),save=h.config.tools.save_spoken_birth_details;
+ for(const data of [{dateOfBirth:'2023-02-29'},{birthTime:'8:30'},{birthTime:'24:00'},{dateOfBirth:'2020-04-31'}]){
+  const r=await save({action:'stage',...data},call());assert.equal(r.status,'invalid_details');
+ }
+ assert.equal(h.counts().saved,0);
+});
+test('spoken ambiguous cities require verbal resolution; historical London DST applied',async()=>{
+ const london={label:'London, England, United Kingdom',latitude:51.5,longitude:-0.12,timeZone:'Europe/London'};
+ const canada={label:'London, Ontario, Canada',latitude:42.98,longitude:-81.25,timeZone:'America/Toronto'};
+ let savedPayload;
+ const h=fixture({fetch:async(url,opts)=>url.startsWith('/api/locations')?ok({locations:[london,canada]}):(savedPayload=JSON.parse(opts.body),ok({chart:fixtureChart()}))});
+ const save=h.config.tools.save_spoken_birth_details;
+ let d=await save({action:'stage',dateOfBirth:'1997-06-18',birthTime:'23:55',birthplace:'London'},call());
+ let r=await save({action:'confirm',confirmationId:d.confirmationId},call(1));
+ assert.equal(r.status,'clarify_birthplace');assert.equal(r.choices.length,2);assert.equal(savedPayload,undefined);
+ d=await save({action:'stage',birthplace:london.label},call(2));
+ r=await save({action:'confirm',confirmationId:d.confirmationId},call(3));
+ assert.equal(r.status,'saved');assert.equal(savedPayload.utcOffset,1);assert.equal(savedPayload.timeZone,'Europe/London');
+});
+test('spoken chart request cannot persist into a switched consultation or cancelled call',async()=>{
+ for(const change of ['switch','cancel']){
+  let release,started,active=true;const ready=new Promise(r=>started=r);
+  const h=fixture({fetch:async(url)=>url.startsWith('/api/locations')?ok({locations:[verifiedCity]}):(started(),await new Promise(r=>release=r))});
+  const save=h.config.tools.save_spoken_birth_details,d=await save({action:'stage',dateOfBirth:native.dob,birthTime:native.time,birthplace:native.place},call());
+  const request=save({action:'confirm',confirmationId:d.confirmationId},call(1,1,()=>active));await ready;
+  if(change==='switch'){h.ctx.session={id:'other',turns:[]};h.ctx.state={name:'Other Native'};}else active=false;
+  release(ok({chart:fixtureChart()}));
+  assert.equal((await request).status,'calculation_unavailable');assert.equal(h.counts().saved,0);
+  assert.equal(h.ctx.state.chart,undefined);
+ }
+});

@@ -68,3 +68,15 @@ test('token refuses arbitrary tools and missing session prompt before sending an
   assert.equal((await mintLiveToken('fixture','invalid-context-test','Gacrux',{tools:[]})).status,422);
   assert.equal(fetch.mock.callCount(),0);
 });
+
+
+test('spoken birth capture tool is accepted without changing selected voice or audio modality',async t=>{
+ let body;
+ t.mock.method(globalThis,'fetch',async(_url,opts)=>{body=JSON.parse(opts.body);return {ok:true,json:async()=>({name:'spoken-token'})}});
+ const setup={systemInstruction:{parts:[{text:'Capture and confirm spoken details.'}]},tools:[{functionDeclarations:[{name:'save_spoken_birth_details',description:'Stage and confirm the birth details',parameters:{type:'OBJECT',properties:{action:{type:'STRING'}}}}]}]};
+ const r=await mintLiveToken('fixture','spoken-token-test','Charon',setup);
+ assert.equal(r.status,200);
+ assert.equal(body.bidiGenerateContentSetup.tools[0].functionDeclarations[0].name,'save_spoken_birth_details');
+ assert.equal(body.bidiGenerateContentSetup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName,'Charon');
+ assert.deepEqual(body.bidiGenerateContentSetup.generationConfig.responseModalities,['AUDIO']);
+});
