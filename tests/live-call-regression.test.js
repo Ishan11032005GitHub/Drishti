@@ -16,8 +16,9 @@ test('explicit human astrologer requests route without birth details, including 
   }
 });
 
-function createHarness() {
-  const dom = new Map(), sockets = [], buffers = [], frames = [];
+function createHarness({worklet=false,aec=false,latency=0}={}) {
+  const dom = new Map(), sockets = [], buffers = [], frames = [], processors=[], worklets=[];
+  let clock=100000; class FakeDate extends Date {static now(){return clock}}
   function el() {
     return { style: {setProperty(){}}, dataset: {}, classList:{add(){},remove(){},toggle(){}},
       addEventListener(){}, setAttribute(){}, querySelector(){return el()}, hidden: true, textContent:'', innerHTML:'' };
@@ -26,35 +27,38 @@ function createHarness() {
   function node() { return {connect(){},disconnect(){}}; }
   function gain() { return {...node(),gain:{value:1,setTargetAtTime(v){this.value=v}}}; }
   const fakeCtx = {
-    state:'running', sampleRate:48000, currentTime:1, outputLatency:0, baseLatency:0,
+    state:'running', sampleRate:48000, currentTime:1, outputLatency:latency, baseLatency:0,
     destination:node(), resume:async()=>{}, close:async()=>{},
     createAnalyser(){return {...node(), fftSize:256, frequencyBinCount:128, getByteTimeDomainData(a){a.fill(128)}}},
     createGain:gain, createBiquadFilter(){return {...node(),frequency:{value:0}}},
     createBuffer(ch,len,rate){const arrays=Array.from({length:ch},()=>new Float32Array(len));return {duration:len/rate,getChannelData(i){return arrays[i]}}},
     createBufferSource(){const b={...node(),start(t){this.at=t; if(!this.loop)buffers.push(this)},stop(){}};return b},
-    createMediaStreamSource:node, createScriptProcessor(){return {...node(),onaudioprocess:null}}
+    createMediaStreamSource:node, createScriptProcessor(){const p={...node(),onaudioprocess:null};processors.push(p);return p}
   };
+  if(worklet)fakeCtx.audioWorklet={addModule:async()=>{}};
+  class FakeWorklet{constructor(){Object.assign(this,node(),{port:{onmessage:null}});worklets.push(this)}}
   class WS {
     constructor(){this.readyState=1;this.sent=[];sockets.push(this)}
     send(s){this.sent.push(JSON.parse(s))}
     close(){this.readyState=3}
     emit(message){this.onmessage({data:JSON.stringify(message)})}
+    binary(message){context.testBytes=Array.from(Buffer.from(JSON.stringify(message)));this.onmessage({data:vm.runInContext('Uint8Array.from(testBytes).buffer',context)})}
   }
-  const tracks=[{enabled:true,stop(){}}], face={moods:[],emotion(){},viseme(){},mood(m){this.moods.push(m)},stop(){}};
+  const tracks=[{enabled:true,stop(){},getSettings(){return {echoCancellation:aec}}}], face={moods:[],emotions:[],visemes:[],emotion(m){this.emotions.push(m)},viseme(...v){this.visemes.push(v)},mood(m){this.moods.push(m)},stop(){}};
   const context = {
-    window:{AudioContext:function(){return fakeCtx},DrishtiAstrologerIntent:intent,DrishtiFace:face},
+    window:{AudioContext:function(){return fakeCtx},DrishtiAstrologerIntent:intent,DrishtiFace:face,...(worklet?{AudioWorkletNode:FakeWorklet}:{})},
     document:{querySelector:elem,createElement:el,body:{appendChild(){}},documentElement:el(),addEventListener(){}},
     navigator:{mediaDevices:{getUserMedia:async()=>({getTracks:()=>tracks,getAudioTracks:()=>tracks})}},
     localStorage:{getItem(){return null},setItem(){},removeItem(){}},
     fetch:async(url)=>({ok:true,json:async()=>String(url).includes('/token')?{token:'test',model:'models/gemini-4-live'}:{ok:true,source:'live',astrologers:[{name:'Test Directory Expert',url:'https://jeevaniti.com/pages/astrologer-test',specialities:['Career']}]}}),
-    WebSocket:WS, URL, AbortSignal, performance, console, setTimeout, clearTimeout, setInterval, clearInterval,
+    WebSocket:WS, URL, AbortSignal, performance, Date:FakeDate, console, setTimeout, clearTimeout, setInterval, clearInterval,
     requestAnimationFrame(fn){frames.push(fn);return frames.length},cancelAnimationFrame(){},btoa,atob,TextDecoder
   };
   vm.createContext(context); vm.runInContext(source,context);
   const live=context.window.DrishtiLive;
   live.init({mode:'vedic',tools:{}});
   const wait=()=>new Promise(resolve=>setImmediate(resolve));
-  return {live,dom,sockets,buffers,face,fakeCtx,wait};
+  return {live,dom,sockets,buffers,face,fakeCtx,wait,tracks,processors,worklets,frame(){frames.shift()?.(performance.now())},advance(ms){clock+=ms;fakeCtx.currentTime+=ms/1000}};
 }
 
 test('voice/video setup requests input and output transcripts and omits unsupported affective dialog', () => {
@@ -133,5 +137,122 @@ test('explicit speech recommendation still displays and asks for spoken names if
     await h.wait();await h.wait();
     assert.match(h.dom.get('#lvPicks').innerHTML,/Test Directory Expert/);
     assert.ok(ws.sent.some(x=>JSON.stringify(x).includes('You have not yet named the human astrologers')));
+  }finally{h.live.end()}
+});
+
+function audioChunk(seconds=0.1,rate=24000,amplitude=.18) {
+  const pcm=Buffer.alloc(Math.round(seconds*rate)*2);
+  for(let i=0;i<pcm.length/2;i++) pcm.writeInt16LE(Math.round(amplitude*32767*Math.sin(i*2*Math.PI*220/rate)),i*2);
+  return {inlineData:{data:pcm.toString('base64'),mimeType:'audio/pcm;rate='+rate}};
+}
+async function openCall(h,video) {
+  h.live.start(video?{video:true,persona:{name:'Test',voice:'Gacrux',gender:'female'},faceHtml:''}:undefined);
+  for(let i=0;i<10&&!h.sockets.length;i++) await h.wait();
+  const ws=h.sockets[0]; assert.ok(ws);ws.onopen();ws.binary({setupComplete:{}});return ws;
+}
+function output(ws,part) {ws.binary({serverContent:{modelTurn:{parts:[part]}}})}
+function sendMic(h,amplitude,n=1) {
+  for(let k=0;k<n;k++) {
+    const samples=new Float32Array(h.worklets.length?1536:2048);
+    for(let i=0;i<samples.length;i++)samples[i]=amplitude*Math.sin(2*Math.PI*440*i/48000);
+    h.advance(samples.length/48);
+    if(h.worklets.length) h.worklets[0].port.onmessage({data:samples});
+    else h.processors[0].onaudioprocess({inputBuffer:{getChannelData:()=>samples},outputBuffer:{getChannelData:()=>new Float32Array(samples.length)}});
+  }
+}
+function micPackets(ws) {return ws.sent.filter(x=>x.realtimeInput?.audio).map(x=>Buffer.from(x.realtimeInput.audio.data,'base64'))}
+function voiced(packet) {for(let i=0;i+1<packet.length;i+=2)if(Math.abs(packet.readInt16LE(i))>100)return true;return false}
+
+test('adaptive streaming clock: contiguous chunks, fast underrun recovery, bounded next-turn jitter buffer',()=>{
+  const t=createHarness().live._test,c=t.makePlaybackClock();
+  const a=c.start(1,0,.1),b=c.start(1.08,a+.1,.1),end=b+.1;
+  assert.ok(Math.abs(a-1.18)<1e-8);
+  assert.ok(Math.abs(b-(a+.1))<1e-8);
+  // 180 ms network starvation: old logic added 220 ms; now only 24 ms.
+  const recovery=c.start(end+.18,end,.1);
+  assert.ok(Math.abs((recovery-end)-.204)<1e-8);
+  c.endTurn();
+  const start=c.start(5,0,.1);
+  assert.ok(start-5>.18 && start-5<=.360001);
+});
+
+test('PCM mime sample rate is honored and unsupported encodings are not misplayed',async()=>{
+  const h=createHarness();try{
+    const ws=await openCall(h,false);
+    output(ws,audioChunk(.1,32000));assert.ok(Math.abs(h.buffers[0].buffer.duration-.1)<1e-9);
+    const count=h.buffers.length;output(ws,{inlineData:{data:Buffer.alloc(20).toString('base64'),mimeType:'audio/mp3'}});
+    assert.equal(h.buffers.length,count);
+  }finally{h.live.end()}
+});
+
+test('voice and video microphone is full duplex with AEC, and fallback allows barge-in on both capture paths',async()=>{
+  for(const video of [false,true])for(const worklet of [false,true])for(const aec of [false,true]){
+    const h=createHarness({worklet,aec});try{
+      const ws=await openCall(h,video); output(ws,audioChunk(1));
+      // Mic input before actual audio playback must not be suppressed.
+      let before=micPackets(ws).length;sendMic(h,.025,1);
+      assert.ok(voiced(micPackets(ws)[before]),'voice before initial audio buffer');
+      h.advance(220);
+      before=micPackets(ws).length;sendMic(h,.028,4);
+      const during=micPackets(ws).slice(before);
+      assert.ok(during.some(voiced),`no barge-in video=${video} worklet=${worklet} aec=${aec}`);
+      if(aec) {assert.equal(during.length,4);assert.ok(during.every(voiced),'AEC should transmit all four frames once')}
+      ws.binary({serverContent:{interrupted:true}});
+      assert.equal(h.dom.get('#lvState').textContent,'Listening…');
+      before=micPackets(ws).length;sendMic(h,.07,3);
+      assert.equal(micPackets(ws).length-before,3);assert.ok(micPackets(ws).slice(before).every(voiced));
+    }finally{h.live.end()}
+  }
+});
+
+test('without AEC, quiet mic during audible playback is gated; real caller speech is recovered',async()=>{
+  const h=createHarness({worklet:true});try{
+    const ws=await openCall(h,false);output(ws,audioChunk(1));h.advance(230);
+    sendMic(h,.0002,4);assert.equal(micPackets(ws).length,4);assert.ok(micPackets(ws).every(p=>!voiced(p)));
+    sendMic(h,.028,3);assert.ok(micPackets(ws).some(voiced));
+  }finally{h.live.end()}
+});
+
+test('video visemes follow actual audible clock, remain silent in gaps, and stop immediately on interruption',async()=>{
+  const h=createHarness({latency:.08});try{
+    const ws=await openCall(h,true);
+    ws.binary({serverContent:{outputTranscription:{text:'This is a good opportunity',startOffset:'0s'}}});
+    output(ws,audioChunk(.2));
+    h.frame();assert.equal(h.face.visemes.at(-1)[0],0);assert.notEqual(h.face.moods.at(-1),'speaking');
+    h.advance(300);h.frame();assert.ok(h.face.visemes.at(-1)[0]>.05);
+    assert.equal(h.face.emotions.at(-1),'bright');assert.equal(h.face.moods.at(-1),'speaking');
+    h.advance(210);h.frame();assert.equal(h.face.visemes.at(-1)[0],0);
+    ws.binary({serverContent:{interrupted:true}});h.frame();assert.equal(h.face.visemes.at(-1)[0],0);
+    assert.equal(h.face.moods.at(-1),'listening');
+  }finally{h.live.end()}
+});
+
+test('10 ms mouth frames reflect real speech and silence; Hindi expressions and timestamps are interpreted',()=>{
+  const t=createHarness().live._test,rate=24000;
+  const samples=new Float32Array(rate/10);
+  for(let i=0;i<rate/20;i++)samples[i]=.2*Math.sin(i*2*Math.PI*220/rate);
+  const v=t.mouthFrames(samples,1,rate,{q:[],peak:-26});
+  assert.equal(v.q.length,10);
+  assert.ok(t.mouthAt(1.02,v).o>.05);
+  assert.equal(t.mouthAt(1.08,v).o,0);
+  assert.equal(t.mouthAt(1.11,v),null);
+  assert.equal(t.expressionFromText('यह एक अच्छा अवसर है'),'bright');
+  assert.equal(t.expressionFromText('यह चिंता की बात है'),'concerned');
+  assert.equal(t.expressionCueOffset(.5,2,1),.5);
+  assert.equal(t.expressionCueOffset(null,2,1.9),1.9);
+  assert.equal(t.expressionCueOffset(null,0,null),0);
+});
+
+test('video final syllables remain animated until hardware output drains',async()=>{
+  const h=createHarness({latency:.08});try{
+    const ws=await openCall(h,true);output(ws,audioChunk(.1));
+    ws.binary({serverContent:{turnComplete:true}});
+    const buf=h.buffers.at(-1);
+    h.advance((buf.at+buf.buffer.duration-h.fakeCtx.currentTime)*1000);
+    buf.onended();h.frame();
+    assert.ok(h.face.visemes.at(-1)[0]>.05);
+    assert.match(h.dom.get('#lvState').textContent,/is speaking/);
+    h.advance(100);await new Promise(r=>setTimeout(r,110));h.frame();
+    assert.equal(h.face.visemes.at(-1)[0],0);assert.equal(h.dom.get('#lvState').textContent,'Listening…');
   }finally{h.live.end()}
 });
