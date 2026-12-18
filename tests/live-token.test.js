@@ -39,3 +39,32 @@ test('unrecognized voice remains locked to the approved default and missing API 
   assert.equal(denied.status,503);
   assert.equal(denied.body.token,undefined);
 });
+
+test('token binds exact active chart context and known tools instead of dropping client-only fields',async t=>{
+  let payload;
+  t.mock.method(globalThis,'fetch',async(_url,options)=>{payload=JSON.parse(options.body);return{ok:true,json:async()=>({name:'bound-token'})}});
+  const context={systemInstruction:{parts:[{text:'Synthetic native: Jupiter Mahadasha, Mars Antardasha.'}]},tools:[{functionDeclarations:[{name:'get_dasha',description:'Return current calculated dasha.',behavior:'BLOCKING',parameters:{type:'OBJECT',properties:{}}}]}],realtimeInputConfig:{automaticActivityDetection:{startOfSpeechSensitivity:'START_SENSITIVITY_HIGH'}},model:'untrusted-model',generationConfig:{responseModalities:['TEXT']}};
+  const result=await mintLiveToken('fixture','context-test','Charon',context);
+  assert.equal(result.status,200);
+  assert.equal(result.body.setupPolicy,'token-bound-context-v1');
+  assert.equal(payload.fieldMask,undefined);
+  const setup=payload.bidiGenerateContentSetup;
+  assert.equal(setup.systemInstruction.parts[0].text,context.systemInstruction.parts[0].text);
+  assert.equal(setup.tools[0].functionDeclarations[0].name,'get_dasha');
+  assert.equal(setup.tools[0].functionDeclarations[0].behavior,'BLOCKING');
+  assert.deepEqual(setup.inputAudioTranscription,{});
+  assert.deepEqual(setup.outputAudioTranscription,{});
+  assert.equal(setup.realtimeInputConfig.activityHandling,'START_OF_ACTIVITY_INTERRUPTS');
+  assert.equal(setup.model,`models/${MODEL}`);
+  assert.deepEqual(setup.generationConfig.responseModalities,['AUDIO']);
+  assert.equal(setup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName,'Charon');
+  assert.doesNotMatch(JSON.stringify(result.body),/Synthetic native|fixture/);
+});
+
+test('token refuses arbitrary tools and missing session prompt before sending anything upstream',async t=>{
+  const fetch=t.mock.method(globalThis,'fetch',async()=>{throw new Error('must not contact upstream')});
+  const invalid={systemInstruction:{parts:[{text:'test'}]},tools:[{functionDeclarations:[{name:'invalid',description:'unknown',parameters:{type:'OBJECT'}}]}]};
+  assert.equal((await mintLiveToken('fixture','invalid-context-test','Gacrux',invalid)).status,422);
+  assert.equal((await mintLiveToken('fixture','invalid-context-test','Gacrux',{tools:[]})).status,422);
+  assert.equal(fetch.mock.callCount(),0);
+});
