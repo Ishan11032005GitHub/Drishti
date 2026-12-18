@@ -1,5 +1,5 @@
 /* Experimental LivePortrait-derived visual renderer. No audio, microphone, text,
- * consultation or API access. Loaded after talking-face.js; neural by default; explicit legacy opt-out. */
+ * consultation or API access. Loaded after talking-face.js; live neural inference is an explicit diagnostic mode. */
 (function (root) {
   "use strict";
   const SIZE = 256;
@@ -54,7 +54,7 @@
   }
 
   function install(win) {
-    if (!win.DrishtiFace || new URLSearchParams(win.location.search).get("portrait") === "legacy") return;
+    if (!win.DrishtiFace || new URLSearchParams(win.location.search).get("portrait") !== "neural") return;
     const original = win.DrishtiFace;
     let current = null, serial = 0;
     const state = {mood:"listening",emotion:"neutral",open:0,wide:0,teeth:0};

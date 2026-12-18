@@ -35,10 +35,10 @@ test("explicit legacy switch keeps exact original renderer object",()=>{
   const api={stop(){}}; const w={DrishtiFace:api,location:{search:"?portrait=legacy"}};
   install(w); assert.equal(w.DrishtiFace,api);
 });
-test("default neural renderer keeps interface; missing worker is a still-photo fallback",async()=>{
+test("explicit neural mode keeps interface; missing worker is a still-photo fallback",async()=>{
   let stopped=0;
   const api={stop(){stopped++;},preload(){return "landmarks";}};
-  const w={DrishtiFace:api,location:{search:""},cancelAnimationFrame(){}};
+  const w={DrishtiFace:api,location:{search:"?portrait=neural"},cancelAnimationFrame(){}};
   install(w); assert.notEqual(w.DrishtiFace,api);assert.equal(w.DrishtiFace.preload(),"landmarks");
   for(const method of ["mount","stop","mood","emotion","level","viseme","_pose","_expr","_lips"])assert.equal(typeof w.DrishtiFace[method],"function");
   const img={style:{visibility:""}},host={dataset:{},isConnected:true,querySelector:()=>img};

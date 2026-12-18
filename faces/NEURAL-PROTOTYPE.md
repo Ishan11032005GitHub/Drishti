@@ -1,6 +1,6 @@
 # Experimental neural portrait renderer
 
-This is an experimental renderer, not a production quality claim. Normal video calls now use the neural renderer by default. Open the application and start an AI video call for Acharya Dev or
+This is an experimental renderer, not a production quality claim. Normal calls now use the faster pre-rendered neural atlas (see atlas/README.md). To test live model inference, open the application with ?portrait=neural and start an AI video call for Acharya Dev or
 Gauri in a WebGPU-capable desktop browser (Chrome/Edge). No API key is required.
 The existing source portraits are used; no user camera, audio, transcript,
 birth details or conversation state is sent to the neural model or its hosts.
@@ -30,7 +30,7 @@ numeric visual controls already exposed by the current call renderer.
   is selected for evaluation, not claimed equivalent to the full model.
 
 ## Acceptance checks
-1. Load the application without a query parameter: neural mode is enabled.
+1. Load the application with ?portrait=neural: live model inference is enabled.
 2. Start a call. While loading the still portrait is
    visible. Inspect the host element `#lvFace .avp`; its
    `data-portrait-renderer` should become `neural-active` after a model frame.

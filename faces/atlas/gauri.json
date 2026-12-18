@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "gauri",
+  "sourceSha256": "5820dd13580d4cf33ea97800a8f9f89a599de8e4871138f80ef83f5d212e595e",
+  "width": 768,
+  "height": 768,
+  "crop": {
+    "x": 149.5898985760101,
+    "y": 118.74428900320703,
+    "side": 466.3626028479798
+  },
+  "tile": 256,
+  "moods": [
+    "neutral",
+    "warm",
+    "bright",
+    "concerned",
+    "serious",
+    "curious"
+  ],
+  "columns": 7,
+  "modelSha256": "335f98b44e5fab3577b15c3ec53eddd39be228f072d98d7ce11232bcf1c42afd"
+}
