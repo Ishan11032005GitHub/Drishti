@@ -266,7 +266,7 @@ async function handleApi(req, res, url) {
   }
   if (req.method === "POST" && url.pathname === "/api/realtime/token") {
     const body = await readJson(req).catch(() => ({}));
-    const result = await require("./src/ai/live-token").mintLiveToken(config.geminiApiKey, req.socket.remoteAddress, body && body.voice);
+    const result = await require("./src/ai/live-token").mintLiveToken(config.geminiApiKey, req.socket.remoteAddress, body && body.voice, body && body.setup);
     return json(res, result.status, result.body);
   }
   if (

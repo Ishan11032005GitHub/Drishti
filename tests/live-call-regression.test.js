@@ -17,7 +17,7 @@ test('explicit human astrologer requests route without birth details, including 
 });
 
 function createHarness({worklet=false,aec=false,latency=0,config={}}={}) {
-  const dom = new Map(), sockets = [], buffers = [], frames = [], processors=[], worklets=[];
+  const dom = new Map(), sockets = [], buffers = [], frames = [], processors=[], worklets=[], requests=[];
   let clock=100000; class FakeDate extends Date {static now(){return clock}}
   function el() {
     return { style: {setProperty(){}}, dataset: {}, classList:{add(){},remove(){},toggle(){}},
@@ -50,7 +50,7 @@ function createHarness({worklet=false,aec=false,latency=0,config={}}={}) {
     document:{querySelector:elem,createElement:el,body:{appendChild(){}},documentElement:el(),addEventListener(){}},
     navigator:{mediaDevices:{getUserMedia:async()=>({getTracks:()=>tracks,getAudioTracks:()=>tracks})}},
     localStorage:{getItem(){return null},setItem(){},removeItem(){}},
-    fetch:async(url)=>({ok:true,json:async()=>String(url).includes('/token')?{token:'test',model:'models/gemini-4-live'}:{ok:true,source:'live',astrologers:[{name:'Test Directory Expert',url:'https://jeevaniti.com/pages/astrologer-test',specialities:['Career']}]}}),
+    fetch:async(url,options)=>{requests.push({url,options});return {ok:true,json:async()=>String(url).includes('/token')?{token:'test',model:'models/gemini-4-live',setupPolicy:'token-bound-context-v1'}:{ok:true,source:'live',astrologers:[{name:'Test Directory Expert',url:'https://jeevaniti.com/pages/astrologer-test',specialities:['Career']}]}}},
     WebSocket:WS, URL, AbortSignal, performance, Date:FakeDate, console, setTimeout, clearTimeout, setInterval, clearInterval,
     requestAnimationFrame(fn){frames.push(fn);return frames.length},cancelAnimationFrame(){},btoa,atob,TextDecoder
   };
@@ -58,7 +58,7 @@ function createHarness({worklet=false,aec=false,latency=0,config={}}={}) {
   const live=context.window.DrishtiLive;
   live.init({mode:'vedic',tools:{},...config});
   const wait=()=>new Promise(resolve=>setImmediate(resolve));
-  return {live,dom,sockets,buffers,face,fakeCtx,wait,tracks,processors,worklets,frame(){frames.shift()?.(performance.now())},advance(ms){clock+=ms;fakeCtx.currentTime+=ms/1000}};
+  return {live,dom,sockets,buffers,face,fakeCtx,wait,tracks,processors,worklets,requests,frame(){frames.shift()?.(performance.now())},advance(ms){clock+=ms;fakeCtx.currentTime+=ms/1000}};
 }
 
 test('voice/video setup requests input and output transcripts and omits unsupported affective dialog', () => {
@@ -266,6 +266,11 @@ test('both voice and video sessions receive active birth details and read fresh 
       const ws=await openCall(h,video),setup=ws.sent.find(x=>x.setup).setup;
       const sys=setup.systemInstruction.parts[0].text;
       for(const value of Object.values(profile))assert.ok(sys.includes(value),value);
+      const tokenBody=JSON.parse(h.requests.find(x=>String(x.url).includes('/api/realtime/token')).options.body);
+      assert.equal(tokenBody.setup.systemInstruction.parts[0].text,sys);
+      assert.equal(JSON.stringify(tokenBody.setup.tools),JSON.stringify(setup.tools));
+      assert.ok(tokenBody.setup.inputAudioTranscription);
+      assert.equal(tokenBody.setup.model,undefined);
       assert.match(sys,/CURRENT BIRTH CONTEXT/);
       assert.match(sys,/never ask again for fields already supplied/);
       assert.ok(setup.tools[0].functionDeclarations.some(x=>x.name==='get_birth_context'));
