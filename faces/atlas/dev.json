@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "dev",
+  "sourceSha256": "5ba18175a264b38dfd3f4ca7db0e0ea4738bc81baea816fbd88cfaee9282c0ad",
+  "width": 768,
+  "height": 768,
+  "crop": {
+    "x": 153.88133736274176,
+    "y": 113.48077615391924,
+    "side": 456.16692527451653
+  },
+  "tile": 256,
+  "moods": [
+    "neutral",
+    "warm",
+    "bright",
+    "concerned",
+    "serious",
+    "curious"
+  ],
+  "columns": 7,
+  "modelSha256": "335f98b44e5fab3577b15c3ec53eddd39be228f072d98d7ce11232bcf1c42afd"
+}
