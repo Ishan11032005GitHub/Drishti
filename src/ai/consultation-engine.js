@@ -137,15 +137,27 @@ async function withAstrologerSuggestions(plan,payload){
   try{
     if(!plan||!plan.answer||/\/pages\/astrologer-[a-z0-9-]+\)/.test(plan.answer))return plan;
     const topic=`${payload.message||''} ${DOMAIN_TOPIC[plan.lifeDomain]||DOMAIN_TOPIC.general}`;
-    const r=await Promise.race([require('./jeevaniti-catalog').recommend({topic,kind:'astrologer',limit:2}),new Promise(res=>setTimeout(()=>res(null),2500))]);
+    const r=await require('./jeevaniti-catalog').recommend({topic,kind:'astrologer',limit:2});
     const list=(r&&r.astrologers||[]).filter(a=>a&&a.name&&a.url);
     if(!list.length)return plan;
     const hinglish=/\b(?:kya|kaya|mera|mere|meri|hai|hoga|hogi|batao|kab|kaise|sb|sabse|mujhe|karun)\b/i.test(payload.message||'')||payload.language==='hinglish';
     const items=list.map(a=>`[${a.name}](${a.url})${a.specialities&&a.specialities.length?` (${a.specialities.slice(0,2).join(', ')})`:''}`).join(' · ');
-    const explicitlyAsked=/\b(?:human\s+)?astrologers?|jyotishi|consultant|recommend\s+(?:a\s+)?person|kisse\s+(?:baat|consult)\b/i.test(payload.message||'');
+    const explicitlyAsked=require('../../astrologer-intent').isRecommendation(payload.message);
     plan.answer=`${plan.answer.replace(/\n*\s*(?:Poori kundli ki gehri reading ke liye hamare verified astrologer se baat kar sakte hain:|For a full, one-to-one reading of your chart, a verified astrologer can go deeper:)\s*\[[^\]]+\]\([^)]+\)\s*$/,'')}\n\n**${explicitlyAsked?(hinglish?'Meri recommendation:':'My human-astrologer recommendation:'):(hinglish?'Is vishay ke liye suggested Jeevan Niti astrologer:':'Suggested Jeevan Niti astrologers for this:')}** ${items}`;
   }catch{}
   return plan;
 }
-async function createSemanticConsultationWithSuggestions(config,payload){return withAstrologerSuggestions(await createSemanticConsultation(config,payload),payload)}
-module.exports={_withAstrologerSuggestions:withAstrologerSuggestions,createSemanticConsultation:createSemanticConsultationWithSuggestions,ALLOWED_DOMAINS,RESPONSE_SCHEMA,compact,relevantChartKeys};
+async function directAstrologerRecommendation(payload){
+  const domain=payload.conversation?.activeDomain||'general';
+  const hinglish=/\b(?:kaun|kaunsa|kaunse|kisko|batao|chahiye|baat|kya|hai|mujhe)\b/i.test(payload.message||'')||payload.language==='hinglish'||/[\u0900-\u097f]/.test(payload.message||'');
+  const r=await require('./jeevaniti-catalog').recommend({topic:`${payload.message||''} ${DOMAIN_TOPIC[domain]||''}`,kind:'astrologer',limit:2});
+  const items=r.astrologers.map(a=>`- [${a.name}](${a.url})${a.specialities.length?' — '+a.specialities.slice(0,3).join(', '):''}`).join('\n');
+  const intro=r.astrologers.length?(hinglish?'Jeevan Niti par in human astrologers se baat kar sakte hain:':'Here are human astrologers from the Jeevan Niti directory:'):(hinglish?'Abhi directory mein koi available profile nahi mili.':'No active profiles were returned by the directory right now.');
+  const note=r.source==='live'?'':(hinglish?'Yeh saved directory hai; current availability booking page par check karein.':'These are saved directory entries; check the booking page for current availability.');
+  return {intent:'consultation',lifeDomain:domain,needsClarification:false,relevantCharts:[],relevantHouses:[],answer:`${intro}\n\n${items}\n\n${note} [${hinglish?'Sabhi astrologers dekhein':'Browse all astrologers'}](${r.astrologersPage})`,confidence:'medium',safetyNotes:[]};
+}
+async function createSemanticConsultationWithSuggestions(config,payload){
+  if(require('../../astrologer-intent').isRecommendation(payload.message))return directAstrologerRecommendation(payload);
+  return withAstrologerSuggestions(await createSemanticConsultation(config,payload),payload);
+}
+module.exports={directAstrologerRecommendation,_withAstrologerSuggestions:withAstrologerSuggestions,createSemanticConsultation:createSemanticConsultationWithSuggestions,ALLOWED_DOMAINS,RESPONSE_SCHEMA,compact,relevantChartKeys};
