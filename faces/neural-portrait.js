@@ -56,6 +56,7 @@
   function install(win) {
     if (!win.DrishtiFace || new URLSearchParams(win.location.search).get("portrait") !== "neural") return;
     const original = win.DrishtiFace;
+    win.DrishtiLegacyFace = original;
     let current = null, serial = 0;
     const state = {mood:"listening",emotion:"neutral",open:0,wide:0,teeth:0};
     function stop() {
