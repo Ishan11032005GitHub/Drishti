@@ -25,6 +25,12 @@ async function mintLiveToken(apiKey, ip, requestedVoice) {
         uses: 1,
         expireTime: new Date(now + 30 * 60 * 1000).toISOString(),
         newSessionExpireTime: new Date(now + 60 * 1000).toISOString(),
+        // With bidiGenerateContentSetup present, omitting fieldMask locks ALL
+        // setup fields, including unset systemInstruction and tools. Lock only
+        // the model and audio/voice generation configuration so the browser's
+        // per-consultation chart context, astrology tools and transcription
+        // settings are actually applied by Gemini Live.
+        fieldMask: 'model,generationConfig',
         bidiGenerateContentSetup: { model: `models/${MODEL}`, generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } }
       }),
       signal: AbortSignal.timeout(15000)
