@@ -286,3 +286,108 @@ test('both voice and video sessions receive active birth details and read fresh 
     }finally{h.live.end();active='native-1'}
   }
 });
+
+function repairMessages(ws) {return ws.sent.filter(x=>x.clientContent&&JSON.stringify(x).includes("Finish the caller's unanswered question NOW"))}
+function caller(ws,text) {ws.emit({serverContent:{inputTranscription:{text}}})}
+function transcript(ws,text,complete=false){ws.emit({serverContent:{outputTranscription:{text},...(complete?{turnComplete:true}:{})}})}
+function check(h,ms=1000){h.advance(ms);h.live._test.checkAnswer()}
+test('waiting phrases are not substantive answers, including Hindi and Hinglish; actual answers and clarification are accepted',()=>{
+  const f=createHarness().live._test.placeholderOnly;
+  for(const phrase of ["I'm getting that ready.", "Sure, let me check your chart.", "I am preparing your reading. One moment.", "I’ll tell you shortly.", "Main dekh rahi hoon.", "एक मिनट। मैं देख रही हूँ।","I am getting that ready for you."])assert.equal(f(phrase),true,phrase);
+  for(const phrase of ["Mercury Mahadasha is running.", "Let me check. Saturn rules your sixth house.", "What is your birth time?", "I could not calculate the chart because your birthplace is ambiguous.", "मैंने आपकी कुंडली देखी है। शनि दशा चल रही है।","You are in Saturn Antardasha until May."])assert.equal(f(phrase),false,phrase);
+});
+
+test('voice and video automatically resume a filler-only completed turn and speak the substantive continuation',async()=>{
+  for(const video of [false,true]){
+    const h=createHarness();try{
+      const ws=await openCall(h,video);
+      caller(ws,'What can you tell me about my career?');
+      transcript(ws,"I'm getting that ready.");
+      output(ws,audioChunk(.2));ws.emit({serverContent:{turnComplete:true}});
+      check(h,1000);assert.equal(repairMessages(ws).length,0,'do not interrupt audible filler');
+      h.buffers.at(-1).onended();check(h,1000);
+      assert.equal(repairMessages(ws).length,1);
+      assert.match(JSON.stringify(repairMessages(ws)[0]),/What can you tell me about my career/);
+      transcript(ws,'I need your exact date of birth to calculate that.');
+      output(ws,audioChunk(.2));ws.emit({serverContent:{turnComplete:true}});
+      h.buffers.at(-1).onended();check(h,1000);
+      check(h,12000);assert.equal(repairMessages(ws).length,1);
+    }finally{h.live.end()}
+  }
+});
+
+test('a lost post-tool answer is repaired using the actual structured result, not a repeat request',async()=>{
+  for(const video of [false,true]){
+    let release;const h=createHarness({config:{tools:{get_dasha:()=>new Promise(r=>{release=r})}}});
+    try{
+      const ws=await openCall(h,video);
+      caller(ws,'Which Dasha am I running?');
+      transcript(ws,"Let me check your chart.");
+      output(ws,audioChunk(.1));
+      ws.emit({toolCall:{functionCalls:[{id:'d1',name:'get_dasha',args:{date:'2026-12-18'}}]}});
+      ws.emit({serverContent:{turnComplete:true}});
+      h.buffers.at(-1).onended();await h.wait();
+      check(h,12000);assert.equal(repairMessages(ws).length,0,'do not re-prompt while the tool is pending');
+      release({mahadasha:{lord:'Mercury',start:'2020-01-01',end:'2037-01-01'},antardasha:{lord:'Saturn'}});
+      await h.wait();await h.wait();
+      const result=ws.sent.findLast(x=>x.toolResponse).toolResponse.functionResponses[0].response.result;
+      assert.equal(result.mahadasha.lord,'Mercury');
+      check(h,4000);assert.equal(repairMessages(ws).length,0,'allow normal post-tool generation');
+      check(h,5100);
+      assert.equal(repairMessages(ws).length,1);
+      const message=JSON.stringify(repairMessages(ws)[0]);
+      assert.match(message,/Mercury/);assert.match(message,/2037-01-01/);assert.match(message,/Saturn/);
+      transcript(ws,'Your Mercury Mahadasha runs until January 2037 and Saturn Antardasha is active.',true);
+      check(h,1000);check(h,12000);assert.equal(repairMessages(ws).length,1);
+    }finally{h.live.end()}
+  }
+});
+
+test('a normal post-tool spoken answer does not trigger recovery',async()=>{
+  const h=createHarness({config:{tools:{get_dasha:async()=>({mahadasha:{lord:'Mercury'}})}}});
+  try{
+    const ws=await openCall(h,false);caller(ws,'What is my Mahadasha?');
+    ws.emit({toolCall:{functionCalls:[{id:'d1',name:'get_dasha',args:{}}]}});await h.wait();await h.wait();
+    transcript(ws,'Your Mercury Mahadasha is running.');output(ws,audioChunk(.2));
+    ws.emit({serverContent:{generationComplete:true,turnComplete:true}});
+    h.buffers.at(-1).onended();check(h,1000);check(h,12000);
+    assert.equal(repairMessages(ws).length,0);
+  }finally{h.live.end()}
+});
+
+test('watchdog handles no provider completion but does not repeat the correction indefinitely',async()=>{
+  const h=createHarness();try{
+    const ws=await openCall(h,false);caller(ws,'What is the ascendant?');
+    transcript(ws,'One moment.');
+    check(h,9100);assert.equal(repairMessages(ws).length,1);
+    transcript(ws,"I'm getting that ready.",true);
+    check(h,1000);check(h,12000);
+    assert.equal(repairMessages(ws).length,1);
+    assert.match(h.dom.get('#lvErr').textContent,/did not finish its answer/);
+    caller(ws,'What is the Moon sign?');transcript(ws,'Pisces.',true);
+    check(h,1000);assert.equal(h.dom.get('#lvErr').hidden,true);assert.equal(repairMessages(ws).length,1);
+  }finally{h.live.end()}
+});
+
+test('interruption cancels stale follow-through; cancelled tool results never reach the next caller turn',async()=>{
+  let release;const h=createHarness({config:{tools:{get_dasha:()=>new Promise(r=>{release=r})}}});try{
+    const ws=await openCall(h,false);caller(ws,'What is my Mahadasha?');transcript(ws,'Let me check.');
+    ws.emit({toolCall:{functionCalls:[{id:'cancel-me',name:'get_dasha',args:{}}]}});await h.wait();
+    ws.emit({serverContent:{interrupted:true,inputTranscription:{text:'Actually, how are you?'}}});
+    release({mahadasha:{lord:'Saturn'}});await h.wait();await h.wait();
+    transcript(ws,'I am well, thank you.',true);check(h,1000);check(h,12000);
+    assert.equal(ws.sent.filter(x=>x.toolResponse&&JSON.stringify(x).includes('cancel-me')).length,0);
+    assert.equal(repairMessages(ws).length,0);
+  }finally{h.live.end()}
+});
+
+test('large function results remain structured JSON and preserve core dasha and transit facts',()=>{
+  const h=createHarness(), compact=h.live._test.compactToolResult;
+  const result={predictionEvidence:{dashaLevels:[{lord:'Mercury',start:'2020-01-01'}],sources:[{title:'Parashara'}]},stellarEvidence:'x'.repeat(30000),dasha:{mahadasha:{lord:'Mercury'}},events:Array.from({length:60},(_,i)=>({planet:'Jupiter',atLocal:'2027-01-'+i}))};
+  const value=compact(result);
+  assert.equal(typeof value,'object');assert.equal(value.dasha.mahadasha.lord,'Mercury');
+  assert.equal(value.predictionEvidence.dashaLevels[0].start,'2020-01-01');
+  assert.equal(value.events[0].planet,'Jupiter');
+  assert.equal(value.events.length,60);
+  assert.equal(result.events.length,60);
+});
