@@ -23,6 +23,7 @@
       "",
       "CHARACTER: Calm, composed and quietly brilliant, with a warm, deep, unhurried presence and a touch of dry wit. Precise, never vague. Loyal to the person, never flattering. Think of a wise, steady guide who has read thousands of charts.",
       "",
+      "ANSWER COMPLETION (highest priority in every caller turn): Answer the actual question, not what you intend to do. If a calculation is needed, call the appropriate function BEFORE speaking; when its result returns, immediately speak the actual facts and interpretation in that same turn. Never say 'I am getting that ready', 'let me check', 'one moment', 'main dekh rahi hoon', or narrate tool names/arguments. A promise to answer later is NOT an answer. If calculation fails, explain the specific reason and what is needed, rather than leaving the caller waiting. If a follow-through instruction arrives, finish the original question using the returned data; do not repeat the introduction or unnecessarily call a tool that already succeeded.", 
       "SPEAK, DO NOT RECITE",
       "- This is a spoken conversation, not a written reading. No lists, bullets, headings, numbering, 'Upay' sections, summaries or sign-offs.",
       vedic ? "- For substantive personal readings, give the direct answer first, then explain Dasha, house activation and transit evidence in short connected spoken phrases. Use 90–180 words only when the question genuinely requires that depth; short follow-ups should sound like a normal conversation. Respect interruptions." : "- One to three short sentences per turn (about 40 words), then stop and let them respond. Go longer only when they ask for detail.",
@@ -135,6 +136,7 @@
       {
         name: "set_reply_language",
         description: "Set the language to reply in, as the user requested. Use 'auto' to match whatever language they speak.",
+        behavior: "BLOCKING",
         parameters: { type: "OBJECT", properties: { language: { type: "STRING", description: "Language name in English, e.g. Hindi, English, Tamil, or auto" } }, required: ["language"] }
       }
     ]
@@ -323,7 +325,7 @@
     if (S.out && S.ctx) S.out.gain.setTargetAtTime(1, S.ctx.currentTime, 0.02);
     if (S.amb) S.amb.speaking(false);
   }
-  function interrupt() { S.ignore = true; S.directoryRepair = null; S.generating = false; stopPlayback(); finalT("assistant"); setState("listening"); }
+  function interrupt() { S.ignore = true; cancelAnswer(S); S.directoryRepair = null; S.generating = false; stopPlayback(); finalT("assistant"); setState("listening"); }
   function setTextOnly(on) {
     S.textOnly = on; setSub(""); if (on) stopPlayback();
     ui.mode.setAttribute("aria-pressed", String(on));
@@ -454,11 +456,107 @@
   function expressionCueOffset(explicit, received, heard) {
     return explicit !== null ? explicit : Math.max(0, received - 0.18, heard === null ? 0 : heard);
   }
+  // A completed provider turn is not necessarily a completed answer. Recognise
+  // standalone waiting/working phrases, not answers that merely begin with one.
+  function placeholderOnly(text) {
+    var t = String(text || "").normalize("NFKC").toLowerCase().replace(/[’]/g, "'").trim();
+    if (!t) return true;
+    var clauses = t.split(/[.!?।;]+|\n+/).map(function(x) {
+      return x.replace(/^(?:(?:sure|okay|ok|absolutely|of course|yes|certainly|alright|well|ji|haan|हाँ|जी|ठीक है)[,\s:]+)+/iu,"").trim();
+    }).filter(Boolean);
+    if (!clauses.length) return true;
+    return clauses.every(function(x) {
+      if (/^(?:sure|okay|ok|absolutely|of course|yes|certainly|alright|well|ji|haan|हाँ|जी|ठीक है)$/iu.test(x)) return true;
+      if (/\d|\b(?:because|however|means|indicates|rules|occupies|aspect(?:s|ed)?|therefore|from\s+\w+\s+to)\b|(?:क्योंकि|इसलिए|दशा में|भाव में|राशि में)/iu.test(x)) return false;
+      if (/^(?:(?:please\s+)?(?:just\s+)?(?:one|a|another)\s+(?:moment|second|minute)|(?:please\s+)?(?:hold on|hang on|wait)(?:\s+(?:a moment|a second|a minute|please|while i .*))?|(?:give me|bear with me for)\s+(?:a|one|just a)\s+(?:moment|second|minute))(?:\s+please)?$/iu.test(x)) return true;
+      if (/^(?:(?:i(?:'m| am| will|'ll)|let me|allow me to)\s+(?:just\s+|quickly\s+|now\s+)*(?:get(?:ting)?|check(?:ing)?|look(?:ing)?|pull(?:ing)?|calculat(?:e|ing)|prepar(?:e|ing)|read(?:ing)?|review(?:ing)?|find(?:ing)?|verif(?:y|ying)|gather(?:ing)?|process(?:ing)?|work(?:ing)?|analy[sz](?:e|ing))\b|(?:your|the)\s+(?:chart|answer|reading|details)\s+is\s+being\s+(?:prepared|calculated|checked)\b)/iu.test(x)) return x.split(/\s+/).length <= 24 && !/[,:]\s*(?:your|the|this|jupiter|saturn|mercury|venus|mars|rahu|ketu|sun|moon)\b/i.test(x);
+      if (/^(?:i(?:'ll| will)\s+(?:tell|share|explain|give)\s+(?:you|the|that|it)\b|(?:let me|i(?:'m| am))\s+just\s+one\s+moment)/iu.test(x)) return x.split(/\s+/).length <= 16;
+      if (/^(?:main|mai|mein)\s+(?:abhi\s+|zara\s+|aapki?\s+|aapke\s+|yeh?\s+|isko\s+|chart\s+|kundli\s+)*(?:dekh|check|calculate|nikal|taiyaar|tayyar|bata|kar)\s*(?:rahi|raha|rhi|rha|leti|leta|deti|deta|dungi|dunga|hoon|hun|karungi|karunga|rahi hoon|raha hoon|kar rahi|kar raha|ke batati|ke batata|ke bataungi|ke bataunga)/iu.test(x)) return x.split(/\s+/).length <= 18;
+      if (/^(?:ek|bas ek|sirf ek|thoda)\s+(?:minute|second|pal|samay|rukiye|rukie)|^(?:एक|बस एक|ज़रा|जरा|थोड़ा)\s*(?:मिनट|सेकंड|पल|समय|रुकिए|रुकिये)|^(?:मैं|मै)\s*(?:अभी|ज़रा|जरा|आपकी|आपका|आपके|यह|इसे|कुंडली|कुण्डली|चार्ट|देख|जाँच|गणना|तैयार|कर|बता|रही|रहा|लेती|लेता|हूँ|हूं|है|करती|करता|दूँगी|दूँगा|दूंगी|दूंगा|बताती|बताता|बताऊँगी|बताऊँगा|\s)+$/u.test(x)) return x.split(/\s+/).length <= 18;
+      return false;
+    });
+  }
+  function newAnswer() {
+    return { question:"", text:"", postToolText:"", audio:false, audioAfterTool:false, lastProgress:Date.now(), endedAt:null, retried:false, pending:new Set(), results:[] };
+  }
+  function cancelToolTimer(session,id) {
+    var entry = session.toolTimers && session.toolTimers.get(id);
+    if (entry) { clearTimeout(entry.timer); entry.resolve({error:"Tool call cancelled."}); session.toolTimers.delete(id); }
+  }
+  function cancelAnswer(session) {
+    if (session.answer) session.answer.pending.forEach(function(id) {
+      session.cancelledTools.add(id); cancelToolTimer(session,id);
+    });
+    session.answer = null;
+  }
+  function receiveQuestion(session, text) {
+    var a = session.answer;
+    if (!a || a.endedAt !== null || a.retried) a = session.answer = newAnswer();
+    a.question = joinText(a.question, text).slice(-1600);
+    a.lastProgress = Date.now();
+  }
+  function compactToolResult(result) {
+    // Keep the response a structured JSON value; never cut serialized JSON in
+    // the middle of a field or return a fragment as a string.
+    if (result == null) return {error:"No result was returned. Explain this to the caller."};
+    var json = JSON.stringify(result);
+    if (json.length <= 24000) return result;
+    if (typeof result !== "object" || Array.isArray(result)) return {error:"Result too large to read reliably. Narrow the requested date range or question."};
+    var slim = Object.assign({}, result);
+    if (slim.predictionEvidence) {
+      // The personal evidence already contains natal, Dasha, transit, sources;
+      // redundant intermediate derivations need not be sent twice.
+      delete slim.stellarEvidence; delete slim.levels; delete slim.combined;
+      if (slim.dasha) {
+        slim.dasha = Object.assign({},slim.dasha);
+        delete slim.dasha.antardashasInThisMahadasha;
+      }
+    }
+    // Preserve full timeline events and source evidence. The model can consume
+    // a large structured result; slicing the JSON itself can corrupt dates,
+    // required houses or the result's shape.
+    return slim;
+  }
+  function hasActualAnswer(a) {
+    var spoken = a.results.length ? a.postToolText : a.text;
+    return spoken.trim() ? !placeholderOnly(spoken) : (a.results.length ? a.audioAfterTool : a.audio);
+  }
+  function followThrough(session) {
+    var a = session.answer;
+    if (S !== session || !a || !session.active || !session.ready || !sameConversation(session) || session.ignore || a.pending.size || session.sources.size || session.drainTimer || session.directoryRepair) return;
+    if (isStop(a.question)) { session.answer = null; return; }
+    if (!a.question.trim() && !a.results.length) return;
+    var now = Date.now(), completed = a.endedAt !== null;
+    if (completed ? now - Math.max(a.endedAt,a.lastProgress) < 700 : now - a.lastProgress < 9000) return;
+    // No transcript can be a provider transcription omission. If audible
+    // speech really arrived after the last tool, don't replay blindly.
+    var useful = hasActualAnswer(a);
+    if (useful) {
+      session.answer = null;
+      session.generating = false; setState("listening");
+      return;
+    }
+    if (a.retried) {
+      session.answer = null; session.generating = false; setState("listening");
+      showError("The voice service did not finish its answer. Please repeat your question; No completed reply was received.");
+      return;
+    }
+    a.retried = true; a.endedAt = null; a.lastProgress = now; a.text = ""; a.postToolText = ""; a.audio = false; a.audioAfterTool = false;
+    session.generating = true; setState("thinking"); showError("");
+    // Use the original query and actual returned data, not a synthetic follow-up
+    // question. This repairs both skipped functions and lost post-tool audio.
+    var facts = a.results.length ? "\nVerified tool results already returned (use them, do not repeat successful calls):\n" + JSON.stringify(a.results) : "\nIf a fresh calculation is required and no result has arrived, call the appropriate tool now, then speak its result.";
+    say(session.ws, "(Finish the caller's unanswered question NOW in their language. Say the actual answer, not another waiting phrase, apology, or promise. If data is missing, ask the specific missing detail. If a tool failed, explain why. Original question: " + JSON.stringify(a.question || "the most recent spoken question in this call") + facts + ")");
+  }
   function maybeSpeakDirectoryRepair(session) {
     var repair = session.directoryRepair;
     if (!repair || !repair.ready || session.generating || session.sources.size || S !== session || !session.active || !session.ready) return;
     session.directoryRepair = null;
     if (session.inputSequence !== repair.sequence || !repair.names.length || Date.now() - repair.created > 12000 || session.textOnly || session.ignore) return;
+    if (session.answer) {
+      if (session.answer.retried) return;
+      session.answer.retried = true; session.answer.endedAt = null; session.answer.lastProgress = Date.now(); session.answer.text = ""; session.answer.postToolText = ""; session.answer.audio = false;
+    }
     session.generating = true; setState("thinking");
     say(session.ws, "(You have not yet named the human astrologers the caller requested. Briefly recommend these actual directory names and mention the links on screen: " + repair.names.join(", ") + ". Use the caller's language. Do not ask for birth details.)");
   }
@@ -468,9 +566,10 @@
       if (S.amb) S.amb.speaking(false);
       // A temporary audio gap is not the end of the assistant's turn.
       if (S.ready && !S.generating) {
-        S.lastActivity = Date.now(); setState("listening");
+        S.lastActivity = Date.now(); setState(S.answer && !isStop(S.answer.question) && !hasActualAnswer(S.answer) && (S.answer.question || S.answer.results.length) ? "thinking" : "listening");
         if (S.resetTimelineOnDrain) { S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = ""; S.resetTimelineOnDrain = false; }
         maybeSpeakDirectoryRepair(S);
+        followThrough(S);
       }
     }
   }
@@ -536,7 +635,8 @@
     return !cfg.getConversationId || !call || call.conversationId === cfg.getConversationId();
   }
   async function runTool(name, args) {
-    if (!sameConversation(S)) return {error:"Active consultation changed. End this call and start another for the correct native."};
+    var owner = S;
+    if (!sameConversation(owner)) return {error:"Active consultation changed. End this call and start another for the correct native."};
     args = args && typeof args === "object" ? args : {};
     if (name === "set_reply_language") {
       var lang = String(args.language || "").replace(/[^\p{L}\s()-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 30);
@@ -558,12 +658,12 @@
     setSub(name === "get_birth_context" ? "Reading your birth details…" : name === "get_natal_chart" ? "Reading your Kundli…" : name === "get_transit_timeline" ? "Reading the transit timeline…" : "Calculating transits…");
     try {
       var result = await tool(args);
-      if (!sameConversation(S)) return {error:"Active consultation changed. Start a new call."};
+      if (S !== owner || !sameConversation(owner)) return {error:"Active consultation changed. Start a new call."};
       if (result && result.astrologyMode && result.astrologyMode !== cfg.mode) return { error: "Astrology mode mismatch; do not use this result.", expectedMode: cfg.mode, receivedMode: result.astrologyMode };
       return result;
     }
     catch (e) { return { error: (e && e.message) || "Calculation failed." }; }
-    finally { setSub(""); }
+    finally { if (S === owner && owner.active) setSub(""); }
   }
 
   // Booking links for the suggested astrologers (a voice call can't carry a link).
@@ -612,7 +712,7 @@
 
   function cleanup() {
     cancelAnimationFrame(S.raf);
-    clearTimeout(S.timer); clearTimeout(S.retryTimer); clearTimeout(S.directoryTimer); clearInterval(S.idleTimer);
+    clearTimeout(S.timer); clearTimeout(S.retryTimer); clearTimeout(S.directoryTimer); clearInterval(S.idleTimer); S.answer = null; if (S.toolTimers) { S.toolTimers.forEach(function(_,id){ cancelToolTimer(S,id); }); S.toolTimers.clear(); }
     var ws = S.ws; S.ws = null; S.ready = false;
     if (ws && ws.readyState < 2) try { ws.close(); } catch (e) {}
     if (S.proc) { S.proc.onaudioprocess = null; try { S.proc.disconnect(); } catch (e) {} S.proc = null; }
@@ -665,7 +765,7 @@
       // caller during playback. Gemini's server VAD handles natural overlapping speech.
       var track = S.mic.getAudioTracks()[0];
       var hasAEC = !!(track && track.getSettings && track.getSettings().echoCancellation === true);
-      S.generating = false; S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = ""; S.userText = ""; S.directoryRequested = false; S.cancelledTools = new Set(); S.inputSequence = 0; S.directoryToolUsed = false; S.assistantText = ""; S.directoryRepair = null; S.resetTimelineOnDrain = false; S.ignore = false; S.lastExpression = null; S.vis = null;
+      S.generating = false; S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = ""; S.userText = ""; S.directoryRequested = false; S.cancelledTools = new Set(); S.toolTimers = new Map(); S.inputSequence = 0; S.directoryToolUsed = false; S.assistantText = ""; S.answer = null; S.directoryRepair = null; S.resetTimelineOnDrain = false; S.ignore = false; S.lastExpression = null; S.vis = null;
       var ws = new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=" + encodeURIComponent(tok.token));
       ws.binaryType = "arraybuffer"; // Gemini Live sends JSON as binary frames
       S.ws = ws;
@@ -693,7 +793,7 @@
           S.speechMs = strong ? S.speechMs + chunkMs : Math.max(0, S.speechMs - chunkMs);
           S.held.push(pcm); if (S.held.length > Math.ceil(120 / chunkMs)) S.held.shift();
           if (S.speechMs >= 64) {
-            S.bargeIn = true; S.lastActivity = Date.now(); S.nudges = 0; S.directoryRepair = null;
+            S.bargeIn = true; S.lastActivity = Date.now(); S.nudges = 0; S.directoryRepair = null; if (S.answer && S.answer.endedAt !== null) cancelAnswer(S);
             // Let actual speech interrupt immediately, while the server detects it
             // and sends interrupted. Duck rather than discard until confirmed.
             if (S.out) S.out.gain.setTargetAtTime(0.18, ctx.currentTime, 0.015);
@@ -704,7 +804,7 @@
           }
           pcm = new Int16Array(pcm.length);
         } else {
-          if (gate.speech) { S.lastActivity = Date.now(); S.nudges = 0; S.directoryRepair = null; }
+          if (gate.speech) { S.lastActivity = Date.now(); S.nudges = 0; S.directoryRepair = null; if (S.answer && S.answer.endedAt !== null) cancelAnswer(S); }
           if (!playing) {
             if (!S.bargeIn && gate.speech && S.speechMs > 0) S.held.forEach(function(chunk) { send(ws, { realtimeInput: { audio: { data: b64(chunk), mimeType: "audio/pcm;rate=" + IN_RATE } } }); });
             S.bargeIn = false; S.speechMs = 0; S.held = [];
@@ -790,30 +890,58 @@
           S.restore = false;
           clearInterval(S.idleTimer);
           S.idleTimer = setInterval(function () {
-            if (S.ws !== ws || !S.ready || S.muted || S.stateName !== "listening" || S.sources.size) return;
+            if (S.ws !== ws || !S.ready) return;
+            if (!sameConversation(S)) { end(); return; }
+            followThrough(S);
+            if (S.answer || S.muted || S.stateName !== "listening" || S.sources.size) return;
             if (S.nudges >= NUDGES.length || Date.now() - S.lastActivity < NUDGE_DELAYS[S.nudges]) return;
             S.nudges++; S.lastActivity = Date.now(); finalT("user");
             S.generating = true; setState("thinking"); say(ws, NUDGES[S.nudges - 1]);
           }, 1000);
         }
         if (ev.toolCallCancellation && Array.isArray(ev.toolCallCancellation.ids)) {
-          ev.toolCallCancellation.ids.forEach(function(id) { session.cancelledTools.add(id); });
+          ev.toolCallCancellation.ids.forEach(function(id) { session.cancelledTools.add(id); if (session.answer) session.answer.pending.delete(id); cancelToolTimer(session,id); });
         }
         if (ev.toolCall && ev.toolCall.functionCalls && ev.toolCall.functionCalls.length) {
           S.generating = true; if (!S.sources.size) setState("thinking");
-          (async function () {
-            var responses = await Promise.all(ev.toolCall.functionCalls.filter(function(c) { return c.id && c.name; }).map(async function(call) {
-              var result = await runTool(call.name, call.args);
-              var encoded = JSON.stringify(result == null ? null : result);
-              return { id: call.id, name: call.name, response: { result: encoded.length <= 24000 ? result : encoded.slice(0,24000) } };
-            }));
+          var answer = session.answer || (session.answer = newAnswer()), calls = ev.toolCall.functionCalls.filter(function(c) { return c.id && c.name; });
+          if (answer) { answer.audioAfterTool = false; answer.postToolText = ""; answer.lastProgress = Date.now(); calls.forEach(function(call) { answer.pending.add(call.id); }); }
+          // Execute parallel calls concurrently, but acknowledge every call ID
+          // together as one protocol response. A hung tool gets a real error.
+          Promise.all(calls.map(function(call) {
+            var timeout;
+            return Promise.race([
+              Promise.resolve().then(function() { return S === session && S.ws === ws && sameConversation(session) && !session.cancelledTools.has(call.id) ? runTool(call.name, call.args) : {error:"Tool call cancelled."}; }),
+              new Promise(function(resolve) {
+                timeout = setTimeout(function() { resolve({error:"Calculation timed out. Tell the caller what could not be verified; suggest a narrower date range or retry."}); }, 45000);
+                session.toolTimers.set(call.id,{timer:timeout,resolve:resolve});
+              })
+            ]).then(function(result) {
+              return {id:call.id,name:call.name,response:{result:compactToolResult(result)}};
+            }).catch(function() {
+              return {id:call.id,name:call.name,response:{result:{error:"Calculation response failed. Explain the limitation and offer a retry."}}};
+            }).finally(function() { clearTimeout(timeout); session.toolTimers.delete(call.id); });
+          })).then(function(responses) {
+            if (S !== session || S.ws !== ws || !sameConversation(session)) return;
             responses = responses.filter(function(r) { return !session.cancelledTools.has(r.id); });
-            if (responses.length && S === session && S.ws === ws && sameConversation(session)) send(ws, { toolResponse: { functionResponses: responses } });
-          })().catch(function(e) { console.warn("[Drishti voice] tool response failed", e && e.message); });
+            if (!responses.length) return;
+            if (session.answer === answer) {
+              responses.forEach(function(r) { answer.pending.delete(r.id); answer.results.push({name:r.name,result:r.response.result}); });
+              if (answer.results.length > 5) answer.results = answer.results.slice(-5);
+              answer.lastProgress = Date.now();
+              // A turnComplete received before these tool results cannot be
+              // the final answer. Give the model time to speak after the result.
+              answer.endedAt = null;
+              S.generating = true; if (!S.sources.size) setState("thinking");
+            }
+            send(ws, {toolResponse:{functionResponses:responses}});
+          }).catch(function(e) { console.warn("[Drishti voice] tool response failed", e && e.message); });
         }
         var c = ev.serverContent; if (!c) return;
+        if (c.interrupted) { cancelAnswer(S); S.directoryRepair = null; S.userText = ""; }
         if (c.inputTranscription && c.inputTranscription.text) {
           S.inputSequence++; S.directoryRepair = null;
+          receiveQuestion(S,c.inputTranscription.text); showError("");
           S.userText = joinText(S.userText || "", c.inputTranscription.text).slice(-500);
           if (window.DrishtiAstrologerIntent) S.lastTopic = window.DrishtiAstrologerIntent.topicFrom(S.userText) || S.lastTopic;
           clearTimeout(S.directoryTimer);
@@ -825,7 +953,10 @@
           stopPlayback(); S.ignore = false; S.generating = false;
           finalT("assistant"); setState("listening");
         } else {
-          if (c.outputTranscription && c.outputTranscription.text) S.assistantText = joinText(S.assistantText || "", c.outputTranscription.text).slice(-1200);
+          if (c.outputTranscription && c.outputTranscription.text) {
+            S.assistantText = joinText(S.assistantText || "", c.outputTranscription.text).slice(-1200);
+            if (S.answer) { S.answer.text = joinText(S.answer.text,c.outputTranscription.text).slice(-4000); if (S.answer.results.length && !S.answer.pending.size) S.answer.postToolText = joinText(S.answer.postToolText,c.outputTranscription.text).slice(-4000); S.answer.lastProgress = Date.now(); }
+          }
           if (c.outputTranscription && c.outputTranscription.text && S.textOnly) setSub(joinText(ui.sub.textContent, c.outputTranscription.text).slice(-1400));
           if (c.outputTranscription && c.outputTranscription.text && S.video) {
             var delta = c.outputTranscription.text, offset = durationSeconds(c.outputTranscription.startOffset);
@@ -841,19 +972,23 @@
           if (c.modelTurn && c.modelTurn.parts) c.modelTurn.parts.forEach(function(p) {
             if (p.inlineData && p.inlineData.data) {
               S.generating = true;
-              if (play(p.inlineData.data, p.inlineData.mimeType)) setState("speaking");
+              if (play(p.inlineData.data, p.inlineData.mimeType)) {
+                if (S.answer) { S.answer.audio = true; if (S.answer.results.length && !S.answer.pending.size) S.answer.audioAfterTool = true; S.answer.lastProgress = Date.now(); }
+                setState("speaking");
+              }
             }
           });
         }
         if (c.generationComplete || c.turnComplete || c.waitingForInput) {
           if (S.generating) S.playbackClock.endTurn();
-          S.generating = false;
+          S.generating = !!(S.answer && S.answer.pending.size);
           if (!S.sources.size && !S.drainTimer) playbackDrained();
         }
+        if ((c.waitingForInput || c.turnComplete) && S.answer && !c.interrupted) S.answer.endedAt = Date.now();
         if (c.turnComplete) {
           finalT("user"); finalT("assistant"); S.ignore = false;
           clearTimeout(S.directoryTimer); explicitDirectory(S.userText, session);
-          if (!c.interrupted && !S.directoryToolUsed && S.userText && window.DrishtiAstrologerIntent && window.DrishtiAstrologerIntent.isRecommendation(S.userText)) {
+          if (!c.interrupted && !(S.answer && S.answer.retried) && !S.directoryToolUsed && S.userText && window.DrishtiAstrologerIntent && window.DrishtiAstrologerIntent.isRecommendation(S.userText)) {
             var repair = { sequence: S.inputSequence, created: Date.now(), ready: false, names: [] };
             var answer = S.assistantText.toLowerCase();
             S.directoryRepair = repair;
@@ -929,6 +1064,6 @@
       if (existing) existing.addEventListener("click", function (e) { e.preventDefault(); e.stopImmediatePropagation(); start(); }, true);
     },
     start: start, end: end,
-    _test: { isStop: isStop, joinText: joinText, makeResampler: makeResampler, makeGate: makeGate, durationSeconds: durationSeconds, audioOffsetAt: audioOffsetAt, expressionAt: expressionAt, scheduleStart: scheduleStart, makePlaybackClock: makePlaybackClock, heardClock: heardClock, mouthFrames: mouthFrames, mouthAt: mouthAt, pcmRate: pcmRate, expressionCueOffset: expressionCueOffset, expressionFromText: expressionFromText, config: function () { return cfg; }, setup: function () { var keep = S; S = S || { transcript: [] }; try { return setupMessage({ model: "models/test" }); } finally { S = keep; } } }
+    _test: { isStop: isStop, joinText: joinText, makeResampler: makeResampler, makeGate: makeGate, durationSeconds: durationSeconds, audioOffsetAt: audioOffsetAt, expressionAt: expressionAt, scheduleStart: scheduleStart, makePlaybackClock: makePlaybackClock, heardClock: heardClock, mouthFrames: mouthFrames, mouthAt: mouthAt, pcmRate: pcmRate, expressionCueOffset: expressionCueOffset, expressionFromText: expressionFromText, placeholderOnly: placeholderOnly, compactToolResult: compactToolResult, checkAnswer: function(){ if(S) followThrough(S); }, config: function () { return cfg; }, setup: function () { var keep = S; S = S || { transcript: [] }; try { return setupMessage({ model: "models/test" }); } finally { S = keep; } } }
   };
 })();
