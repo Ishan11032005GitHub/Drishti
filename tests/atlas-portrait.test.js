@@ -48,7 +48,7 @@ test("atlas default is isolated to renderer script; no new audio processing",()=
   const code=fs.readFileSync(path.join(__dirname,"../faces/atlas-portrait.js"),"utf8");
   assert.doesNotMatch(code,/getUserMedia|AudioContext|WebSocket|speechSynthesis|\/api\//);
   const page=fs.readFileSync(path.join(__dirname,"../index.html"),"utf8");
-  assert.match(page,/faces\/atlas-portrait\.js\?v=6/);
+  assert.match(page,/faces\/atlas-portrait\.js\?v=7/);
 });
 test("default renderer loads atlas, responds to live visemes, draws frames, stops cleanly",async()=>{
   const fs=require("node:fs");const data=JSON.parse(fs.readFileSync(path.join(__dirname,"../faces/atlas/dev.json")));

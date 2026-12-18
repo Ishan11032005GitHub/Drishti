@@ -1,5 +1,5 @@
-/* Precomputed neural portrait renderer. No per-frame model inference, pixel
- * deformation, audio access, or voice generation. Uses existing visual signals. */
+/* Precomputed neural portrait renderer. No audio access or voice generation.
+ * Locally articulate the atlas using timestamped phoneme-group controls. Uses existing visual signals. */
 (function(root){
   "use strict";
   const SIZE=256, MOODS=["neutral","warm","bright","concerned","serious","curious"], COLS=7;
@@ -72,14 +72,75 @@
       remove(){observer?.disconnect();layer.remove();img.style.transform=transform;}
     };
   }
+  // The six atlas poses alone have nearly identical widths. Deform only the
+  // lip region of the current expression. Bilinear sampling, feathered at the
+  // cheeks, keeps the rest of the face and the beard anchored.
+  function lipSurface(context,meta,mouth){
+    const scale=SIZE/meta.crop.side;
+    const cx=Math.round((mouth.cx*meta.width-meta.crop.x)*scale);
+    const cy=Math.round((mouth.lipY*meta.height-meta.crop.y)*scale);
+    const r=mouth.halfW*meta.width*scale;
+    const W=112,H=76,left=cx-W/2,top=cy-H/2;
+    const out=context.createImageData(W,H);
+    const dev=meta.id==="dev";
+    const points=[];
+    for(let j=1;j<H-1;j++)for(let i=1;i<W-1;i++){
+      const x=i-W/2,y=j-H/2;
+      const d=(x/(r*1.65))**2+(y/(r*1.04))**2;
+      if(d>=1)continue;
+      const a=clamp((1-d)/.70);
+      points.push({x,y,i,j,fall:a*a*(3-2*a),shade:1-.11*Math.cos(x*1.17)**12});
+    }
+    return function paint(p){
+      if(!p || Math.max(p.o,Math.abs(p.w),p.seal,p.bite,p.tongue)<.012)return;
+      const src=context.getImageData(left,top,W,H).data;
+      const dst=out.data;
+      const round=Math.max(0,-p.w),spread=Math.max(0,p.w);
+      const width=1-.245*round+.125*spread-.04*p.seal;
+      const height=1+.27*round+.34*p.o-.12*spread-.20*p.seal;
+      const aperture=r*(.43+.34*spread-.16*round+.17*p.o);
+      const gap=(dev?10:11)*p.o+2.6*p.bite+1.1*p.tongue+2*round*clamp(p.o*3);
+      const enamel=Math.max(p.f,.12*p.o,.64*spread);
+      dst.set(src);
+      for(const {x,y,i,j,fall,shade} of points){
+        const u=i+x*(1/width-1)*fall;
+        const v=j+((y+1)*(1/height-1)+p.bite*.9)*fall;
+        const ix=Math.floor(u),iy=Math.floor(v), dx=u-ix,dy=v-iy;
+        const k=(iy*W+ix)*4, b=(j*W+i)*4;
+        for(let c=0;c<3;c++){
+          const line=src[k+c]*(1-dx)+src[k+4+c]*dx;
+          const below=src[k+W*4+c]*(1-dx)+src[k+W*4+4+c]*dx;
+          dst[b+c]=line+(below-line)*dy;
+        }
+        // Feather the occlusion inside the vermilion border. Raise the
+        // lower lip into the upper incisors for /f,v/ without opening the jaw.
+        const h=x/aperture;
+        if(Math.abs(h)>=1 || gap<.25)continue;
+        const arc=1-h*h, edge=(dev?-1:0)-.36*gap-.9*p.bite-.8*h*h;
+        const depth=y-edge, bottom=gap*arc;
+        const mask=clamp(depth+.5)*clamp(bottom-depth+.5)*clamp(arc*3);
+        if(mask<=0)continue;
+        const tooth=clamp((1.1+3.5*enamel)*arc-depth+.4)*enamel;
+        const tongue=clamp(depth-bottom*.45)*p.tongue;
+        const light=(dev?159:186)*(1-.35*h*h)*shade;
+        const cavity=dev?27:36;
+        const alpha=mask*clamp(.52+.42*enamel+.26*tongue+.15*round);
+        const red=cavity+18+75*tongue,green=cavity-6+25*tongue,blue=cavity-6+27*tongue;
+        dst[b]+=alpha*(red+(light-red)*tooth-dst[b]);
+        dst[b+1]+=alpha*(green+(light*.91-green)*tooth-dst[b+1]);
+        dst[b+2]+=alpha*(blue+(light*.79-blue)*tooth-dst[b+2]);
+      }
+      context.putImageData(out,left,top);
+    };
+  }
   function install(win){
     if(["legacy","neural"].includes(new URLSearchParams(win.location.search).get("portrait")))return;
     const original=win.DrishtiLegacyFace || win.DrishtiFace || {stop(){},preload(){}};
-    let current=null,serial=0,backup=null;
-    const state={mood:"listening",emotion:"neutral",open:0,wide:0,teeth:0};
+    let current=null,serial=0,backup=null,beforePaint=null;
+    const state={mood:"listening",emotion:"neutral",open:0,wide:0,teeth:0,pose:null};
     function stop(){
-      serial++;backup?.remove();backup=null;if(current)current();current=null;
-      Object.assign(state,{mood:"listening",emotion:"neutral",open:0,wide:0,teeth:0});
+      serial++;beforePaint=null;backup?.remove();backup=null;if(current)current();current=null;
+      Object.assign(state,{mood:"listening",emotion:"neutral",open:0,wide:0,teeth:0,pose:null});
       original.stop();
     }
     async function mount(host,id){
@@ -156,7 +217,7 @@
           const {x,y,side}=meta.crop;
           function surface(w,h){const c=win.document.createElement("canvas");c.width=w;c.height=h;return c;}
           canvas=surface(meta.width,meta.height);canvas.className="avp-canvas";canvas.setAttribute("aria-hidden","true");
-          const ctx=canvas.getContext("2d"),blend=surface(SIZE,SIZE),bc=blend.getContext("2d");
+          const ctx=canvas.getContext("2d"),blend=surface(SIZE,SIZE),bc=blend.getContext("2d",{willReadFrequently:true});
           const eyes=surface(SIZE,SIZE),ec=eyes.getContext("2d"),mask=surface(SIZE,SIZE),mc=mask.getContext("2d");
           const eyeMask=surface(SIZE,SIZE),em=eyeMask.getContext("2d");
           if(!ctx||!bc||!ec||!mc||!em)throw Error("Canvas 2D unavailable");
@@ -188,7 +249,8 @@
             for(const layer of layers){total+=layer.weight;c.globalAlpha=layer.weight/total;tile(c,layer.row,layer.col);}
             c.globalAlpha=1;
           }
-          const smooth={open:0,wide:0,teeth:0}, moodWeights=[1,0,0,0,0,0];
+          const articulate=lipSurface(bc,meta,lm.mouth);
+          const smooth={open:0,wide:0,teeth:0,pose:null}, moodWeights=[1,0,0,0,0,0];
           let frames=0,last=0,nextBlink=win.performance.now()+2500,blinkStart=0;
           ctx.drawImage(img,0,0);heartbeat=win.performance.now();
           function frame(now){
@@ -196,14 +258,28 @@
             try {
             heartbeat=win.performance.now();
             const started=heartbeat,dt=last?Math.min(100,now-last):16;last=now;
-            // Calm rapid mouth-shape changes without slowing the spoken audio.
-            // Retain the original fast settling at silence and interruptions.
+            // Pull this frame's gesture immediately before compositing. The
+            // page's independent RAF may run after the portrait's callback.
+            if(beforePaint)beforePaint();
+            // Timed poses already carry attack, release and coarticulation.
+            // Applying the old 60/85 ms filter again erases brief closures.
             const silent=state.open<.015&&Math.abs(state.wide)<.015&&state.teeth<.015;
-            for(const k of ["open","wide","teeth"])smooth[k]=transition(smooth[k],state[k],dt,silent?(k==="open"?32:45):(k==="open"?60:85));
+            for(const k of ["open","wide","teeth"]){
+              const tau=silent?(k==="open"?32:45):(k==="open"?60:85);
+              smooth[k]=state.pose ? state[k] : transition(smooth[k],state[k],dt,tau);
+            }
+            if(state.pose)smooth.pose=state.pose;
+            else if(smooth.pose){
+              const fade=Math.exp(-dt/36), prev=smooth.pose;
+              smooth.pose={o:smooth.open,w:smooth.wide,f:smooth.teeth,seal:prev.seal*fade,
+                bite:prev.bite*fade,tongue:prev.tongue*fade};
+              if(!silent || Math.max(smooth.open,Math.abs(smooth.wide),smooth.teeth,prev.seal)<.005)smooth.pose=null;
+            }
             const target=MOODS.indexOf(targetMood(state.mood,state.emotion));
             for(let i=0;i<MOODS.length;i++)moodWeights[i]=transition(moodWeights[i],i===target?1:0,dt,180);
             const layers=weightsAt(moodWeights,mouthWeights(smooth.open,smooth.wide,smooth.teeth));
             blendLayers(bc,layers);
+            articulate(smooth.pose);
             if(now>=nextBlink&&!blinkStart)blinkStart=now;
             if(blinkStart){
               const t=(now-blinkStart)/180;
@@ -231,9 +307,9 @@
       }
       return attempt();
     }
-    win.DrishtiFace={...original,mount,stop,mood:m=>{state.mood=m;},emotion:m=>{state.emotion=m;},
+    win.DrishtiFace={...original,mount,stop,onBeforePaint:fn=>{beforePaint=fn;},mood:m=>{state.mood=m;},emotion:m=>{state.emotion=m;},
       level:x=>{state.open=clamp((x-.04)*1.7);state.wide=state.teeth=0;backup?.update(state.open);},
-      viseme:(o,w,f)=>{state.open=clamp(o);state.wide=clamp(w,-1,1);state.teeth=clamp(f);backup?.update(state.open);},
+      viseme:(o,w,f,pose)=>{state.pose=pose||null;state.open=clamp(o);state.wide=clamp(w,-1,1);state.teeth=clamp(f);backup?.update(state.open);},
       _lips:(w,f)=>{state.wide=clamp(w,-1,1);state.teeth=clamp(f);},_pose:o=>{state.open=clamp(o);},_expr:()=>{}};
   }
   if(typeof module==="object"&&module.exports)module.exports={mouthWeights,targetMood,weightsAt,transition,validMeta,install};

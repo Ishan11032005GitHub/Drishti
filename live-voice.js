@@ -270,7 +270,7 @@
       '<div class="lv-top"><div class="lv-brand"><span class="lv-mark">D</span><div><strong>DRISHTI</strong><small>' + (cfg.mode === "western" ? "Western" : "Vedic") + ' · Live voice consultation</small></div></div>' +
       '<button type="button" class="lv-x" id="lvClose" aria-label="End voice call">✕</button></div>' +
       '<div class="lv-stage" id="lvStage"><div class="lv-ring lv-r1"></div><div class="lv-ring lv-r2"></div><div class="lv-orb" id="lvOrb"></div></div>' +
-      '<div class="lv-video" id="lvVideo" hidden><div class="lv-frame" id="lvFace"></div><span class="lv-ai">AI</span><span class="lv-name" id="lvName"></span></div>' +
+      '<div class="lv-video" id="lvVideo" hidden><div class="lv-frame" id="lvFace"></div><span class="lv-ai">AI</span><span id="lvLipStatus" role="status" hidden></span><span class="lv-name" id="lvName"></span></div>' +
       '<h2 class="lv-state" id="lvState">Connecting…</h2>' +
       '<p class="lv-sub" id="lvSub"></p>' +
       '<p class="lv-err" id="lvErr" hidden></p>' +
@@ -284,7 +284,7 @@
       '<p class="lv-hint">Bolte rahiye — beech me rokna ho to seedha bol dijiye. AI astrologer; sirf margdarshan, nischit bhavishyavani nahi.</p>';
     document.body.appendChild(el);
     ui = { root: el, picks: $("#lvPicks"), state: $("#lvState"), sub: $("#lvSub"), err: $("#lvErr"), mute: $("#lvMute"), mode: $("#lvMode"), amb: $("#lvAmb"),
-      stage: $("#lvStage"), video: $("#lvVideo"), face: $("#lvFace"), name: $("#lvName"), brandTitle: el.querySelector(".lv-brand strong"), brandSub: el.querySelector(".lv-brand small"), mark: el.querySelector(".lv-mark"), brandSubText: el.querySelector(".lv-brand small").textContent };
+      stage: $("#lvStage"), video: $("#lvVideo"), face: $("#lvFace"), lipStatus: $("#lvLipStatus"), name: $("#lvName"), brandTitle: el.querySelector(".lv-brand strong"), brandSub: el.querySelector(".lv-brand small"), mark: el.querySelector(".lv-mark"), brandSubText: el.querySelector(".lv-brand small").textContent };
     $("#lvClose").addEventListener("click", end);
     $("#lvEnd").addEventListener("click", end);
     $("#lvStop").addEventListener("click", interrupt);
@@ -315,13 +315,13 @@
   /* ---------------- Playback and controls ---------------- */
   function stopPlayback() {
     S.sources.forEach(function (s) { s.onended = null; try { s.stop(); } catch (e) {} try { s.disconnect(); } catch (e) {} });
-    if (S.vis) S.vis.q.length = 0; // stop the mouth with the voice
+    if (S.vis) S.vis.reset(); // stop the mouth with the voice
     S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = "";
     S.lastExpression = null; S.faceMood = null;
     if (S.drainTimer) { clearTimeout(S.drainTimer); S.drainTimer = null; }
     if (S.playbackClock) S.playbackClock.endTurn();
     S.resetTimelineOnDrain = false; S.bargeIn = false; S.speechMs = 0; S.held = [];
-    if (S.video && window.DrishtiFace) window.DrishtiFace.viseme(0, 0, 0);
+    if (S.video && window.DrishtiFace && window.DrishtiFace.viseme) window.DrishtiFace.viseme(0, 0, 0);
     S.sources.clear(); S.nextAt = S.ctx ? S.ctx.currentTime : 0;
     if (S.duckTimer) { clearTimeout(S.duckTimer); S.duckTimer = null; }
     if (S.out && S.ctx) S.out.gain.setTargetAtTime(1, S.ctx.currentTime, 0.02);
@@ -346,47 +346,28 @@
     ui.mute.setAttribute("aria-pressed", String(S.muted));
     ui.mute.querySelector("small").textContent = S.muted ? "Unmute" : "Mute";
   }
-  // Lip sync: derive vowel and consonant mouth shapes every 20 ms, scheduled at the exact time each piece plays.
-  //  o = jaw opening (loudness), w = lip width (+1 wide "ee" … -1 rounded "oo"), f = teeth for "s"/"sh"/"f".
-  function mouthFrames(x, at, rate, V) {
-    rate = rate || OUT_RATE;
-    V = V || (S.vis || (S.vis = { q: [], peak: -26 }));
-    var N = Math.round(rate / 100); // 10 ms frames: consonant closures and fast syllables
-    var windowed = new Float32Array(N);
-    for (var wi = 0; wi < N; wi++) windowed[wi] = 0.54 - 0.46 * Math.cos(2 * Math.PI * wi / (N - 1));
-    function band(start, freq) {
-      var k = Math.round(N * freq / rate), omega = 2 * Math.PI * k / N, coeff = 2 * Math.cos(omega), s0 = 0, s1 = 0, s2 = 0;
-      for (var n = 0; n < N; n++) { s0 = (x[start + n] || 0) * windowed[n] + coeff * s1 - s2; s2 = s1; s1 = s0; }
-      return Math.max(0, s1 * s1 + s2 * s2 - coeff * s1 * s2);
-    }
-    for (var i = 0; i < x.length; i += N) {
-      var e = 0, z = 0, prev = x[i];
-      for (var j = i; j < Math.min(i + N, x.length); j++) { var a = x[j]; e += a * a; if ((a >= 0) !== (prev >= 0)) z++; prev = a; }
-      var rms = Math.sqrt(e / Math.min(N, x.length - i)), db = 20 * Math.log10(rms + 1e-6);
-      V.peak = Math.max(-34, db, V.peak - 0.04);
-      var o = Math.max(0, Math.min(1, (db - (V.peak - 30)) / 24));
-      o = o * o * (3 - 2 * o);                              // soft knee: quiet sounds barely open the mouth
-      var low = band(i, 350) + band(i, 600) + 1e-9, mid = band(i, 900) + band(i, 1400), highMid = band(i, 2100) + band(i, 2800), high = band(i, 3800) + band(i, 5200), total = low + mid + highMid + high;
-      var w; // oo≈-1, aa≈0, ee≈+0.8
-      var f = o > 0.035 ? Math.max(0, Math.min(1, (Math.max(high / total, z / N * 1.8) - 0.22) / 0.34)) : 0;
-      var spread = highMid / (low + mid + 1e-9), round = low / (mid + highMid + 1e-9);
-      w = Math.max(-1, Math.min(1, spread * 1.5 - round * 0.48 - 0.08));
-      o *= 0.72 + Math.min(0.38, mid / total * 0.7);
-      if (db < -49 || o < 0.045) { o = 0; w = 0; f = 0; }
-      else if (f > 0.35) { o = Math.min(o, 0.24); w = Math.max(w, 0.28); }
-      else o *= w > 0 ? 1 - 0.32 * w : 1 - 0.2 * -w;
-      V.q.push({ t: at + i / rate, end: at + Math.min(i + N, x.length) / rate, o: o, w: w, f: f });
-    }
-    if (V.q.length > 18000) V.q.splice(0, V.q.length - 18000);
-    return V;
+  // This exact start time also goes to AudioBufferSourceNode.start().
+  function mouthFrames(samples, at, rate, stream) {
+    stream.push(samples, at, rate);
+    return stream;
   }
-  function mouthAt(t, V) {
-    var q = (V || S.vis) && (V || S.vis).q; if (!q || !q.length) return null;
-    while (q.length > 1 && q[1].t <= t) q.shift();         // drop frames already heard
-    var a = q[0]; if (t < a.t || t >= a.end) return null;
-    var b = q[1]; if (!b || b.t - a.end > 0.001) return a;
-    var k = Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t)));
-    return { o: a.o + (b.o - a.o) * k, w: a.w + (b.w - a.w) * k, f: a.f + (b.f - a.f) * k };
+  function mouthAt(t, stream) {
+    return stream ? stream.sample(t) : null;
+  }
+  function speechFailure(error) {
+    S.vis = null;
+    console.error("[lip sync] Speech model unavailable", error);
+  }
+  function lipStatus(session) {
+    var mode = session.faceHost && session.faceHost.dataset && session.faceHost.dataset.portraitRenderer;
+    var message = !session.vis ? "Lip sync unavailable · speech model failed" :
+      mode === "atlas-active" ? "" :
+      mode === "neural-active" || mode === "legacy-active" ? "Experimental portrait · limited articulation" :
+      mode === "speech-layer" ? "Limited mouth animation · retrying video" :
+      mode === "atlas-loading" || mode === "neural-loading" ? "Loading video…" :
+      "Lip sync unavailable · check video renderer";
+    if (ui.lipStatus.textContent !== message) ui.lipStatus.textContent = message;
+    if (ui.lipStatus.hidden !== !message) ui.lipStatus.hidden = !message;
   }
   function expressionFromText(text) {
     var s = String(text || "").toLowerCase();
@@ -607,7 +588,9 @@
     };
     var at = S.playbackClock.start(ctx.currentTime, S.nextAt, buf.duration);
     try { src.start(at); } catch (e) { try { src.disconnect(); } catch (_) {} return false; }
-    if (S.video) mouthFrames(samples, at, rate);
+    if (S.vis) {
+      try { mouthFrames(samples, at, rate, S.vis); } catch (e) { speechFailure(e); }
+    }
     S.audioTimeline.push({start: at, duration: buf.duration, offset: S.audioOffset});
     S.audioOffset += buf.duration;
     // Both call modes use a single audible clock, including microphone overlap detection.
@@ -723,6 +706,7 @@
 
   function cleanup() {
     cancelAnimationFrame(S.raf);
+    if (S.video && window.DrishtiFace && window.DrishtiFace.onBeforePaint) window.DrishtiFace.onBeforePaint(null);
     clearTimeout(S.timer); clearTimeout(S.retryTimer); clearTimeout(S.directoryTimer); clearInterval(S.idleTimer); S.answer = null; if (S.toolTimers) { S.toolTimers.forEach(function(_,id){ cancelToolTimer(S,id); }); S.toolTimers.clear(); }
     var ws = S.ws; S.ws = null; S.ready = false;
     if (ws && ws.readyState < 2) try { ws.close(); } catch (e) {}
@@ -789,6 +773,10 @@
       var track = S.mic.getAudioTracks()[0];
       var hasAEC = !!(track && track.getSettings && track.getSettings().echoCancellation === true);
       S.generating = false; S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = ""; S.userText = ""; S.directoryRequested = false; S.cancelledTools = new Set(); S.toolTimers = new Map(); S.inputSequence = 0; S.directoryToolUsed = false; S.assistantText = ""; S.answer = null; S.directoryRepair = null; S.resetTimelineOnDrain = false; S.ignore = false; S.lastExpression = null; S.vis = null;
+      if (S.video) {
+        try { S.vis = window.DrishtiSpeech.create(); } catch (e) { speechFailure(e); }
+        lipStatus(S);
+      }
       var ws = new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=" + encodeURIComponent(tok.token));
       ws.binaryType = "arraybuffer"; // Gemini Live sends JSON as binary frames
       S.ws = ws;
@@ -849,6 +837,36 @@
       }
       var level = new Uint8Array(S.analyser.frequencyBinCount), shown = 0, talk = 0;
       var micAn = ctx.createAnalyser(); micAn.fftSize = 256; S.src.connect(micAn); var micData = new Uint8Array(micAn.frequencyBinCount);
+      function updateFace() {
+        if (S !== session || S.ws !== ws) return;
+        var heard = heardClock(ctx);
+        var offset = audioOffsetAt(heard, S.audioTimeline);
+        var mf = null;
+        if (offset !== null && S.vis) {
+          try { mf = mouthAt(heard, S.vis); } catch (e) { speechFailure(e); }
+        }
+        var tk = mf ? mf.o : 0;
+        var emotion = expressionAt(offset, S.expressionCues);
+        // Keep the face attentive during real pauses; begin speaking only when the
+        // queued audio reaches the listener. Do not exaggerate silent mouth movements.
+        var briefGap = S.generating && S.faceMood === "speaking" && heard >= S.nextAt && heard - S.nextAt < 0.28;
+        var faceMood = offset !== null || briefGap ? "speaking" : S.generating ? "thinking" : S.stateName;
+        if (offset === null && !briefGap && faceMood === "speaking") faceMood = "listening";
+        if (faceMood !== S.faceMood && window.DrishtiFace && window.DrishtiFace.mood) {
+          window.DrishtiFace.mood(faceMood); S.faceMood = faceMood;
+        }
+        var expression = briefGap ? (S.lastExpression || "neutral") : emotion;
+        if (expression !== S.lastExpression && window.DrishtiFace && window.DrishtiFace.emotion) {
+          window.DrishtiFace.emotion(expression); S.lastExpression = expression;
+        }
+        talk += (tk - talk) * (tk > talk ? 0.6 : 0.3);
+        ui.name.style.setProperty("--talk", talk.toFixed(2));
+        if (window.DrishtiFace && window.DrishtiFace.viseme) {
+          window.DrishtiFace.viseme(tk, mf ? mf.w : 0, mf ? mf.f : 0, mf);
+        }
+      }
+      var pull = S.video && window.DrishtiFace && window.DrishtiFace.onBeforePaint;
+      if (pull) pull(updateFace);
       (function draw() {
         if (S !== session || S.ws !== ws) return;
         if (!sameConversation(S)) { end(); return; }
@@ -858,34 +876,11 @@
         for (i = 0; i < micData.length; i++) { var w = (micData[i] - 128) / 128; m += w * w; }
         var lv = Math.min(1, Math.sqrt(Math.max(a, S.muted ? 0 : m) / level.length) * 3.4);
         shown += (lv - shown) * 0.35;
-        ui.root.style.setProperty("--lv", shown.toFixed(3));
-        if (S.video) { // the face's mouth follows only the astrologer's own voice, in sync with what is heard
-          var heard = heardClock(ctx);
-          var offset = audioOffsetAt(heard, S.audioTimeline);
-          var mf = offset === null ? null : mouthAt(heard);
-          var audibleGain = S.out ? Math.min(1, Math.max(0, S.out.gain.value)) : 1;
-          // Visual-only recovery: use actual output energy when timed mouth frames are missing.
-          var outputMouth = Math.min(0.65, Math.max(0, (Math.sqrt(a / level.length) - 0.012) * 3.2));
-          var tk = mf && mf.o > 0.015 ? mf.o * audibleGain : outputMouth;
-          var emotion = expressionAt(offset, S.expressionCues);
-          // Keep the face attentive during real pauses; begin speaking only when the
-          // queued audio reaches the listener. Do not exaggerate silent mouth movements.
-          var briefGap = S.generating && S.faceMood === "speaking" && heard >= S.nextAt && heard - S.nextAt < 0.28;
-          var faceMood = offset !== null || briefGap || outputMouth > 0.025 ? "speaking" : S.generating ? "thinking" : S.stateName;
-          if (offset === null && !briefGap && outputMouth <= 0.025 && faceMood === "speaking") faceMood = "listening";
-          if (faceMood !== S.faceMood && window.DrishtiFace && window.DrishtiFace.mood) {
-            window.DrishtiFace.mood(faceMood); S.faceMood = faceMood;
-          }
-          var expression = briefGap ? (S.lastExpression || "neutral") : emotion;
-          if (expression !== S.lastExpression && window.DrishtiFace && window.DrishtiFace.emotion) {
-            window.DrishtiFace.emotion(expression); S.lastExpression = expression;
-          }
-          talk += (tk - talk) * (tk > talk ? 0.6 : 0.3);
-          ui.root.style.setProperty("--talk", talk.toFixed(3));
-          if (window.DrishtiFace) {
-            if (window.DrishtiFace.viseme) window.DrishtiFace.viseme(tk, mf && tk > 0.015 ? mf.w : 0, mf && tk > 0.015 ? mf.f * audibleGain : 0);
-            else window.DrishtiFace.level(talk);
-          }
+        if (!S.video) ui.root.style.setProperty("--lv", shown.toFixed(3));
+        if (S.video) {
+          lipStatus(S);
+          // Legacy/diagnostic renderers and atlas recovery have no paint hook.
+          if (!pull || !S.faceHost || S.faceHost.dataset.portraitRenderer !== "atlas-active") updateFace();
         }
         S.raf = requestAnimationFrame(draw);
       })();
@@ -1005,6 +1000,9 @@
           });
         }
         if (c.generationComplete || c.turnComplete || c.waitingForInput) {
+          if (S.vis) {
+            try { S.vis.finish(); } catch (e) { speechFailure(e); }
+          }
           if (S.generating) S.playbackClock.endTurn();
           S.generating = !!(S.answer && S.answer.pending.size);
           if (!S.sources.size && !S.drainTimer) playbackDrained();
@@ -1061,11 +1059,18 @@
     ui.root.hidden = false; document.documentElement.classList.add("lv-open");
     ui.root.classList.toggle("lv-is-video", video); ui.stage.hidden = video; ui.video.hidden = !video;
     ui.face.innerHTML = video ? opts.faceHtml : ""; ui.name.textContent = video ? S.persona.name : "";
+    if (video) {
+      S.faceHost = ui.face.querySelector(".avp");
+      ui.lipStatus.textContent = "Loading video…"; ui.lipStatus.hidden = false;
+      if (S.faceHost && window.DrishtiFace && window.DrishtiFace.mount) {
+        window.DrishtiFace.mount(S.faceHost, S.persona.id);
+      }
+    }
     ui.root.setAttribute("aria-label", video ? "Video call with " + S.persona.name : "Drishti live voice");
     ui.brandTitle.textContent = video ? S.persona.name.toUpperCase() : "DRISHTI";
     ui.brandSub.textContent = video ? "AI astrologer · video call" : ui.brandSubText;
     ui.mark.textContent = video ? S.persona.name.replace(/^Acharya /, "").charAt(0) : "D";
-    ui.root.style.setProperty("--talk", "0");
+    ui.name.style.setProperty("--talk", "0");
     ui.picks.hidden = true; ui.picks.innerHTML = "";
     setTextOnly(false); ui.mute.setAttribute("aria-pressed", "false"); ui.mute.querySelector("small").textContent = "Mute";
     ui.amb.setAttribute("aria-pressed", String(read(AMBIENCE_KEY, "on") !== "off")); setSub("");

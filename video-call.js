@@ -125,9 +125,7 @@
       if (e.target.closest(".vc-start")) {
         var p = PERSONAS.filter(function (x) { return x.id === chosen(); })[0] || PERSONAS[0];
         d.close();
-        window.DrishtiLive && window.DrishtiLive.start({ video: true, persona: p, faceHtml: face(p, false) });
-        // Bring the photo to life: mouth, jaw and blinks driven by the voice (any browser with WebGL; else still photo).
-        if (photoOk[p.id] && window.DrishtiFace) window.DrishtiFace.mount(document.querySelector("#lvFace .avp"), p.id);
+        window.DrishtiLive && window.DrishtiLive.start({ video: true, persona: p, faceHtml: photoHtml(p) });
       }
     });
     refresh();
