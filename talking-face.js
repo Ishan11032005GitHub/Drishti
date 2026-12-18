@@ -9,12 +9,12 @@
   var VERT = "attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}";
   var FRAG = [
     "precision mediump float;",
-    "uniform sampler2D T;uniform vec4 M;uniform vec4 J;uniform float O;uniform vec4 E0;uniform vec4 E1;uniform float B;uniform vec4 H;uniform vec2 X;uniform vec2 L;uniform vec2 G;varying vec2 v;",
+    "uniform sampler2D T;uniform vec4 M;uniform vec4 J;uniform float O;uniform vec4 E0;uniform vec4 E1;uniform float B;uniform vec4 H;uniform vec2 X;uniform vec2 L;uniform vec2 G;uniform vec3 A;varying vec2 v;",
     // L = lip width (+ wide "ee", - rounded "oo"), teeth for "s"/"sh"
     // H = head angle (rad), dx, dy, zoom.  X = smile (0..1), brow raise (-1 frown .. 1 raise)
     "vec2 brow(vec2 u,vec4 e){float dx=(u.x-e.x)/(e.z*1.9);float fx=max(0.,1.-dx*dx);float top=e.y;",
     "  float a=top-e.z*2.3,pk=top-e.z*1.05,b=top-e.z*.18;float fy=u.y<pk?smoothstep(a,pk,u.y):1.-smoothstep(pk,b,u.y);",
-    "  return vec2(0.,X.y*e.z*.34*fx*fy);}",
+    "  return vec2(0.,(X.y*e.z*.34+A.x*e.z*.19*(1.-smoothstep(0.,.9,abs(dx+(e.x<M.x?.45:-.45)))))*fx*fy);}",
     "vec3 tx(vec2 p){return texture2D(T,clamp(p,0.,1.)).rgb;}",
     "vec2 gaze(vec2 u,vec4 e){float hh=max((e.w-e.y)*.5,.002);vec2 q=(u-vec2(e.x,(e.y+e.w)*.5))/vec2(e.z,hh);float w=1.-smoothstep(.15,.95,dot(q,q));return G*vec2(e.z,hh)*w;}",
     "vec3 eye(vec3 c,vec2 u,vec4 e){", // e = cx, top, hw, bottom
@@ -26,6 +26,8 @@
     "  vec2 pv=vec2(cx,cy+(cy-ly)*1.6);float ca=cos(H.x),sa=sin(H.x);vec2 d=(v-pv)/H.w;",
     "  vec2 u=pv+vec2(ca*d.x-sa*d.y,sa*d.x+ca*d.y)+H.yz;", // head pose (rotate about the neck, nod, sway)
     "  u+=brow(u,E0)+brow(u,E1);", // eyebrows
+    "  vec2 ce0=vec2(E0.x,E0.w+E0.z*.55),ce1=vec2(E1.x,E1.w+E1.z*.55);",
+    "  u.y+=A.y*(E0.z*.16*exp(-dot(u-ce0,u-ce0)/(E0.z*E0.z*.8))+E1.z*.16*exp(-dot(u-ce1,u-ce1)/(E1.z*E1.z*.8)));",
     "  float sd=u.x-cx,side=sd<0.?-1.:1.;vec2 cr=vec2(cx+side*hw,ly);float w1=exp(-dot(u-cr,u-cr)/(hw*hw*.55));",
     "  float w2=exp(-dot(u-cr-vec2(side*hw*.35,-hw*.5),u-cr-vec2(side*hw*.35,-hw*.5))/(hw*hw*2.2));",
     "  u+=X.x*(w1*vec2(-side*hw*.18,hw*.3)+w2*vec2(0.,hw*.11));", // smile: corners up and out, cheeks lift
@@ -92,7 +94,7 @@
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
-    var U = {}; ["T", "M", "J", "O", "E0", "E1", "B", "H", "X", "L", "G"].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
+    var U = {}; ["T", "M", "J", "O", "E0", "E1", "B", "H", "X", "L", "G", "A"].forEach(function (n) { U[n] = gl.getUniformLocation(prog, n); });
     var m = lm.mouth, e = lm.eyes;
     gl.uniform1i(U.T, 0);
     gl.uniform4f(U.M, m.cx, m.lipY, m.halfW, Math.max(0.02, m.lower - m.upper));
@@ -120,8 +122,8 @@
         state.blink = t < 0.38 ? Math.sin(t / .38 * Math.PI / 2) : Math.max(0, Math.cos((t-.38)/.62*Math.PI/2));
         if (t >= 1) { state.blinkStart = 0; state.blink = 0; if (!doubleBlink && Math.random() < .13) { doubleBlink = true; state.nextBlink = now + 140; } else { doubleBlink = false; state.nextBlink = now + 2200 + Math.random() * 4300; } }
       }
-      gl.uniform1f(U.O, state.open); gl.uniform1f(U.B, Math.max(state.blink, ex.smile * 0.16));
-      gl.uniform4f(U.H, ex.tilt, ex.sway, ex.nod, 1.035 + .002 * Math.sin(now/950)); gl.uniform2f(U.X, ex.smile, ex.brow); gl.uniform2f(U.L, state.wide * Math.min(1, state.open * 3 + 0.3), state.teeth);
+      gl.uniform1f(U.O, state.open); gl.uniform1f(U.B, Math.max(state.blink, ex.smile * 0.16 + ex.squint * 0.12));
+      gl.uniform4f(U.H, ex.tilt, ex.sway, ex.nod, 1.035 + .002 * Math.sin(now/950)); gl.uniform2f(U.X, ex.smile, ex.brow); gl.uniform3f(U.A, ex.innerBrow, ex.cheek, ex.squint); gl.uniform2f(U.L, state.wide * Math.min(1, state.open * 3 + 0.3), state.teeth);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       state.raf = requestAnimationFrame(frame);
     }
@@ -145,7 +147,7 @@
 
   // Expression engine: smooth targets driven by the call state and the voice level.
   function expressions() {
-    var E = { smile: 0.3, brow: 0, tilt: 0, sway: 0, nod: 0 }, T = { smile: 0.35, brow: 0, tilt: 0 };
+    var E = { smile: 0.12, brow: 0, tilt: 0, sway: 0, nod: 0, innerBrow: 0, cheek: 0, squint: 0 }, T = { smile: 0.35, brow: 0, tilt: 0 };
     var mood = "listening", emotion = "neutral", since = performance.now(), last = since, spoke = false, greetUntil = 0;
     var avg = 0, browKick = 0, browCool = 0, nods = [], nextNod = since + 2500, nextSmile = since + 5000, smileUntil = 0, nextLook = since + 4000;
     var phase = Math.random() * 6.28;
@@ -171,6 +173,16 @@
         else if (emotion === "curious") { T.smile = 0.24; T.brow = 0.36; T.tilt = -0.028; }
         else if (emotion === "warm") { T.smile = 0.36; T.brow = 0.09; }
       }
+      // Independent expression channels, inspired by facial action units.
+      // These affect only the portrait shader, never speech or visemes.
+      var inner = 0, cheek = T.smile * .65, squint = T.smile * .4;
+      if (mood === "speaking" && emotion === "concerned") { inner = .65; cheek = 0; squint = .12; }
+      else if (mood === "speaking" && emotion === "serious") { inner = -.25; cheek = 0; squint = .18; }
+      else if (mood === "speaking" && emotion === "curious") { inner = .35; squint = 0; }
+      else if (mood === "thinking") { inner = -.12; squint = .12; }
+      E.innerBrow += (inner - E.innerBrow) * (1-Math.exp(-dt*5));
+      E.cheek += (cheek - E.cheek) * (1-Math.exp(-dt*4));
+      E.squint += (squint - E.squint) * (1-Math.exp(-dt*5));
       // occasional warm smiles
       if (mood === "listening" && emotion !== "concerned" && emotion !== "serious" && now > nextSmile) { smileUntil = now + 1400 + Math.random() * 1200; nextSmile = now + 6000 + Math.random() * 7000; }
       // emphasis: a jump in the voice raises the eyebrows and nods slightly
