@@ -10,12 +10,16 @@ test('text chat: answer unchanged, matching Jeevan Niti astrologers added under 
   const c=await eng._withAstrologerSuggestions(plan('Career answer.','career'),{message:'Should I change my job?'});
   assert.match(c.answer,/Suggested Jeevan Niti astrologers for this:\*\* \[Acharya Mahesh Joshi\]/);
 });
-test('no suggestion on clarifying questions; no duplicates',async()=>{
+test('clarifying questions still offer a human astrologer; no duplicates',async()=>{
   const q=await eng._withAstrologerSuggestions(plan('Please share your birth time.','general',{needsClarification:true}),{message:'hi'});
-  assert.equal(q.answer,'Please share your birth time.');
+  assert.match(q.answer,/^Please share your birth time\.\n\n\*\*Suggested Jeevan Niti astrologers for this:/);
   const once=await eng._withAstrologerSuggestions(plan('x','career'),{message:'job'});
   const twice=await eng._withAstrologerSuggestions({...once},{message:'job'});
   assert.equal(once.answer,twice.answer);
+});
+test('direct requests get an explicit named human recommendation',async()=>{
+  const p=await eng._withAstrologerSuggestions(plan('Yes, Jeevan Niti has human astrologers.','general'),{message:'Recommend a human astrologer'});
+  assert.match(p.answer,/\*\*My human-astrologer recommendation:\*\* \[[^\]]+\]\(https:\/\/jeevaniti\.invalid\/pages\/astrologer-/);
 });
 test('voice: tool + short rule, no astrologer list in the prompt',()=>{
   const lv=fs.readFileSync(path.join(__dirname,'..','live-voice.js'),'utf8');
