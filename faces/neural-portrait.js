@@ -135,12 +135,18 @@
         worker=new win.Worker("faces/neural-worker.js?v=2",{type:"module",name:"drishti-portrait"});
         let busy=true, ready=false, sent=0, next=0, frameBudget=20000;
         const smoothed={open:0,wide:0,teeth:0};
+        let previous=0;
         function tick(now) {
           if (!alive()) {dispose();return;}
           if (!busy && ready && now>=next) {
-            for(const key of ["open","wide","teeth"]) smoothed[key]+=(state[key]-smoothed[key])*.75;
+            const elapsed=previous ? now-previous : 33;
+            previous=now;
+            for(const key of ["open","wide","teeth"]) {
+              const tau=state[key]>smoothed[key]?12:18;
+              smoothed[key]+=(state[key]-smoothed[key])*(1-Math.exp(-elapsed/tau));
+            }
             const c=controls({...state,...smoothed},now);
-            busy=true; sent=now; next=now+50;
+            busy=true; sent=now; next=now+1000/30-1;
             worker.postMessage({type:"frame",pose:c.pose,exp:c.exp},[c.pose.buffer,c.exp.buffer]);
             clearTimeout(timer); timer=setTimeout(()=>fail("Model frame timed out"),frameBudget);
           }

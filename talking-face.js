@@ -1,6 +1,6 @@
 /* Talking photo faces for the video call. Runs in any modern browser (laptop, tablet, iPad, phone) with WebGL1.
    No AI model runs on the device: mouth, jaw and eye positions were measured once per portrait (faces/landmarks.json).
-   A fragment shader opens the mouth, drops the jaw and lifts the upper lip in time with the voice level, draws the
+   A fragment shader opens the mouth, drops the jaw and lifts the upper lip in time with the supplied viseme, draws the
    inside of the mouth (with teeth on wider openings), and blinks the eyes every few seconds. Falls back to the still photo.
    Expressions: smiles (mouth corners and cheeks lift, eyes narrow a little), eyebrow raises on emphasis, a slight frown
    while thinking, nods, head tilts and a gentle sway. They follow the call state (listening / thinking / speaking) and the voice. */
@@ -69,10 +69,10 @@
     var img = host.querySelector("img");
     loadLandmarks().then(function (all) {
       var lm = all && all[id];
-      if (!lm || !img) return;
+      if (!lm || !img) throw Error("Missing portrait or landmarks");
       var ready = img.complete && img.naturalWidth ? Promise.resolve() : new Promise(function (res, rej) { img.onload = res; img.onerror = rej; });
       return ready.then(function () { if (generation === mountGeneration && host.isConnected) start(host, img, lm); });
-    }).catch(function (e) { console.warn("[talking-face] using still photo:", e && e.message); });
+    }).catch(function (e) { if (generation === mountGeneration) host.dataset.portraitRenderer = "legacy-failed"; console.warn("[talking-face] using still photo:", e && e.message); });
   }
 
   function start(host, img, lm) {
@@ -80,7 +80,7 @@
     var size = Math.min(768, img.naturalWidth || 768, Math.max(384, Math.round((host.clientWidth || 384) * Math.min(2, window.devicePixelRatio || 1))));
     canvas.width = size; canvas.height = size; canvas.className = "avp-canvas"; canvas.setAttribute("aria-hidden", "true");
     var gl = canvas.getContext("webgl", { premultipliedAlpha: false, antialias: false, preserveDrawingBuffer: false }) || canvas.getContext("experimental-webgl");
-    if (!gl) return; // no WebGL: keep the still photo
+    if (!gl) throw Error("WebGL unavailable");
     var prog = gl.createProgram();
     gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, VERT));
     gl.attachShader(prog, compile(gl, gl.FRAGMENT_SHADER, FRAG));
@@ -112,7 +112,7 @@
       if (now >= nextGaze) { targetX = (Math.random() - .5) * .16; targetY = (Math.random() - .5) * .12; nextGaze = now + 900 + Math.random() * 2400; }
       gx += (targetX-gx)*(1-Math.exp(-dt/85)); gy += (targetY-gy)*(1-Math.exp(-dt/85));
       gl.uniform2f(U.G,gx,gy);
-      state.open += (state.target - state.open) * (1-Math.exp(-dt/(state.target > state.open ? 7 : 9))); // low-lag attack/release for consonant closures
+      state.open += (state.target - state.open) * (1-Math.exp(-dt/(state.target > state.open ? 12 : 18))); // low-lag attack/release for consonant closures
       state.wide += (state.wideT - state.wide) * (1-Math.exp(-dt/10)); state.teeth += (state.teethT - state.teeth) * (1-Math.exp(-dt/8));
       if (state.open < 0.004) state.open = 0;
       if (!state.blinkStart && now >= state.nextBlink) state.blinkStart = now;
@@ -128,6 +128,7 @@
       state.raf = requestAnimationFrame(frame);
     }
     host.insertBefore(canvas, img); img.style.visibility = "hidden";
+    host.dataset.portraitRenderer = "legacy-active";
     state.raf = requestAnimationFrame(frame);
     active = {
       level: function (x) { state.target = Math.max(0, Math.min(1, (x - 0.04) * 1.7)); state.wideT = 0; state.teethT = 0; },
