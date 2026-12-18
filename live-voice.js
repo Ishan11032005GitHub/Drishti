@@ -7,7 +7,7 @@
   "use strict";
   var IN_RATE = 16000, OUT_RATE = 24000, VOICE = "Gacrux"; // calm, mature female voice (devotional)
   var cfg = null, ui = null, S = null;
-  var LANG_KEY = "drishtiVoiceLanguage", AMBIENCE_KEY = "drishtiVoiceAmbience", AFFECTIVE_KEY = "drishtiVoiceNoAffective";
+  var LANG_KEY = "drishtiVoiceLanguage", AMBIENCE_KEY = "drishtiVoiceAmbience";
 
   function store(key, value) { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch (e) {} }
   function read(key, fallback) { try { var v = localStorage.getItem(key); return v === null ? fallback : v; } catch (e) { return fallback; } }
@@ -58,11 +58,11 @@
       "- For conflicting evidence, explain at least two plausible traditional interpretations, what supports each, what is missing and what real-world context could distinguish them. Never treat past-event anecdotes as proof. Ask about relevant prior experiences only when useful; do not fish for confirmation.",
       "- Use natural pauses and varied sentence lengths without manufactured filler or repeated catchphrases. Maintain context within the call; do not claim to remember earlier calls unless supplied in the context.",
       "- If they talk over you, stop immediately and respond to the new point. If they say stop, wait, ruko, bas, chup or similar, stop at once and reply with at most two words or nothing.",
-      "- If they go quiet, follow up gently: re-ask or rephrase first, later check if they are still there. Never mention the silence.",
+      "- Allow the caller time to think; do not fill silence or start speaking while they are talking. Only follow up if they actually ask or after a long quiet pause.",
       "- If you are not sure you heard a name, date, time or place correctly, confirm it briefly instead of guessing.",
       "- Do not flip a reading just because they push back. Re-check the data; change only for new facts, and say what changed.",
       "- Remedies: at most one small practical suggestion and one simple traditional remedy, only when it fits or they ask. Never guarantee results, never ask for money. Gemstones only after consulting a senior astrologer.",
-      "- HUMAN ASTROLOGERS: Jeevan Niti also has human astrologers. After you answer a question about a specific area (marriage, career, money, health, family, vastu, education...), or when they ask about astrologers, call show_astrologers with that topic, then add ONE short sentence suggesting the first name it returns (for example \"Is vishay par aap hamare ___ ji se bhi baat kar sakte hain, unka naam screen par hai\"). Once per topic. If they directly ask for a human astrologer, show_astrologers MUST be your first action and you MUST speak the returned name in that same turn. Use only names the tool returns; never claim to be the only astrologer.",
+      "- HUMAN ASTROLOGERS: When the caller asks for a human, recommended, best, or bookable astrologer, call show_astrologers BEFORE speaking, using their current concern or 'general' when unspecified. Answer immediately with one or two returned names, their listed relevant expertise and that booking links appear on screen. No birth details or chart are needed. Do not merely say to consult someone. If the tool cannot be reached, name the directory entries supplied below if available and ask them to check current availability, or point to the directory. Never invent names or fees; never claim to be the only astrologer. In ordinary personal readings, only suggest a human consultation when genuinely relevant, not after every answer.",
       "- Medical, legal or money matters: give only the astrological view in a sentence and suggest a qualified professional.",
       "",
       "LANGUAGE",
@@ -115,7 +115,8 @@
       },
       {
         name: "show_astrologers",
-        description: "Find the Jeevan Niti astrologers whose specialities match a topic (marriage, career, money, health, family, vastu, education, kundli...) and show their booking links on the caller's screen.",
+        description: "Required before answering an explicit request for a human astrologer recommendation. Returns named Jeevan Niti human astrologers, their listed expertise and booking links. No birth data needed. Speak the returned names.",
+        behavior: "BLOCKING",
         parameters: { type: "OBJECT", properties: { topic: { type: "STRING", description: "The area, e.g. marriage, career, money" } }, required: ["topic"] }
       },
       {
@@ -136,15 +137,15 @@
       taps[i] = length === 1 ? 1 : sinc * w; sum += taps[i];
     }
     for (i = 0; i < length; i++) taps[i] /= sum;
-    var history = new Float32Array(length - 1), position = 0, step = inputRate / IN_RATE;
+    var history = new Float32Array(length - 1), position = 0, previous = 0, step = inputRate / IN_RATE;
     return function (input) {
       var pad = length - 1, buf = new Float32Array(pad + input.length), n, k;
       buf.set(history); buf.set(input, pad); history = buf.slice(buf.length - pad);
       var filtered = new Float32Array(input.length);
       for (n = 0; n < input.length; n++) { var acc = 0; for (k = 0; k < length; k++) acc += taps[k] * buf[n + pad - k]; filtered[n] = acc; }
       var out = [], pos = position;
-      while (pos < filtered.length - 1) { var l = Math.floor(pos), f = pos - l; out.push(filtered[l] + (filtered[l + 1] - filtered[l]) * f); pos += step; }
-      position = pos - filtered.length;
+      while (pos < filtered.length - 1) { var l = Math.floor(pos), f = pos - l; var left = l < 0 ? previous : filtered[l]; out.push(left + (filtered[l + 1] - left) * f); pos += step; }
+      position = pos - filtered.length; previous = filtered[filtered.length - 1] || 0;
       var pcm = new Int16Array(out.length);
       for (n = 0; n < out.length; n++) { var s = Math.max(-1, Math.min(1, out[n])); pcm[n] = s < 0 ? s * 0x8000 : s * 0x7fff; }
       return pcm;
@@ -159,12 +160,12 @@
       var out = new Float32Array(samples.length), alpha = 1 / (1 + 2 * Math.PI * 90 / rate), sum = 0, i;
       for (i = 0; i < samples.length; i++) { var v = alpha * (prevOut + samples[i] - prevIn); prevIn = samples[i]; prevOut = v; out[i] = v; sum += v * v; }
       var rms = Math.sqrt(sum / Math.max(1, samples.length));
-      floor = rms < floor ? floor * 0.7 + rms * 0.3 : floor * 1.015;
+      floor = rms < floor ? floor * 0.7 + rms * 0.3 : (!playing && rms < floor * 2.2 ? floor * 1.005 : floor);
       floor = Math.min(Math.max(floor, 0.0008), 0.05);
       var threshold = playing ? Math.max(floor * 5, 0.025) : Math.max(floor * 2.2, 0.006);
       g.speech = rms > threshold; g.rms = rms; g.floor = floor;
       if (g.speech) hold = playing ? 3 : 9; else if (hold > 0) hold--;
-      var target = hold > 0 ? 1 : (playing ? 0.02 : 0.32), start = gain;
+      var target = hold > 0 ? 1 : (playing ? 0.55 : 0.85), start = gain;
       var ramp = target > start ? Math.min(out.length, Math.round(rate * 0.01)) : out.length;
       for (i = 0; i < out.length; i++) out[i] *= i < ramp ? start + (target - start) * (i / ramp) : target;
       gain = target;
@@ -237,7 +238,7 @@
     if (!t || t.split(/\s+/).length > 5 || /\b(?:don't|do not|never)\s+stop\b/.test(t)) return false;
     return STOP.some(function (p) { return p.test(t); });
   }
-  var NUDGE_DELAYS = [9000, 15000, 25000];
+  var NUDGE_DELAYS = [30000, 60000, 90000];
   var NUDGES = [
     "(The caller hasn't answered for a few seconds. Follow up naturally in one short line: gently re-ask or rephrase your last question, or offer one relevant thought from their chart. Don't mention the silence.)",
     "(Still no answer. Check in briefly and warmly, by name if you know it. One short line.)",
@@ -278,6 +279,7 @@
 
   function setState(name, label) {
     if (!ui || !S) return;
+    if (S.stateName === name && !label) return;
     S.stateName = name; ui.root.dataset.state = name;
     if (S.video && window.DrishtiFace && window.DrishtiFace.mood) window.DrishtiFace.mood(name);
     var who = (S.persona && S.persona.name) || "Drishti";
@@ -286,7 +288,8 @@
   function showError(msg) { ui.err.hidden = !msg; ui.err.textContent = msg || ""; }
   function setSub(text) { ui.sub.textContent = text || ""; }
 
-  // Calls are not transcribed: nothing is shown on screen and nothing is stored. These stay as no-ops.
+  // Transcription fragments are used in RAM only for live timing and directory intent.
+  // No call transcript is added to chat history or persisted.
   function appendT() {}
   function finalT() {}
 
@@ -294,15 +297,18 @@
   function stopPlayback() {
     S.sources.forEach(function (s) { s.onended = null; try { s.stop(); } catch (e) {} try { s.disconnect(); } catch (e) {} });
     if (S.vis) S.vis.q.length = 0; // stop the mouth with the voice
+    S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = "";
+    S.lastExpression = null;
+    if (S.video && window.DrishtiFace) window.DrishtiFace.viseme(0, 0, 0);
     if (S.sources.size) S.playEndAt = Date.now();
     S.sources.clear(); S.nextAt = S.ctx ? S.ctx.currentTime : 0;
     if (S.duckTimer) { clearTimeout(S.duckTimer); S.duckTimer = null; }
     if (S.out && S.ctx) S.out.gain.setTargetAtTime(1, S.ctx.currentTime, 0.02);
     if (S.amb) S.amb.speaking(false);
   }
-  function interrupt() { S.ignore = true; stopPlayback(); finalT("assistant"); setState("listening"); }
+  function interrupt() { S.ignore = true; S.directoryRepair = null; S.generating = false; stopPlayback(); finalT("assistant"); setState("listening"); }
   function setTextOnly(on) {
-    S.textOnly = on; if (on) stopPlayback();
+    S.textOnly = on; setSub(""); if (on) stopPlayback();
     ui.mode.setAttribute("aria-pressed", String(on));
     ui.mode.querySelector("small").textContent = on ? "Text only" : "Voice";
     ui.mode.querySelector("span").textContent = on ? "🔇" : "🔊";
@@ -323,14 +329,16 @@
   //  o = jaw opening (loudness), w = lip width (+1 wide "ee" … -1 rounded "oo"), f = teeth for "s"/"sh"/"f".
   function mouthFrames(x, at) {
     var N = Math.round(OUT_RATE / 50), V = S.vis || (S.vis = { q: [], peak: -26 });
+    var windowed = new Float32Array(N);
+    for (var wi = 0; wi < N; wi++) windowed[wi] = 0.54 - 0.46 * Math.cos(2 * Math.PI * wi / (N - 1));
     function band(start, freq) {
       var k = Math.round(N * freq / OUT_RATE), omega = 2 * Math.PI * k / N, coeff = 2 * Math.cos(omega), s0 = 0, s1 = 0, s2 = 0;
-      for (var n = 0; n < N; n++) { var win = 0.54 - 0.46 * Math.cos(2 * Math.PI * n / (N - 1)); s0 = x[start + n] * win + coeff * s1 - s2; s2 = s1; s1 = s0; }
+      for (var n = 0; n < N; n++) { s0 = (x[start + n] || 0) * windowed[n] + coeff * s1 - s2; s2 = s1; s1 = s0; }
       return Math.max(0, s1 * s1 + s2 * s2 - coeff * s1 * s2);
     }
-    for (var i = 0; i + N <= x.length; i += N) {
+    for (var i = 0; i < x.length; i += N) {
       var e = 0, z = 0, prev = x[i];
-      for (var j = i; j < i + N; j++) { var a = x[j]; e += a * a; if ((a >= 0) !== (prev >= 0)) z++; prev = a; }
+      for (var j = i; j < Math.min(i + N, x.length); j++) { var a = x[j]; e += a * a; if ((a >= 0) !== (prev >= 0)) z++; prev = a; }
       var rms = Math.sqrt(e / N), db = 20 * Math.log10(rms + 1e-6);
       V.peak = Math.max(db, V.peak - 0.04);
       var o = Math.max(0, Math.min(1, (db - (V.peak - 30)) / 24));
@@ -341,7 +349,7 @@
       var spread = highMid / (low + mid + 1e-9), round = low / (mid + highMid + 1e-9);
       w = Math.max(-1, Math.min(1, spread * 1.5 - round * 0.48 - 0.08));
       o *= 0.72 + Math.min(0.38, mid / total * 0.7);
-      if (o < 0.045) { o = 0; w = 0; f = 0; }
+      if (db < -49 || o < 0.045) { o = 0; w = 0; f = 0; }
       else if (f > 0.35) { o = Math.min(o, 0.24); w = Math.max(w, 0.28); }
       else o *= w > 0 ? 1 - 0.32 * w : 1 - 0.2 * -w;
       V.q.push({ t: at + i / OUT_RATE, o: o, w: w, f: f });
@@ -351,7 +359,7 @@
   function mouthAt(t) {
     var q = S.vis && S.vis.q; if (!q || !q.length) return null;
     while (q.length > 1 && q[1].t <= t) q.shift();         // drop frames already heard
-    var a = q[0]; if (t < a.t - 0.02 || t > a.t + 0.03) return null;
+    var a = q[0]; if (t < a.t || t > a.t + 0.025) return null;
     var b = q[1]; if (!b || b.t - a.t > 0.04) return a;
     var k = Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t)));
     return { o: a.o + (b.o - a.o) * k, w: a.w + (b.w - a.w) * k, f: a.f + (b.f - a.f) * k };
@@ -365,18 +373,66 @@
     if (/\?|perhaps|maybe|wonder|tell me|kya|kaise|kab/.test(s)) return "curious";
     return "warm";
   }
+  function durationSeconds(offset) {
+    if (typeof offset === "number") return Number.isFinite(offset) && offset >= 0 ? offset : null;
+    if (typeof offset === "string" && /^\d+(?:\.\d+)?s$/.test(offset)) return parseFloat(offset);
+    return null;
+  }
+  function audioOffsetAt(t, spans) {
+    for (var i = spans.length - 1; i >= 0; i--) {
+      var span = spans[i];
+      if (t >= span.start && t < span.start + span.duration) return span.offset + t - span.start;
+    }
+    return null;
+  }
+  function expressionAt(offset, cues) {
+    if (offset === null) return "neutral";
+    var mood = "neutral", latest = -Infinity;
+    for (var i = 0; i < cues.length; i++) if (cues[i].at <= offset && cues[i].at >= latest) { latest = cues[i].at; mood = cues[i].mood; }
+    return mood;
+  }
+  function scheduleStart(now, next, buffered) {
+    return buffered && next >= now + 0.003 ? next : Math.max(next, now + (buffered ? 0.065 : 0.22));
+  }
+  function maybeSpeakDirectoryRepair(session) {
+    var repair = session.directoryRepair;
+    if (!repair || !repair.ready || session.generating || session.sources.size || S !== session || !session.active || !session.ready) return;
+    session.directoryRepair = null;
+    if (session.inputSequence !== repair.sequence || !repair.names.length || Date.now() - repair.created > 12000 || session.textOnly || session.ignore) return;
+    session.generating = true; setState("thinking");
+    say(session.ws, "(You have not yet named the human astrologers the caller requested. Briefly recommend these actual directory names and mention the links on screen: " + repair.names.join(", ") + ". Use the caller's language. Do not ask for birth details.)");
+  }
+  function playbackDrained() {
+    if (!S.sources.size) {
+      S.playEndAt = Date.now();
+      if (S.amb) S.amb.speaking(false);
+      // A temporary audio gap is not the end of the assistant's turn.
+      if (S.ready && !S.generating) {
+        S.lastActivity = Date.now(); setState("listening");
+        if (S.resetTimelineOnDrain) { S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = ""; S.resetTimelineOnDrain = false; }
+        maybeSpeakDirectoryRepair(S);
+      }
+    }
+  }
   function play(data) {
     if (S.ignore || S.textOnly || !S.ctx) return;
     var samples = pcmOut(data); if (!samples.length) return;
-    var buf = S.ctx.createBuffer(1, samples.length, OUT_RATE); buf.getChannelData(0).set(samples);
-    var src = S.ctx.createBufferSource(); src.buffer = buf; src.connect(S.analyser);
+    var session = S, ctx = S.ctx;
+    var buf = ctx.createBuffer(1, samples.length, OUT_RATE); buf.getChannelData(0).set(samples);
+    var src = ctx.createBufferSource(); src.buffer = buf; src.connect(S.analyser);
     src.onended = function () {
-      S.sources.delete(src); try { src.disconnect(); } catch (e) {}
-      if (!S.sources.size) { S.playEndAt = Date.now(); if (S.amb) S.amb.speaking(false); S.lastActivity = Date.now(); if (S.ready) setState("listening"); }
+      session.sources.delete(src); try { src.disconnect(); } catch (e) {}
+      if (S === session && S.ctx === ctx) playbackDrained();
     };
-    var at = Math.max(S.ctx.currentTime + (S.sources.size ? 0 : 0.12), S.nextAt);
+    var at = scheduleStart(ctx.currentTime, S.nextAt, S.sources.size > 0);
     try { src.start(at); } catch (e) { return; }
-    if (S.video) mouthFrames(samples, at);
+    if (S.video) {
+      mouthFrames(samples, at);
+      S.audioTimeline.push({start: at, duration: buf.duration, offset: S.audioOffset});
+      S.audioOffset += buf.duration;
+      // Keep only current/recent spans; the transcript offsets remain turn-relative.
+      while (S.audioTimeline.length > 1 && S.audioTimeline[0].start + S.audioTimeline[0].duration < ctx.currentTime - 1) S.audioTimeline.shift();
+    }
     S.nextAt = at + buf.duration; S.sources.add(src);
     if (S.amb) S.amb.speaking(true);
     S.lastActivity = Date.now();
@@ -384,6 +440,27 @@
   function send(ws, obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
   function say(ws, note) { send(ws, { clientContent: { turns: [{ role: "user", parts: [{ text: note }] }], turnComplete: true } }); }
 
+  function requestDirectory(topic) {
+    return fetch((cfg.apiBase || "") + "/api/jeevaniti/recommend?topic=" + encodeURIComponent(String(topic || "general").slice(0, 200)), { signal: AbortSignal.timeout(2200) })
+      .then(function(r) { if (!r.ok) throw new Error("Directory unavailable"); return r.json(); })
+      .then(function(r) { if (!r.ok || !Array.isArray(r.astrologers)) throw new Error("Directory unavailable"); return r; });
+  }
+  function directoryResult(topic, session) {
+    var key = String(topic || "general").trim().toLowerCase().slice(0, 200);
+    if (!session.directory) session.directory = new Map();
+    if (!session.directory.has(key)) session.directory.set(key, requestDirectory(key).catch(function() { return session.directorySeed || {astrologers: [], source: "unavailable"}; }));
+    return session.directory.get(key);
+  }
+  function explicitDirectory(text, session) {
+    if (!window.DrishtiAstrologerIntent || !window.DrishtiAstrologerIntent.isRecommendation(text)) return;
+    // Even if the model fails to invoke its tool, the user gets a real directory result on screen.
+    if (session.directoryRequested) return;
+    session.directoryRequested = true;
+    var generation = session.directoryGeneration = (session.directoryGeneration || 0) + 1;
+    directoryResult(window.DrishtiAstrologerIntent.topicFrom(text) || session.lastTopic || "general", session).then(function(r) {
+      if (S === session && session.active && generation === session.directoryGeneration) showPicks(r.astrologers, r.source);
+    });
+  }
   /* ---------------- Tools ---------------- */
   async function runTool(name, args) {
     args = args && typeof args === "object" ? args : {};
@@ -395,9 +472,11 @@
     }
     if (name === "show_astrologers") {
       try {
-        var rr = await fetch((cfg.apiBase || "") + "/api/jeevaniti/recommend?topic=" + encodeURIComponent(String(args.topic || "").slice(0, 200))).then(function (r) { return r.json(); });
-        showPicks(rr.astrologers || []);
-        return { astrologers: (rr.astrologers || []).map(function (a) { return { name: a.name, specialities: a.specialities, years: a.years }; }), note: "Their booking links are on the caller's screen." };
+        var session = S; session.directoryRequested = true; session.directoryToolUsed = true;
+        var generation = session.directoryGeneration = (session.directoryGeneration || 0) + 1;
+        var rr = await directoryResult(args.topic, session);
+        if (S === session && session.active && generation === session.directoryGeneration) showPicks(rr.astrologers, rr.source);
+        return { astrologers: (rr.astrologers || []).map(function (a) { return { name: a.name, specialities: a.specialities, years: a.years }; }), source: rr.source, note: rr.astrologers.length ? "Say one or two returned names aloud now. Their booking links are on the caller's screen; check current availability." : "No names available; browse the Jeevan Niti astrologer directory on screen." };
       } catch (e) { return { error: "List unavailable; say they can see all astrologers on jeevaniti.com." }; }
     }
     var tool = cfg.tools && cfg.tools[name];
@@ -413,11 +492,12 @@
   }
 
   // Booking links for the suggested astrologers (a voice call can't carry a link).
-  function showPicks(list) {
-    if (!ui || !ui.picks || !list.length) return;
+  function showPicks(list, source) {
+    if (!ui || !ui.picks) return;
+    list = Array.isArray(list) ? list.filter(function(a) { return a && a.name && a.url; }) : [];
     var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
-    var safe = function (u) { return /^https:\/\/jeevaniti\.com\//.test(u) ? u : "https://jeevaniti.com/pages/astrologers"; };
-    ui.picks.innerHTML = "<p>Suggested Jeevan Niti astrologers</p>" + list.map(function (a) { return '<a href="' + safe(a.url) + '" target="_blank" rel="noopener"><b>' + esc(a.name) + "</b><small>" + esc((a.specialities || []).slice(0, 2).join(" · ") || "Astrologer") + " · Book</small></a>"; }).join("");
+    var safe = function (u) { try { var url = new URL(u); if (url.protocol === "https:" && /^(www\.)?jeevaniti\.com$/.test(url.hostname)) return esc(url.href); } catch(e) {} return "https://jeevaniti.com/pages/astrologers"; };
+    ui.picks.innerHTML = "<p>Suggested Jeevan Niti astrologers" + (source === "cached" || source === "snapshot" ? " · verify availability" : "") + "</p>" + list.map(function (a) { return '<a href="' + safe(a.url) + '" target="_blank" rel="noopener noreferrer"><b>' + esc(a.name) + "</b><small>" + esc((a.specialities || []).slice(0, 2).join(" · ") || "Astrologer") + " · View profile</small></a>"; }).join("") + '<a href="https://jeevaniti.com/pages/astrologers" target="_blank" rel="noopener noreferrer"><b>Browse all human astrologers</b></a>';
     ui.picks.hidden = false;
   }
 
@@ -435,28 +515,31 @@
       (name ? "\nCALLER: " + name + ". Use their name naturally, not in every reply." : "\nCALLER: name unknown; ask it naturally early in the call.") +
       (requested ? "\nREPLY LANGUAGE: " + requested + ", as the caller requested. Keep to it until they ask otherwise." : appLang ? "\nLanguage selected in the app: " + appLang + ". Still follow the language they actually speak." : "") +
       (ctx ? "\n\nTHE CALLER'S DATA (your only source; do not invent beyond it):\n" + ctx : "\n\nNo chart is available yet. If they want a personal reading, ask for date, time and place of birth, one at a time, and tell them to fill them in the form for an exact chart.") +
-      (chat ? "\n\nEARLIER WRITTEN CHAT (background only; never read it out):\n" + chat : "");
+      (chat ? "\n\nEARLIER WRITTEN CHAT (background only; never read it out):\n" + chat : "") +
+      (S.directorySeed && S.directorySeed.astrologers.length ? "\n\nDIRECTORY FALLBACK (server-supplied entries, not guaranteed available; use only if show_astrologers is unavailable): " + S.directorySeed.astrologers.map(function(a) { return a.name + " (" + (a.specialities || []).join(", ") + ")"; }).join("; ") : "");
     var setup = {
       model: token.model,
       generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: (S.persona && S.persona.voice) || VOICE } } } },
       systemInstruction: { parts: [{ text: text }] },
       tools: [{ functionDeclarations: TOOLS[0].functionDeclarations.filter(function (f) { return f.name === "set_reply_language" || f.name === "show_astrologers" || (cfg.tools && cfg.tools[f.name]); }) }],
+      inputAudioTranscription: {},
       outputAudioTranscription: {},
-      realtimeInputConfig: { automaticActivityDetection: { startOfSpeechSensitivity: "START_SENSITIVITY_LOW", endOfSpeechSensitivity: "END_SENSITIVITY_LOW", prefixPaddingMs: 300, silenceDurationMs: 750 } },
-      enableAffectiveDialog: true,
+      realtimeInputConfig: { automaticActivityDetection: { startOfSpeechSensitivity: "START_SENSITIVITY_HIGH", endOfSpeechSensitivity: "END_SENSITIVITY_LOW", prefixPaddingMs: 360, silenceDurationMs: 650 }, activityHandling: "START_OF_ACTIVITY_INTERRUPTS" },
     };
-    // Some models reject the optional fields; if setup failed with them once, leave them out.
-    if (read(AFFECTIVE_KEY, "") === "1") { delete setup.enableAffectiveDialog; delete setup.realtimeInputConfig; }
-    S.usedOptional = !!setup.enableAffectiveDialog;
+    // Gemini 4 Live does not support enableAffectiveDialog (2.5-only).
+    if (/gemini-2\.5/.test(token.model)) setup.enableAffectiveDialog = true;
+    S.usedOptional = !S.safeSetup;
+    if (S.safeSetup) { delete setup.enableAffectiveDialog; delete setup.realtimeInputConfig; }
     return setup;
   }
 
   function cleanup() {
     cancelAnimationFrame(S.raf);
-    clearTimeout(S.timer); clearTimeout(S.retryTimer); clearInterval(S.idleTimer);
+    clearTimeout(S.timer); clearTimeout(S.retryTimer); clearTimeout(S.directoryTimer); clearInterval(S.idleTimer);
     var ws = S.ws; S.ws = null; S.ready = false;
     if (ws && ws.readyState < 2) try { ws.close(); } catch (e) {}
     if (S.proc) { S.proc.onaudioprocess = null; try { S.proc.disconnect(); } catch (e) {} S.proc = null; }
+    if (S.worklet) { S.worklet.port.onmessage = null; try { S.worklet.disconnect(); } catch (e) {} S.worklet = null; }
     if (S.src) { try { S.src.disconnect(); } catch (e) {} S.src = null; }
     if (S.sources) stopPlayback();
     if (S.amb) { S.amb.stop(); S.amb = null; }
@@ -465,8 +548,8 @@
   }
 
   function retryWithoutOptional() {
-    if (!S.usedOptional || S.ready || read(AFFECTIVE_KEY, "") === "1") return false;
-    store(AFFECTIVE_KEY, "1");
+    if (!S.usedOptional || S.ready || S.safeSetup) return false;
+    S.safeSetup = true;
     console.warn("[Drishti voice] optional setup fields rejected; reconnecting without them");
     var id = S.id; cleanup();
     try { S.ctx = new (window.AudioContext || window.webkitAudioContext)(); S.ctx.resume(); } catch (e) { S.ctx = null; }
@@ -475,64 +558,94 @@
   }
 
   async function connect(attempt) {
+    var session = S;
     setState("connecting", S.restore ? "Reconnecting…" : "Connecting…"); showError("");
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("Microphone ke liye HTTPS aur supported browser chahiye.");
-      S.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: true, channelCount: 1 }, video: false });
-      if (S.id !== attempt) return cleanup();
-      var tokenRes = await fetch((cfg.apiBase || "") + "/api/realtime/token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voice: (S.persona && S.persona.voice) || VOICE }) });
+      var directoryPromise = directoryResult("general", session).then(function(r) { session.directorySeed = r; });
+      var stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }, video: false });
+      if (S !== session || S.id !== attempt || !session.active) { stream.getTracks().forEach(function(t) { t.stop(); }); return; }
+      S.mic = stream;
+      S.mic.getAudioTracks().forEach(function(t) { t.enabled = !S.muted; });
+      var tokenRes = await fetch((cfg.apiBase || "") + "/api/realtime/token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voice: (S.persona && S.persona.voice) || VOICE }), signal: AbortSignal.timeout(18000) });
       var tok = await tokenRes.json().catch(function () { return {}; });
-      if (S.id !== attempt) return cleanup();
+      if (S !== session || S.id !== attempt || !session.active) return;
       if (!tokenRes.ok || !tok.token) throw new Error(tok.error || "Voice session start nahi ho paaya (" + tokenRes.status + ").");
       var ctx = (S.ctx && S.ctx.state !== "closed") ? S.ctx : new (window.AudioContext || window.webkitAudioContext)();
       S.ctx = ctx; try { await ctx.resume(); } catch (e) {}
+      if (S !== session || S.id !== attempt || !session.active) return;
+      var useWorklet = false;
+      if (ctx.audioWorklet && window.AudioWorkletNode) {
+        try { await ctx.audioWorklet.addModule("live-mic-worklet.js?v=1"); useWorklet = true; } catch(e) { console.warn("[Drishti voice] worklet unavailable; using browser capture fallback"); }
+      }
+      await directoryPromise;
+      if (S !== session || S.id !== attempt || !session.active) return;
       S.analyser = ctx.createAnalyser(); S.analyser.fftSize = 256; S.analyser.smoothingTimeConstant = 0.8;
       S.out = ctx.createGain(); S.analyser.connect(S.out); S.out.connect(ctx.destination);
       S.amb = makeAmbience(ctx); S.amb.enabled(read(AMBIENCE_KEY, "on") !== "off" && !S.textOnly);
       S.nextAt = 0; S.lastActivity = Date.now(); S.nudges = 0; S.speechChunks = 0; S.held = []; S.bargeIn = false; S.playEndAt = 0;
+      S.generating = false; S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = ""; S.userText = ""; S.directoryRequested = false; S.cancelledTools = new Set(); S.inputSequence = 0; S.directoryToolUsed = false; S.assistantText = ""; S.directoryRepair = null; S.resetTimelineOnDrain = false; S.ignore = false; S.lastExpression = null; S.vis = null;
       var ws = new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=" + encodeURIComponent(tok.token));
       ws.binaryType = "arraybuffer"; // Gemini Live sends JSON as binary frames
       S.ws = ws;
       S.src = ctx.createMediaStreamSource(S.mic);
-      S.proc = ctx.createScriptProcessor(4096, 1, 1);
       var silent = ctx.createGain(); silent.gain.value = 0;
-      var gate = makeGate(), resample = makeResampler(ctx.sampleRate);
-      S.src.connect(S.proc); S.proc.connect(silent); silent.connect(ctx.destination);
-      S.proc.onaudioprocess = function (e) {
-        e.outputBuffer.getChannelData(0).fill(0);
-        if (!S.ready || ws.readyState !== 1) return;
-        // Echo guard: while Drishti is talking (and briefly after), its own voice leaks from the speaker into the mic.
-        // If Gemini hears that, it thinks the caller interrupted and cuts its sentence off. So during playback we send
-        // silence, and only let the mic through once the caller is clearly speaking over it (loud, ~0.25 s sustained).
-        var playing = S.sources.size > 0 || Date.now() - (S.playEndAt || 0) < 350;
-        var cleaned = gate.process(e.inputBuffer.getChannelData(0), ctx.sampleRate, playing);
-        if (!playing && gate.speech && !S.muted) { S.lastActivity = Date.now(); S.nudges = 0; } // caller is talking
+      var gate = makeGate(), resample = makeResampler(ctx.sampleRate), speakerData = new Uint8Array(S.analyser.fftSize);
+      silent.connect(ctx.destination);
+      function handleMic(samples) {
+        if (S !== session || S.ws !== ws || !S.ready || ws.readyState !== 1) return;
+        // Browser echo cancellation handles playback leakage; use a short adaptive
+        // gate only while audio is audible. Keep a 250 ms preroll for real barge-in.
+        var playing = S.sources.size > 0 || Date.now() - (S.playEndAt || 0) < 100;
+        var cleaned = gate.process(samples, ctx.sampleRate, playing);
         var pcm = resample(cleaned);
         if (!pcm.length) return;
-        if (playing && !S.bargeIn) {
-          var strong = !S.muted && gate.rms > Math.max(Math.min(gate.floor, 0.01) * 8, 0.06); // floor capped: long echo must not raise the bar for real speech
+        if (S.muted) { pcm.fill(0); }
+        else if (playing && !S.bargeIn) {
+          S.analyser.getByteTimeDomainData(speakerData);
+          var speakerSq = 0;
+          for (var j = 0; j < speakerData.length; j++) { var v = (speakerData[j] - 128) / 128; speakerSq += v*v; }
+          var residualThreshold = Math.min(0.035, Math.sqrt(speakerSq / speakerData.length) * 0.16);
+          var strong = gate.rms > Math.max(Math.min(gate.floor, 0.012) * 2.2, 0.012, residualThreshold);
           S.speechChunks = strong ? S.speechChunks + 1 : 0;
-          S.held.push(pcm); if (S.held.length > 3) S.held.shift();
-          if (S.speechChunks >= 3) {
-            // Real barge-in: duck the voice at once, then hand Gemini the words we held back so it interrupts properly.
-            S.bargeIn = true;
-            if (S.out) {
-              S.out.gain.setTargetAtTime(0.12, ctx.currentTime, 0.03);
-              clearTimeout(S.duckTimer);
-              S.duckTimer = setTimeout(function () { S.duckTimer = null; if (S.out && S.ctx) S.out.gain.setTargetAtTime(1, S.ctx.currentTime, 0.15); }, 1600);
-            }
-            S.held.forEach(function (chunk) { send(ws, { realtimeInput: { audio: { data: b64(chunk), mimeType: "audio/pcm;rate=" + IN_RATE } } }); });
-            S.held = [];
-            return;
+          var chunkMs = samples.length / ctx.sampleRate * 1000;
+          S.held.push(pcm); if (S.held.length > Math.ceil(250 / chunkMs)) S.held.shift();
+          if (S.speechChunks * chunkMs >= 110) {
+            S.bargeIn = true; S.lastActivity = Date.now(); S.nudges = 0; S.directoryRepair = null;
+            // Let actual speech interrupt immediately, while the server detects it
+            // and sends interrupted. Duck rather than discard until confirmed.
+            if (S.out) S.out.gain.setTargetAtTime(0.18, ctx.currentTime, 0.015);
+            clearTimeout(S.duckTimer);
+            S.duckTimer = setTimeout(function() { if (S === session && S.out && S.ctx) S.out.gain.setTargetAtTime(1, S.ctx.currentTime, 0.1); }, 800);
+            S.held.forEach(function(chunk) { send(ws, { realtimeInput: { audio: { data: b64(chunk), mimeType: "audio/pcm;rate=" + IN_RATE } } }); });
+            S.held = []; return;
           }
-          pcm = new Int16Array(pcm.length); // silence keeps the stream steady without the echo
-        } else if (!playing) { S.bargeIn = false; S.speechChunks = 0; S.held = []; }
+          pcm = new Int16Array(pcm.length);
+        } else {
+          if (gate.speech) { S.lastActivity = Date.now(); S.nudges = 0; S.directoryRepair = null; }
+          if (!playing) {
+            if (!S.bargeIn && gate.speech && S.speechChunks > 0) S.held.forEach(function(chunk) { send(ws, { realtimeInput: { audio: { data: b64(chunk), mimeType: "audio/pcm;rate=" + IN_RATE } } }); });
+            S.bargeIn = false; S.speechChunks = 0; S.held = [];
+          }
+        }
         send(ws, { realtimeInput: { audio: { data: b64(pcm), mimeType: "audio/pcm;rate=" + IN_RATE } } });
-      };
+      }
+      if (useWorklet) {
+        try {
+          S.worklet = new window.AudioWorkletNode(ctx, "drishti-mic-capture", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+          S.worklet.port.onmessage = function(e) { handleMic(e.data); };
+          S.src.connect(S.worklet); S.worklet.connect(silent);
+        } catch(e) { if (S.worklet) { try { S.worklet.disconnect(); } catch (_) {} S.worklet = null; } }
+      }
+      if (!S.worklet) {
+        S.proc = ctx.createScriptProcessor(2048, 1, 1);
+        S.src.connect(S.proc); S.proc.connect(silent);
+        S.proc.onaudioprocess = function(e) { e.outputBuffer.getChannelData(0).fill(0); handleMic(e.inputBuffer.getChannelData(0)); };
+      }
       var level = new Uint8Array(S.analyser.frequencyBinCount), shown = 0, talk = 0;
       var micAn = ctx.createAnalyser(); micAn.fftSize = 256; S.src.connect(micAn); var micData = new Uint8Array(micAn.frequencyBinCount);
       (function draw() {
-        if (!S.ws) return;
+        if (S !== session || S.ws !== ws) return;
         S.analyser.getByteTimeDomainData(level); micAn.getByteTimeDomainData(micData);
         var a = 0, m = 0, i;
         for (i = 0; i < level.length; i++) { var v = (level[i] - 128) / 128; a += v * v; }
@@ -543,12 +656,18 @@
         if (S.video) { // the face's mouth follows only the astrologer's own voice, in sync with what is heard
           var ts = ctx.getOutputTimestamp ? ctx.getOutputTimestamp() : null;
           var heard = ts && ts.contextTime ? ts.contextTime + (performance.now() - ts.performanceTime) / 1000 : ctx.currentTime - (ctx.outputLatency || 0) - (ctx.baseLatency || 0);
-          var mf = S.sources.size ? mouthAt(heard) : null;
-          var tk = mf ? mf.o : 0;
+          var offset = audioOffsetAt(heard, S.audioTimeline);
+          var mf = offset === null ? null : mouthAt(heard);
+          var audibleGain = S.out ? Math.min(1, Math.max(0, S.out.gain.value)) : 1;
+          var tk = mf ? mf.o * audibleGain : 0;
+          var expression = expressionAt(offset, S.expressionCues);
+          if (expression !== S.lastExpression && window.DrishtiFace && window.DrishtiFace.emotion) {
+            window.DrishtiFace.emotion(expression); S.lastExpression = expression;
+          }
           talk += (tk - talk) * (tk > talk ? 0.6 : 0.3);
           ui.root.style.setProperty("--talk", talk.toFixed(3));
           if (window.DrishtiFace) {
-            if (window.DrishtiFace.viseme) window.DrishtiFace.viseme(tk, mf ? mf.w : 0, mf ? mf.f : 0);
+            if (window.DrishtiFace.viseme) window.DrishtiFace.viseme(tk, mf && tk > 0.015 ? mf.w : 0, mf && tk > 0.015 ? mf.f * audibleGain : 0);
             else window.DrishtiFace.level(talk);
           }
         }
@@ -562,8 +681,8 @@
         var raw = typeof m.data === "string" ? m.data : (m.data instanceof ArrayBuffer ? new TextDecoder().decode(m.data) : null);
         var ev; try { ev = JSON.parse(raw); } catch (e) { return; }
         if (!ev || typeof ev !== "object") return;
-        if (ev.error && ev.error.message) { if (retryWithoutOptional()) return; cleanup(); setState("error"); showError(ev.error.message); return; }
-        if (ev.setupComplete) {
+        if (ev.error && ev.error.message) { if (/affective|realtime.?input|activity|unknown name|invalid json|cannot find field/i.test(ev.error.message) && retryWithoutOptional()) return; cleanup(); setState("error"); showError(ev.error.message); return; }
+        if (ev.setupComplete != null) {
           clearTimeout(S.timer); S.ready = true; S.retries = 0; setState("listening"); showError("");
           S.lastActivity = Date.now();
           if (!S.restore) {
@@ -571,41 +690,91 @@
             var nm = (cfg.getUserName && cfg.getUserName()) || "", hasChart = !!((cfg.getContext && cfg.getContext()) || "");
             var me = (S.persona && S.persona.name) || "Drishti";
             say(ws, "(Call connected. You are " + me + ". " + (nm ? "Greet " + nm + " warmly by name and introduce yourself as " + me : "Greet the caller warmly, introduce yourself as " + me + ", and ask their name") + ", matching the time of day. " + (hasChart ? "Ask what is on their mind; do not volunteer a current transit unless you call the transit tool in this turn." : "Ask what is on their mind, and mention you'll need their birth details for a personal reading.") + " One or two short sentences.)");
-            setState("thinking");
+            S.generating = true; setState("thinking");
           }
-          else say(ws, "(The line dropped for a moment and is back. Don't greet again. Say one short line like 'Sorry, the line dropped. Where were we?')");
+          else { S.generating = true; setState("thinking"); say(ws, "(The line dropped for a moment and is back. Don't greet again. Say one short line like 'Sorry, the line dropped. Where were we?')"); }
           S.restore = false;
           clearInterval(S.idleTimer);
           S.idleTimer = setInterval(function () {
             if (S.ws !== ws || !S.ready || S.muted || S.stateName !== "listening" || S.sources.size) return;
             if (S.nudges >= NUDGES.length || Date.now() - S.lastActivity < NUDGE_DELAYS[S.nudges]) return;
             S.nudges++; S.lastActivity = Date.now(); finalT("user");
-            say(ws, NUDGES[S.nudges - 1]);
+            S.generating = true; setState("thinking"); say(ws, NUDGES[S.nudges - 1]);
           }, 1000);
         }
+        if (ev.toolCallCancellation && Array.isArray(ev.toolCallCancellation.ids)) {
+          ev.toolCallCancellation.ids.forEach(function(id) { session.cancelledTools.add(id); });
+        }
         if (ev.toolCall && ev.toolCall.functionCalls && ev.toolCall.functionCalls.length) {
-          setState("thinking");
+          S.generating = true; if (!S.sources.size) setState("thinking");
           (async function () {
-            var responses = [];
-            for (var i = 0; i < ev.toolCall.functionCalls.length; i++) {
-              var call = ev.toolCall.functionCalls[i];
-              if (!call.id || !call.name) continue;
+            var responses = await Promise.all(ev.toolCall.functionCalls.filter(function(c) { return c.id && c.name; }).map(async function(call) {
               var result = await runTool(call.name, call.args);
-              responses.push({ id: call.id, name: call.name, response: { result: JSON.stringify(result == null ? null : result).slice(0, 24000) } });
-            }
-            if (responses.length && S.ws === ws) send(ws, { toolResponse: { functionResponses: responses } });
-          })();
+              var encoded = JSON.stringify(result == null ? null : result);
+              return { id: call.id, name: call.name, response: { result: encoded.length <= 24000 ? result : encoded.slice(0,24000) } };
+            }));
+            responses = responses.filter(function(r) { return !session.cancelledTools.has(r.id); });
+            if (responses.length && S === session && S.ws === ws) send(ws, { toolResponse: { functionResponses: responses } });
+          })().catch(function(e) { console.warn("[Drishti voice] tool response failed", e && e.message); });
         }
         var c = ev.serverContent; if (!c) return;
-        if (c.outputTranscription && c.outputTranscription.text) {
-          S.expressionText = (S.expressionText || "") + " " + c.outputTranscription.text;
-          if (S.video && window.DrishtiFace && window.DrishtiFace.emotion) window.DrishtiFace.emotion(expressionFromText(S.expressionText));
+        if (c.inputTranscription && c.inputTranscription.text) {
+          S.inputSequence++; S.directoryRepair = null;
+          S.userText = joinText(S.userText || "", c.inputTranscription.text).slice(-500);
+          if (window.DrishtiAstrologerIntent) S.lastTopic = window.DrishtiAstrologerIntent.topicFrom(S.userText) || S.lastTopic;
+          clearTimeout(S.directoryTimer);
+          S.directoryTimer = setTimeout(function() { if (S === session && session.active) explicitDirectory(session.userText, session); }, 350);
+          S.lastActivity = Date.now(); S.nudges = 0;
+          if (isStop(S.userText) && S.sources.size) interrupt();
         }
-        if (!c.interrupted && c.modelTurn && c.modelTurn.parts) c.modelTurn.parts.forEach(function (p) {
-          if (p.inlineData && p.inlineData.data) { if (!S.ignore) setState("speaking"); play(p.inlineData.data); }
-        });
-        if (c.interrupted) { stopPlayback(); S.ignore = false; finalT("assistant"); setState("listening"); }
-        if (c.turnComplete) { finalT("user"); finalT("assistant"); S.ignore = false; S.expressionText = ""; if (!S.sources.size) setState("listening"); }
+        if (c.interrupted) {
+          stopPlayback(); S.ignore = false; S.generating = false;
+          finalT("assistant"); setState("listening");
+        } else {
+          if (c.outputTranscription && c.outputTranscription.text) S.assistantText = joinText(S.assistantText || "", c.outputTranscription.text).slice(-1200);
+          if (c.outputTranscription && c.outputTranscription.text && S.textOnly) setSub(joinText(ui.sub.textContent, c.outputTranscription.text).slice(-1400));
+          if (c.outputTranscription && c.outputTranscription.text && S.video) {
+            var delta = c.outputTranscription.text, offset = durationSeconds(c.outputTranscription.startOffset);
+            // New text fragments only; don't let a word from the first sentence
+            // hold the same expression throughout the entire answer.
+            S.expressionText = joinText(S.expressionText || "", delta).slice(-140);
+            if (offset === null) offset = Math.max(0, S.audioOffset - 0.25);
+            var mood = expressionFromText(delta.length > 12 ? delta : S.expressionText);
+            S.expressionCues.push({ at: offset, mood: mood });
+            if (S.expressionCues.length > 300) S.expressionCues.shift();
+          }
+          if (c.modelTurn && c.modelTurn.parts) c.modelTurn.parts.forEach(function(p) {
+            if (p.inlineData && p.inlineData.data) {
+              S.generating = true;
+              if (!S.ignore && !S.textOnly) setState("speaking");
+              play(p.inlineData.data);
+            }
+          });
+        }
+        if (c.generationComplete || c.turnComplete || c.waitingForInput) {
+          S.generating = false;
+          if (!S.sources.size) playbackDrained();
+        }
+        if (c.turnComplete) {
+          finalT("user"); finalT("assistant"); S.ignore = false;
+          clearTimeout(S.directoryTimer); explicitDirectory(S.userText, session);
+          if (!c.interrupted && !S.directoryToolUsed && S.userText && window.DrishtiAstrologerIntent && window.DrishtiAstrologerIntent.isRecommendation(S.userText)) {
+            var repair = { sequence: S.inputSequence, created: Date.now(), ready: false, names: [] };
+            var answer = S.assistantText.toLowerCase();
+            S.directoryRepair = repair;
+            directoryResult(window.DrishtiAstrologerIntent.topicFrom(S.userText) || session.lastTopic || "general", session).then(function(r) {
+              if (S !== session || session.directoryRepair !== repair) return;
+              var names = (r.astrologers || []).map(function(a) { return a.name; });
+              // Skip correction if the model already spoke a listed surname (case-insensitive).
+              if (names.some(function(n) { return answer.includes(n.toLowerCase().split(/\s+/).pop()); })) { session.directoryRepair = null; return; }
+              repair.names = names; repair.ready = true; maybeSpeakDirectoryRepair(session);
+            });
+          }
+          S.userText = ""; S.assistantText = ""; S.directoryRequested = false; S.directoryToolUsed = false;
+          // Do not clear expression data until queued audio has actually played.
+          if (!S.sources.size && !S.generating) { S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = ""; }
+          else S.resetTimelineOnDrain = true;
+        }
       };
       ws.onerror = function () { if (S.ws === ws) showError("Connection me dikkat aa rahi hai…"); };
       ws.onclose = function (closeEv) {
@@ -621,6 +790,7 @@
         if (S.ws === ws && !S.ready) { if (retryWithoutOptional()) return; cleanup(); setState("error"); showError("Voice setup complete nahi hua. Network ya API key check karein."); }
       }, 20000);
     } catch (e) {
+      if (S !== session || S.id !== attempt || !session.active) return;
       cleanup(); setState("error");
       showError(e && e.name === "NotAllowedError" ? "Microphone ki permission allow karein." : e && e.name === "NotFoundError" ? "Microphone nahi mila." : (e && e.message) || "Voice start nahi ho paaya.");
     }
@@ -640,6 +810,7 @@
     ui.brandSub.textContent = video ? "AI astrologer · video call" : ui.brandSubText;
     ui.mark.textContent = video ? S.persona.name.replace(/^Acharya /, "").charAt(0) : "D";
     ui.root.style.setProperty("--talk", "0");
+    ui.picks.hidden = true; ui.picks.innerHTML = "";
     setTextOnly(false); ui.mute.setAttribute("aria-pressed", "false"); ui.mute.querySelector("small").textContent = "Mute";
     ui.amb.setAttribute("aria-pressed", String(read(AMBIENCE_KEY, "on") !== "off")); setSub("");
     try { cfg.onStart && cfg.onStart(); } catch (e) {}
@@ -663,6 +834,6 @@
       if (existing) existing.addEventListener("click", function (e) { e.preventDefault(); e.stopImmediatePropagation(); start(); }, true);
     },
     start: start, end: end,
-    _test: { isStop: isStop, joinText: joinText, makeResampler: makeResampler, makeGate: makeGate, config: function () { return cfg; }, setup: function () { var keep = S; S = S || { transcript: [] }; try { return setupMessage({ model: "models/test" }); } finally { S = keep; } } }
+    _test: { isStop: isStop, joinText: joinText, makeResampler: makeResampler, makeGate: makeGate, durationSeconds: durationSeconds, audioOffsetAt: audioOffsetAt, expressionAt: expressionAt, scheduleStart: scheduleStart, expressionFromText: expressionFromText, config: function () { return cfg; }, setup: function () { var keep = S; S = S || { transcript: [] }; try { return setupMessage({ model: "models/test" }); } finally { S = keep; } } }
   };
 })();

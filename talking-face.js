@@ -75,7 +75,7 @@
 
   function start(host, img, lm) {
     var canvas = document.createElement("canvas");
-    var size = Math.min(1024, img.naturalWidth || 768);
+    var size = Math.min(768, img.naturalWidth || 768, Math.max(384, Math.round((host.clientWidth || 384) * Math.min(2, window.devicePixelRatio || 1))));
     canvas.width = size; canvas.height = size; canvas.className = "avp-canvas"; canvas.setAttribute("aria-hidden", "true");
     var gl = canvas.getContext("webgl", { premultipliedAlpha: false, antialias: false, preserveDrawingBuffer: false }) || canvas.getContext("experimental-webgl");
     if (!gl) return; // no WebGL: keep the still photo
@@ -110,8 +110,8 @@
       if (now >= nextGaze) { targetX = (Math.random() - .5) * .16; targetY = (Math.random() - .5) * .12; nextGaze = now + 900 + Math.random() * 2400; }
       gx += (targetX-gx)*(1-Math.exp(-dt/85)); gy += (targetY-gy)*(1-Math.exp(-dt/85));
       gl.uniform2f(U.G,gx,gy);
-      state.open += (state.target - state.open) * (1-Math.exp(-dt/(state.target > state.open ? 13 : 20))); // low-lag attack/release for consonant closures
-      state.wide += (state.wideT - state.wide) * (1-Math.exp(-dt/23)); state.teeth += (state.teethT - state.teeth) * (1-Math.exp(-dt/17));
+      state.open += (state.target - state.open) * (1-Math.exp(-dt/(state.target > state.open ? 9 : 13))); // low-lag attack/release for consonant closures
+      state.wide += (state.wideT - state.wide) * (1-Math.exp(-dt/15)); state.teeth += (state.teethT - state.teeth) * (1-Math.exp(-dt/11));
       if (state.open < 0.004) state.open = 0;
       if (!state.blinkStart && now >= state.nextBlink) state.blinkStart = now;
       else if (!state.blinkStart && state.nextBlink === Infinity) { state.open = state.target; }
@@ -157,23 +157,23 @@
       if (m === "speaking") kickNod(0.006);
       if (m === "listening") nextNod = since + 1200 + Math.random() * 1800;
     };
-    E.emotion = function (m) { emotion = m || "neutral"; emotionUntil = performance.now() + 6500; };
+    E.emotion = function (m) { emotion = m || "neutral"; emotionUntil = performance.now() + 12000; };
     E.step = function (now, open) {
       if (E.freeze) { for (var key in E.freeze) E[key] = E.freeze[key]; return; } // for visual checks only
-      var dt = Math.min(0.1, (now - last) / 1000); last = now;
+      var dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now;
       // targets by state
       if (mood === "thinking") { T.smile = 0.12; T.brow = -0.45; T.tilt = 0.035; }
       else if (mood === "speaking") { T.smile = now < greetUntil ? 0.85 : now < smileUntil ? 0.6 : 0.28; T.brow = 0; T.tilt = 0.01 * Math.sin(now / 1900 + phase); }
       else { T.smile = now < smileUntil ? 0.55 : 0.38; T.brow = 0.12; T.tilt = -0.02 + 0.012 * Math.sin(now / 2600 + phase); }
       if (mood === "speaking" && now < emotionUntil) {
         if (emotion === "concerned") { T.smile = 0.04; T.brow = -0.38; T.tilt = 0.025; }
-        else if (emotion === "bright") { T.smile = 0.78; T.brow = 0.3; T.tilt = -0.008; }
+        else if (emotion === "bright") { T.smile = 0.62; T.brow = 0.24; T.tilt = -0.008; }
         else if (emotion === "serious") { T.smile = 0.07; T.brow = -0.22; T.tilt = 0.012; }
         else if (emotion === "curious") { T.smile = 0.24; T.brow = 0.52; T.tilt = -0.028; }
         else if (emotion === "warm") { T.smile = 0.52; T.brow = 0.14; }
       }
       // occasional warm smiles
-      if (now > nextSmile) { smileUntil = now + 1400 + Math.random() * 1200; nextSmile = now + 6000 + Math.random() * 7000; }
+      if (mood === "listening" && now > nextSmile) { smileUntil = now + 1400 + Math.random() * 1200; nextSmile = now + 6000 + Math.random() * 7000; }
       // emphasis: a jump in the voice raises the eyebrows and nods slightly
       avg += (open - avg) * Math.min(1, dt * 2.5);
       if (mood === "speaking" && open > 0.35 && open > avg * 1.7 && now > browCool) { browKick = 1; browCool = now + 900 + Math.random() * 700; if (Math.random() < 0.6) kickNod(0.004); }
@@ -181,7 +181,7 @@
       // attentive nods while listening; a curious brow lift now and then
       if (mood === "listening" && now > nextNod) { kickNod(0.005); nextNod = now + 2800 + Math.random() * 3600; }
       if (mood !== "speaking" && now > nextLook) { browKick = 0.55; nextLook = now + 5000 + Math.random() * 6000; }
-      E.smile += (T.smile - E.smile) * Math.min(1, dt * 3);
+      E.smile += (T.smile - E.smile) * (1-Math.exp(-dt * (mood === "speaking" ? 7 : 3)));
       E.brow += (Math.max(-1, Math.min(1, T.brow + browKick * 0.9)) - E.brow) * Math.min(1, dt * 9);
       E.tilt += (T.tilt - E.tilt) * Math.min(1, dt * 1.6);
       E.sway = 0.004 * Math.sin(now / 2300 + phase) + 0.002 * Math.sin(now / 1100);
