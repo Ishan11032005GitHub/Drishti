@@ -48,7 +48,7 @@ test("atlas default is isolated to renderer script; no new audio processing",()=
   const code=fs.readFileSync(path.join(__dirname,"../faces/atlas-portrait.js"),"utf8");
   assert.doesNotMatch(code,/getUserMedia|AudioContext|WebSocket|speechSynthesis|\/api\//);
   const page=fs.readFileSync(path.join(__dirname,"../index.html"),"utf8");
-  assert.match(page,/faces\/atlas-portrait\.js\?v=2/);
+  assert.match(page,/faces\/atlas-portrait\.js\?v=5/);
 });
 test("default renderer loads atlas, responds to live visemes, draws frames, stops cleanly",async()=>{
   const fs=require("node:fs");const data=JSON.parse(fs.readFileSync(path.join(__dirname,"../faces/atlas/dev.json")));
@@ -93,4 +93,34 @@ test("mouth opens more gradually while speech is active and settles quickly when
   const closing=tiles.find(t=>t.col===1).alpha;
   assert.ok(Math.abs(closing-opening*Math.exp(-16/32))<1e-6);
   w.DrishtiFace.stop();
+});
+
+for(const id of ["dev","gauri"])test(id+" keeps speech motion without atlas, Canvas or WebGL",async()=>{
+  let layer,release;
+  const img={style:{transform:""},decode:async()=>{}};
+  const host={dataset:{},isConnected:true,clientWidth:420,clientHeight:450,
+    querySelector:()=>img,appendChild:node=>{layer=node;}};
+  const w={location:{search:""},performance:{now:()=>0},cancelAnimationFrame(){},
+    Image:function(){this.decode=()=>new Promise(resolve=>{release=resolve;});},
+    fetch:async()=>({ok:false}),document:{createElement(tag){
+      assert.equal(tag,"span");
+      return {style:{},setAttribute(){},remove(){layer=null;}};
+    }}};
+  install(w);
+  const call=w.DrishtiFace.mount(host,id);
+  assert.equal(layer.style.opacity,"0");
+  w.DrishtiFace.viseme(.35,0,0);
+  assert.equal(layer.style.opacity,"0.5");
+  const sprite=Buffer.from(layer.style.background.split("base64,")[1].split(")")[0],"base64");
+  assert.equal(sprite.toString("ascii",8,12),"WEBP");
+  assert.ok(parseFloat(layer.style.width)>80);
+  release();await call;
+  assert.equal(host.dataset.portraitRenderer,"speech-layer");
+  w.DrishtiFace.viseme(.8,0,0);
+  assert.equal(layer.style.opacity,"1");
+  w.DrishtiFace.viseme(0,0,0);
+  assert.equal(layer.style.opacity,"0");
+  w.DrishtiFace.stop();
+  assert.equal(layer,null);
+  assert.equal(img.style.transform,"");
 });
