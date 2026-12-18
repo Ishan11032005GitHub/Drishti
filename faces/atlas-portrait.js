@@ -32,7 +32,7 @@
   }
   function install(win){
     if(!win.DrishtiFace||["legacy","neural"].includes(new URLSearchParams(win.location.search).get("portrait")))return;
-    const original=win.DrishtiFace;
+    const original=win.DrishtiLegacyFace || win.DrishtiFace;
     let current=null,serial=0,fallback=false;
     const state={mood:"listening",emotion:"neutral",open:0,wide:0,teeth:0};
     function stop(){
@@ -44,9 +44,9 @@
       stop();if(!host)return;
       const img=host.querySelector("img");if(!img)return;
       const savedVisibility=img.style.visibility,token=serial;
-      let raf,canvas,dead=false;
+      let raf,canvas,dead=false,watchdog,heartbeat=win.performance.now();
       function dispose(){
-        if(dead)return;dead=true;win.cancelAnimationFrame(raf);
+        if(dead)return;dead=true;win.cancelAnimationFrame(raf);if(watchdog)win.clearInterval(watchdog);
         if(canvas)canvas.remove();img.style.visibility=savedVisibility;
         delete host.dataset.portraitFrameMs;
         if(host.dataset.portraitRenderer!=="atlas-fallback")delete host.dataset.portraitRenderer;
@@ -65,6 +65,7 @@
           original.viseme(state.open,state.wide,state.teeth);
         }).catch(e=>{if(serial===token)console.warn("[portrait fallback]",e);});
       }
+      if(win.setInterval)watchdog=win.setInterval(()=>{if(!alive()){dispose();return;}if(win.document.hidden){heartbeat=win.performance.now();return;}const limit=host.dataset.portraitRenderer==='atlas-loading'?12000:3000;if(win.performance.now()-heartbeat>limit)fail('Portrait renderer heartbeat timed out');},1000);
       try{
         if(!["dev","gauri"].includes(id))throw Error("No atlas for this portrait");
         const atlas=new win.Image();atlas.src="faces/atlas/"+id+".webp?v=1";
@@ -107,11 +108,12 @@
         }
         const smooth={open:0,wide:0,teeth:0}, moodWeights=[1,0,0,0,0,0];
         let last=0,nextBlink=win.performance.now()+2500,blinkStart=0;
-        ctx.drawImage(img,0,0);host.insertBefore(canvas,img);img.style.visibility="hidden";
+        ctx.drawImage(img,0,0);host.insertBefore(canvas,img);img.style.visibility="hidden";heartbeat=win.performance.now();
         function frame(now){
           if(!alive()){dispose();return;}
           try {
-          const started=win.performance.now(),dt=last?Math.min(100,now-last):16;last=now;
+          heartbeat=win.performance.now();
+          const started=heartbeat,dt=last?Math.min(100,now-last):16;last=now;
           // Calm rapid mouth-shape changes without slowing the spoken audio.
           // Retain the original fast settling at silence and interruptions.
           const silent=state.open<.015&&Math.abs(state.wide)<.015&&state.teeth<.015;
