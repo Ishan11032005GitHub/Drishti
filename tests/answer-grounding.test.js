@@ -39,8 +39,11 @@ test('requested Nakshatra transit claims require the complete calculated event s
 test('grounding fallback reports only calculated chart facts and verified timelines',async()=>{
   const chart=await calculateChart(profile,{rootDir,at:new Date('2026-12-01T00:00:00Z')}),timeline=await calculateTransitTimeline({...profile,startDate:'2027-01-01',endDate:'2027-12-31',focusPlanets:['Jupiter']},{rootDir}),payload={message:'Jupiter in Cancer in 2027',chart,requestedTransits:{focusPlanets:['Jupiter'],timeline}},answer=buildVerifiedAnswer(payload,['unsupported model claim']);
   assert.ok(answer.includes('Jupiter is in '+signName(chart.placements.Jupiter)));
-  assert.match(answer,/Jan 25, 2027/);
-  assert.match(answer,/Jun 26, 2027/);
+  // Assert the calculated local dates rather than hard-coding a different timezone.
+  for(const e of timeline.events.filter(x=>x.planet==='Jupiter'&&x.type==='sign-ingress')){
+    const date=new Date(e.atLocal.slice(0,10)+'T00:00:00Z').toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric',timeZone:'UTC'});
+    assert.ok(answer.includes(date));
+  }
   assert.match(answer,/stay close to what your chart actually shows/);
 });
 
