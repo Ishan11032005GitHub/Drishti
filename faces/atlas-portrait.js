@@ -100,7 +100,10 @@
         function frame(now){
           if(!alive()){dispose();return;}
           const started=win.performance.now(),dt=last?Math.min(100,now-last):16;last=now;
-          for(const k of ["open","wide","teeth"])smooth[k]=transition(smooth[k],state[k],dt,k==="open"?32:45);
+          // Calm rapid mouth-shape changes without slowing the spoken audio.
+          // Retain the original fast settling at silence and interruptions.
+          const silent=state.open<.015&&Math.abs(state.wide)<.015&&state.teeth<.015;
+          for(const k of ["open","wide","teeth"])smooth[k]=transition(smooth[k],state[k],dt,silent?(k==="open"?32:45):(k==="open"?60:85));
           const target=MOODS.indexOf(targetMood(state.mood,state.emotion));
           for(let i=0;i<MOODS.length;i++)moodWeights[i]=transition(moodWeights[i],i===target?1:0,dt,180);
           const layers=weightsAt(moodWeights,mouthWeights(smooth.open,smooth.wide,smooth.teeth));
