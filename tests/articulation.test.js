@@ -82,3 +82,73 @@ test("long turns reclaim buffered predictions and keep absolute sample time",()=
   assert.equal(net.sample(40.499).o,0);
   assert.equal(net.sample(40.5),null);
 });
+
+test("a bilabial seal leaves the jaw free to prepare the next vowel",()=>{
+  const net=stream("hi",300);
+  const first=net.sample(1.042), next=net.sample(1.126);
+  assert.ok(first.seal>.97 && first.o<.01);
+  assert.ok(first.jaw>.1 && first.jaw<next.jaw);
+  assert.ok(next.o>.65);
+});
+
+test("short gestures do not snap across most of the articulation range in a frame",()=>{
+  for(const language of ["hi","en-us"])for(const fps of [30,60,90]){
+    const net=stream(language,350);
+    let previous=net.sample(1.05);
+    for(let t=1.05+1/fps;t<2;t+=1/fps){
+      const pose=net.sample(t);
+      if(!pose)break;
+      for(const [key,rate] of Object.entries({o:13,w:11,jaw:6,f:9.5})){
+        assert.ok(Math.abs(pose[key]-previous[key])<=rate/fps,
+          language+" "+key+" at "+fps+" fps near "+t);
+      }
+      previous=pose;
+    }
+  }
+});
+
+test("an isolated 10 ms classification does not create a lip seal",()=>{
+  const net=create();
+  net.push(new Float32Array(4800),0,16000);
+  net.finish();
+  for(let i=0;i<net.q.length;i++){
+    const p=net.q[i].p;
+    p.fill(0);
+    p[i===15?1:10]=1;
+  }
+  const pose=net.sample(.155);
+  assert.ok(pose.seal<.05);
+  assert.ok(pose.o>.55);
+});
+
+test("a first-packet vowel eases in once and an interruption clears the trajectory",()=>{
+  const net=create();
+  const pcm=Buffer.from(require("./vowel.json").data,"base64");
+  const data=Float32Array.from(new Int16Array(pcm.buffer,pcm.byteOffset,pcm.length/2),v=>v/32768);
+  net.push(data.subarray(0,2400),5,24000);
+  net.push(data.subarray(2400),5.1,24000);
+  net.finish();
+  assert.equal(net.sample(5).o,0);
+  assert.ok(net.sample(5.015).o<.25);
+  assert.ok(net.sample(5.065).o>.6);
+  assert.ok(net.sample(5.1).o>.6);
+  net.reset();
+  assert.equal(net.sample(5.12),null);
+});
+
+test("a supported 20 ms stop remains visible at both edges of a 30 fps interval",()=>{
+  const net=create();
+  net.push(new Float32Array(4800),0,16000);
+  net.finish();
+  for(let i=0;i<net.q.length;i++){
+    const p=net.q[i].p;
+    p.fill(0);
+    p[i===14 || i===15 ? 1 : 12]=1;
+  }
+  const before=net.sample(.1),left=net.sample(.15-1/60),right=net.sample(.15+1/60),after=net.sample(.2);
+  assert.ok(before.o>.2 && after.o>.2);
+  for(const lip of [left,right]){
+    assert.ok(lip.seal>.75 && lip.o<.03);
+    assert.ok(Math.abs(lip.jaw-before.jaw)<.03);
+  }
+});
