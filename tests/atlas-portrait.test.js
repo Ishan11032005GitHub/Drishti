@@ -48,7 +48,7 @@ test("atlas default is isolated to renderer script; no new audio processing",()=
   const code=fs.readFileSync(path.join(__dirname,"../faces/atlas-portrait.js"),"utf8");
   assert.doesNotMatch(code,/getUserMedia|AudioContext|WebSocket|speechSynthesis|\/api\//);
   const page=fs.readFileSync(path.join(__dirname,"../index.html"),"utf8");
-  assert.match(page,/faces\/atlas-portrait\.js\?v=1/);
+  assert.match(page,/faces\/atlas-portrait\.js\?v=2/);
 });
 test("default renderer loads atlas, responds to live visemes, draws frames, stops cleanly",async()=>{
   const fs=require("node:fs");const data=JSON.parse(fs.readFileSync(path.join(__dirname,"../faces/atlas/dev.json")));
@@ -69,4 +69,28 @@ test("default renderer loads atlas, responds to live visemes, draws frames, stop
   assert.equal(img.style.visibility,"hidden");assert.ok(draws>3);
   next(32);w.DrishtiFace.viseme(0,0,0);next(48);
   w.DrishtiFace.stop();assert.equal(removed,1);assert.equal(img.style.visibility,"");assert.equal(next,null);
+});
+
+test("mouth opens more gradually while speech is active and settles quickly when silent",async()=>{
+  const data=JSON.parse(fs.readFileSync(path.join(__dirname,"../faces/atlas/dev.json")));
+  const lm=JSON.parse(fs.readFileSync(path.join(__dirname,"../faces/landmarks.json")));
+  let next,tiles=[];
+  const ctx={globalAlpha:1,drawImage(...args){if(args.length===9&&args[0].naturalWidth===1792)tiles.push({col:args[1]/256,alpha:this.globalAlpha});},clearRect(){},createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)};},putImageData(){}};
+  const img={style:{visibility:""},naturalWidth:768,naturalHeight:768,decode:async()=>{}};
+  const host={dataset:{},isConnected:true,querySelector:()=>img,insertBefore(){}};
+  const w={location:{search:""},DrishtiFace:{stop(){}},
+    Image:function(){this.naturalWidth=1792;this.naturalHeight=1536;this.decode=async()=>{};},
+    document:{createElement:()=>({setAttribute(){},getContext:()=>ctx,remove(){}})},
+    fetch:async(url)=>({ok:true,json:async()=>url.includes("landmarks")?lm:data}),
+    requestAnimationFrame(fn){next=fn;return 1;},cancelAnimationFrame(){next=null;},performance:{now:()=>0}};
+  install(w);await w.DrishtiFace.mount(host,"dev");
+  w.DrishtiFace.viseme(1,0,0);next(16);
+  assert.ok(tiles.some(t=>t.col===1));
+  assert.ok(!tiles.some(t=>t.col===2),"brief onset should not jump directly to wide-open mouth");
+  const opening=tiles.find(t=>t.col===1).alpha;
+  assert.ok(Math.abs(opening-(1-Math.exp(-16/60))/.38)<1e-6);
+  tiles=[];w.DrishtiFace.viseme(0,0,0);next(32);
+  const closing=tiles.find(t=>t.col===1).alpha;
+  assert.ok(Math.abs(closing-opening*Math.exp(-16/32))<1e-6);
+  w.DrishtiFace.stop();
 });
