@@ -33,10 +33,10 @@
   function install(win){
     if(!win.DrishtiFace||["legacy","neural"].includes(new URLSearchParams(win.location.search).get("portrait")))return;
     const original=win.DrishtiFace;
-    let current=null,serial=0;
+    let current=null,serial=0,fallback=false;
     const state={mood:"listening",emotion:"neutral",open:0,wide:0,teeth:0};
     function stop(){
-      serial++;if(current)current();current=null;
+      serial++;if(current)current();current=null;fallback=false;
       Object.assign(state,{mood:"listening",emotion:"neutral",open:0,wide:0,teeth:0});
       original.stop();
     }
@@ -53,7 +53,18 @@
       }
       current=dispose;host.dataset.portraitRenderer="atlas-loading";delete host.dataset.portraitError;
       const alive=()=>!dead&&serial===token&&host.isConnected;
-      function fail(error){if(!alive())return;host.dataset.portraitRenderer="atlas-fallback";host.dataset.portraitError=String(error).slice(0,200);console.warn("[portrait atlas]",error);dispose();}
+      function fail(error){
+        if(!alive())return;
+        host.dataset.portraitRenderer="atlas-fallback";
+        host.dataset.portraitError=String(error).slice(0,200);
+        console.warn("[portrait atlas] restoring animated fallback",error);
+        dispose();fallback=true;
+        Promise.resolve().then(()=>{if(serial===token&&fallback)return original.mount(host,id);}).then(()=>{
+          if(serial!==token||!fallback)return;
+          original.mood(state.mood);original.emotion(state.emotion);
+          original.viseme(state.open,state.wide,state.teeth);
+        }).catch(e=>{if(serial===token)console.warn("[portrait fallback]",e);});
+      }
       try{
         if(!["dev","gauri"].includes(id))throw Error("No atlas for this portrait");
         const atlas=new win.Image();atlas.src="faces/atlas/"+id+".webp?v=1";
@@ -99,6 +110,7 @@
         ctx.drawImage(img,0,0);host.insertBefore(canvas,img);img.style.visibility="hidden";
         function frame(now){
           if(!alive()){dispose();return;}
+          try {
           const started=win.performance.now(),dt=last?Math.min(100,now-last):16;last=now;
           // Calm rapid mouth-shape changes without slowing the spoken audio.
           // Retain the original fast settling at silence and interruptions.
@@ -122,13 +134,14 @@
           ctx.clearRect(x,y,side,side);ctx.drawImage(img,x,y,side,side,x,y,side,side);ctx.drawImage(blend,x,y,side,side);
           host.dataset.portraitRenderer="atlas-active";host.dataset.portraitFrameMs=String(Math.round(win.performance.now()-started));
           raf=win.requestAnimationFrame(frame);
+          }catch(error){fail(error.message||String(error));}
         }
         raf=win.requestAnimationFrame(frame);
       }catch(error){fail(error.message||String(error));}
     }
-    win.DrishtiFace={...original,mount,stop,mood:m=>{state.mood=m;},emotion:m=>{state.emotion=m;},
-      level:x=>{state.open=clamp((x-.04)*1.7);state.wide=state.teeth=0;},
-      viseme:(o,w,f)=>{state.open=clamp(o);state.wide=clamp(w,-1,1);state.teeth=clamp(f);},
+    win.DrishtiFace={...original,mount,stop,mood:m=>{state.mood=m;if(fallback)original.mood(m);},emotion:m=>{state.emotion=m;if(fallback)original.emotion(m);},
+      level:x=>{state.open=clamp((x-.04)*1.7);state.wide=state.teeth=0;if(fallback)original.level(x);},
+      viseme:(o,w,f)=>{state.open=clamp(o);state.wide=clamp(w,-1,1);state.teeth=clamp(f);if(fallback)original.viseme(o,w,f);},
       _lips:(w,f)=>{state.wide=clamp(w,-1,1);state.teeth=clamp(f);},_pose:o=>{state.open=clamp(o);},_expr:()=>{}};
   }
   if(typeof module==="object"&&module.exports)module.exports={mouthWeights,targetMood,weightsAt,transition,validMeta,install};
