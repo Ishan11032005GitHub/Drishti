@@ -1,5 +1,5 @@
 /* Experimental LivePortrait-derived visual renderer. No audio, microphone, text,
- * consultation or API access. Loaded after talking-face.js; explicit opt-in only. */
+ * consultation or API access. Loaded after talking-face.js; neural by default; explicit legacy opt-out. */
 (function (root) {
   "use strict";
   const SIZE = 256;
@@ -54,7 +54,7 @@
   }
 
   function install(win) {
-    if (!win.DrishtiFace || new URLSearchParams(win.location.search).get("portrait") !== "neural") return;
+    if (!win.DrishtiFace || new URLSearchParams(win.location.search).get("portrait") === "legacy") return;
     const original = win.DrishtiFace;
     let current = null, serial = 0;
     const state = {mood:"listening",emotion:"neutral",open:0,wide:0,teeth:0};
@@ -72,6 +72,7 @@
       const img = host.querySelector("img");
       if (!img) return;
       host.dataset.portraitRenderer = "neural-loading";
+      delete host.dataset.portraitError;
       const savedVisibility = img.style.visibility;
       let worker, canvas, timer, raf, dead = false;
       function dispose() {
@@ -83,6 +84,7 @@
         if (canvas) canvas.remove();
         img.style.visibility = savedVisibility;
         delete host.dataset.portraitFrameMs;
+        delete host.dataset.portraitStage;
         if (host.dataset.portraitRenderer !== "neural-fallback") delete host.dataset.portraitRenderer;
       }
       current = {dispose};
@@ -90,6 +92,7 @@
       function fail(error) {
         if (!alive()) {dispose(); return;}
         host.dataset.portraitRenderer = "neural-fallback";
+        host.dataset.portraitError = String(error).slice(0,200);
         console.warn("[neural portrait] showing original still:", error);
         dispose();
       }
@@ -128,8 +131,8 @@
         }
         mc.putImageData(alpha,0,0);
         host.insertBefore(canvas,img);
-        worker=new win.Worker("faces/neural-worker.js?v=1",{type:"module",name:"drishti-portrait"});
-        let busy=true, ready=false, failures=0, sent=0, next=0;
+        worker=new win.Worker("faces/neural-worker.js?v=2",{type:"module",name:"drishti-portrait"});
+        let busy=true, ready=false, sent=0, next=0, frameBudget=20000;
         const smoothed={open:0,wide:0,teeth:0};
         function tick(now) {
           if (!alive()) {dispose();return;}
@@ -138,7 +141,7 @@
             const c=controls({...state,...smoothed},now);
             busy=true; sent=now; next=now+50;
             worker.postMessage({type:"frame",pose:c.pose,exp:c.exp},[c.pose.buffer,c.exp.buffer]);
-            clearTimeout(timer); timer=setTimeout(()=>fail("Model frame timed out"),5000);
+            clearTimeout(timer); timer=setTimeout(()=>fail("Model frame timed out"),frameBudget);
           }
           raf=win.requestAnimationFrame(tick);
         }
@@ -147,16 +150,14 @@
           try {
           const data=event.data;
           if (data.type==="error") {fail(data.message);return;}
-          if (data.type==="ready") {
-            ready=true; busy=false; clearTimeout(timer);
-            host.dataset.portraitRenderer="neural-rendering";
-            raf=win.requestAnimationFrame(tick); return;
+          if (data.type==="stage") {
+            host.dataset.portraitStage=data.stage; return;
           }
-          if (data.type!=="frame" || !(data.rgba instanceof Uint8ClampedArray) || data.rgba.length!==plane*4) {fail("Invalid model frame");return;}
+          const first=data.type==="ready";
+          if ((!first && data.type!=="frame") || !(data.rgba instanceof Uint8ClampedArray) || data.rgba.length!==plane*4) {fail("Invalid model frame");return;}
           clearTimeout(timer);
-          const elapsed=win.performance.now()-sent;
-          failures=elapsed>650?failures+1:0;
-          if(failures>=4) { fail("Device too slow for conversational animation");return; }
+          const elapsed=first ? data.warmupMs : win.performance.now()-sent;
+          if (!first) frameBudget=Math.min(60000,Math.max(20000,elapsed*4));
           fc.putImageData(new win.ImageData(data.rgba,SIZE,SIZE),0,0);
           fc.globalCompositeOperation="destination-in";fc.drawImage(mask,0,0);fc.globalCompositeOperation="source-over";
           ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0);
@@ -164,12 +165,14 @@
           img.style.visibility="hidden";canvas.style.visibility="";
           host.dataset.portraitRenderer="neural-active";
           host.dataset.portraitFrameMs=String(Math.round(elapsed));
+          delete host.dataset.portraitStage;
           busy=false;
+          if(first){ready=true;raf=win.requestAnimationFrame(tick);}
           } catch (error) {fail(error.message||String(error));}
         };
         worker.onerror=e=>{e.preventDefault();fail(e.message||"Worker failed");};
         worker.onmessageerror=()=>fail("Worker message error");
-        timer=setTimeout(()=>fail("Model loading timed out"),120000);
+        timer=setTimeout(()=>fail("Model loading or first-frame warmup timed out"),240000);
         worker.postMessage({type:"init",rgb},[rgb.buffer]);
       } catch(error) {fail(error.message||String(error));}
     }

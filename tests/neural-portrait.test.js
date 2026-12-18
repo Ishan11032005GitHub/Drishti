@@ -31,14 +31,14 @@ test("model controls are finite, bounded and distinguish mouth and mood",()=>{
   assert.notDeepEqual(controls(s,200).exp,controls({...s,emotion:"concerned"},200).exp);
   assert.notDeepEqual(controls(s,90).exp,controls(s,200).exp);
 });
-test("normal production call keeps exact original renderer object",()=>{
-  const api={stop(){}}; const w={DrishtiFace:api,location:{search:""}};
+test("explicit legacy switch keeps exact original renderer object",()=>{
+  const api={stop(){}}; const w={DrishtiFace:api,location:{search:"?portrait=legacy"}};
   install(w); assert.equal(w.DrishtiFace,api);
 });
-test("opt-in keeps interface; missing worker is a still-photo fallback",async()=>{
+test("default neural renderer keeps interface; missing worker is a still-photo fallback",async()=>{
   let stopped=0;
   const api={stop(){stopped++;},preload(){return "landmarks";}};
-  const w={DrishtiFace:api,location:{search:"?portrait=neural"},cancelAnimationFrame(){}};
+  const w={DrishtiFace:api,location:{search:""},cancelAnimationFrame(){}};
   install(w); assert.notEqual(w.DrishtiFace,api);assert.equal(w.DrishtiFace.preload(),"landmarks");
   for(const method of ["mount","stop","mood","emotion","level","viseme","_pose","_expr","_lips"])assert.equal(typeof w.DrishtiFace[method],"function");
   const img={style:{visibility:""}},host={dataset:{},isConnected:true,querySelector:()=>img};
@@ -88,7 +88,12 @@ test("successful worker frame replaces still, forwards visual controls and termi
     assert.equal(worker.messages[0].type,"init");
     assert.equal(worker.messages[0].rgb.length,3*256*256);
     assert.equal(host.dataset.portraitRenderer,"neural-loading");
-    worker.onmessage({data:{type:"ready"}});
+    worker.onmessage({data:{type:"stage",stage:"first-frame"}});
+    assert.equal(host.dataset.portraitStage,"first-frame");
+    assert.equal(img.style.visibility,"");
+    worker.onmessage({data:{type:"ready",rgba:new Uint8ClampedArray(256*256*4),warmupMs:42000}});
+    assert.equal(host.dataset.portraitRenderer,"neural-active");
+    assert.equal(host.dataset.portraitFrameMs,"42000");
     w.DrishtiFace.mood("speaking");w.DrishtiFace.emotion("bright");w.DrishtiFace.viseme(.8,-.4,.1);
     queued(100);assert.equal(worker.messages.length,2);
     assert.equal(worker.messages[1].type,"frame");
