@@ -58,7 +58,7 @@ function createHarness({worklet=false,aec=false,latency=0,config={}}={}) {
   const live=context.window.DrishtiLive;
   live.init({mode:'vedic',tools:{},...config});
   const wait=()=>new Promise(resolve=>setImmediate(resolve));
-  return {live,dom,sockets,buffers,face,fakeCtx,wait,tracks,processors,worklets,requests,frame(){frames.shift()?.(performance.now())},advance(ms){clock+=ms;fakeCtx.currentTime+=ms/1000}};
+  return {live,dom,sockets,buffers,face,fakeCtx,wait,context,tracks,processors,worklets,requests,frame(){frames.shift()?.(performance.now())},advance(ms){clock+=ms;fakeCtx.currentTime+=ms/1000}};
 }
 
 test('voice/video setup requests input and output transcripts and omits unsupported affective dialog', () => {
@@ -424,4 +424,46 @@ test('spoken birth tool reaches live voice and video through the same audio sess
    assert.equal(received.length,2);assert.ok(received[1].turn>received[0].turn);assert.ok(received.every(x=>x.active));
   }finally{h.live.end()}
  }
+});
+
+
+test('muting output keeps the same vowel on screen, and the paint hook detaches on hangup',async()=>{
+  const h=createHarness();
+  let paint,outputGain;
+  const gain=h.fakeCtx.createGain;
+  h.fakeCtx.createGain=()=>{const node=gain();if(!outputGain)outputGain=node;return node;};
+  h.face.onBeforePaint=fn=>{paint=fn;};
+  h.face.mount=host=>{host.dataset.portraitRenderer='atlas-active';};
+  try{
+    const ws=await openCall(h,true);
+    output(ws,vowelChunk(.2));
+    h.advance(255);
+    paint();
+    const pose=h.face.visemes.at(-1);
+    assert.equal(pose[3].label,'AA');
+    assert.ok(pose[0]>.55);
+    outputGain.gain.value=0;
+    paint();
+    assert.deepEqual(h.face.visemes.at(-1),pose);
+    ws.binary({serverContent:{interrupted:true}});
+    paint();
+    assert.equal(h.face.visemes.at(-1)[0],0);
+  }finally{h.live.end();}
+  assert.equal(paint,null);
+});
+
+test('missing recognizer is visible and never substitutes output volume for articulation',async()=>{
+  const h=createHarness();
+  h.context.window.DrishtiSpeech=undefined;
+  h.context.console={...console,error(){}};
+  h.fakeCtx.createAnalyser=()=>({connect(){},fftSize:256,frequencyBinCount:128,getByteTimeDomainData(a){a.fill(250);}});
+  try{
+    const ws=await openCall(h,true);
+    output(ws,vowelChunk(.2));
+    h.advance(255);h.frame();
+    assert.equal(h.face.visemes.at(-1)[0],0);
+    assert.equal(h.dom.get('#lvLipStatus').hidden,false);
+    assert.match(h.dom.get('#lvLipStatus').textContent,/speech model failed/);
+    assert.equal(h.buffers.at(-1).buffer.duration,.2);
+  }finally{h.live.end();}
 });
