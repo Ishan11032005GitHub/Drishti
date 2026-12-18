@@ -127,7 +127,7 @@ function build({chart,event,message,domain,history,dasha,transit,timeline,unavai
 function sourceLinks(evidence){
  if(!evidence)return '';
  const ids=['houses','placements',...((evidence.dashaLevels||[]).length?['dashas','dashaLords']:['lords']),...(evidence.divisional?.placements?.length?['vargas']:[]),...((evidence.sourceIds||[]).includes('gochara')?['gochara']:[]),...((evidence.sourceIds||[]).includes('nadi')?['nadi']:[])];
- return '**Traditional references:** '+ids.map(id=>{const a=SOURCES[id];return '['+a.title+' — '+a.section+']('+a.url+')';}).join(' · ');
+ return '**Traditional references:**\n'+ids.map(id=>{const a=SOURCES[id];return '- ['+a.title+' — '+a.section+']('+a.url+')';}).join('\n');
 }
 function format(e,{spoken=false}={}){
  if(!e)return '';

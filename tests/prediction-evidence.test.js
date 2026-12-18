@@ -63,3 +63,36 @@ test('the same browser module is loaded before both voice and video initializati
  assert.ok(html.indexOf('prediction-evidence.js')<html.indexOf('live-init.js'));
  assert.match(init,/predictionEvidence = window.DrishtiPrediction.build/);assert.match(voice,/PERSONAL PREDICTION/);assert.match(voice,/get_jyotish_sources/);
 });
+
+test('traditional references form a separate bullet list in text, not spoken consultation',()=>{
+ const evidence=P.build({chart:chart(),message:'Will I get a job?',transit:snapshot});
+ const refs=P.sourceLinks(evidence),lines=refs.split('\n');
+ assert.equal(lines[0],'**Traditional references:**');
+ assert.equal(lines.length,8);
+ assert.ok(lines.slice(1).every(line=>/^\- \[.+\]\(https:\/\/[^)]+\)$/.test(line)));
+ assert.match(lines.at(-1),/Umang Taneja/);
+ assert.doesNotMatch(refs,/ · /);
+ assert.ok(P.format(evidence).endsWith(refs));
+ assert.doesNotMatch(P.format(evidence,{spoken:true}),/Traditional references:|https:\/\/|\n- /);
+});
+test('reference list renders semantic bullets for new and saved chats, with curated links only',()=>{
+ const node=tag=>({tag,children:[],textContent:'',appendChild(child){this.children.push(child);return child}});
+ const ctx={URL,document:{createDocumentFragment:()=>node('fragment'),createElement:node,createTextNode(text){return {tag:'#text',textContent:text}}},DrishtiPrediction:P};
+ vm.createContext(ctx);vm.runInContext(fs.readFileSync(require.resolve('../chat-format.js'),'utf8'),ctx);
+ const formatter=ctx.DrishtiFormat,evidence=P.build({chart:chart(),message:'Will I get a job?',transit:snapshot});
+ const refs=P.sourceLinks(evidence),legacy=refs.replace(':**\n- ',':** ').replace(/\n- /g,' · ');
+ for(const text of [refs,legacy]){
+   assert.ok(formatter.isRich(text));
+   const dom=formatter.render(text),heading=dom.children[0],list=dom.children[1];
+   assert.equal(heading.className,'msg-heading');
+   assert.equal(list.tag,'ul');assert.equal(list.children.length,7);
+   assert.ok(list.children.every(li=>li.tag==='li'&&li.children[0]?.tag==='a'));
+   assert.equal(list.children.at(-1).children[0].href,P.SOURCES.nadi.url);
+   assert.match(list.children.at(-1).children[0].textContent,/Publisher’s methodology description/);
+   assert.equal(list.children.at(-1).children[0].rel,'noopener noreferrer');
+ }
+ const unsafe=formatter.render('**Traditional references:**\n- [Unknown](https://example.com/evil)\n- [Spoofed](https://www.siva.sh/unknown)');
+ assert.ok(unsafe.children[1].children.every(li=>li.children[0].tag==='#text'));
+ const existing=formatter.render('- [Book a slot](https://jeevaniti.com/pages/astrologer-test)');
+ assert.equal(existing.children[0].children[0].children[0].tag,'a');
+});
