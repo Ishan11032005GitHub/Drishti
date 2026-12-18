@@ -75,10 +75,10 @@
   function install(win){
     if(["legacy","neural"].includes(new URLSearchParams(win.location.search).get("portrait")))return;
     const original=win.DrishtiLegacyFace || win.DrishtiFace || {stop(){},preload(){}};
-    let current=null,serial=0,fallback=false,backup=null;
+    let current=null,serial=0,backup=null;
     const state={mood:"listening",emotion:"neutral",open:0,wide:0,teeth:0};
     function stop(){
-      serial++;backup?.remove();backup=null;if(current)current();current=null;fallback=false;
+      serial++;backup?.remove();backup=null;if(current)current();current=null;
       Object.assign(state,{mood:"listening",emotion:"neutral",open:0,wide:0,teeth:0});
       original.stop();
     }
@@ -86,123 +86,154 @@
       stop();if(!host)return;
       const img=host.querySelector("img");if(!img)return;
       const savedVisibility=img.style.visibility,token=serial;
-      backup=speechLayer(win,host,img,id);
-      let raf,canvas,dead=false,watchdog,heartbeat=win.performance.now();
-      function dispose(){
-        if(dead)return;dead=true;win.cancelAnimationFrame(raf);if(watchdog)win.clearInterval(watchdog);
-        if(canvas)canvas.remove();img.style.visibility=savedVisibility;
-        delete host.dataset.portraitFrameMs;
-        if(host.dataset.portraitRenderer!=="atlas-fallback")delete host.dataset.portraitRenderer;
-      }
-      current=dispose;host.dataset.portraitRenderer="atlas-loading";delete host.dataset.portraitError;
-      const alive=()=>!dead&&serial===token&&host.isConnected;
-      function fail(error){
-        if(!alive())return;
-        host.dataset.portraitRenderer="atlas-fallback";
-        host.dataset.portraitError=String(error).slice(0,200);
-        console.warn("[portrait atlas] switching to speech fallback",error);
-        dispose();
-        if(!backup)backup=speechLayer(win,host,img,id);
-        if(backup){
-          host.dataset.portraitRenderer="speech-layer";
-          backup.update(state.open);
-          current=()=>{delete host.dataset.portraitRenderer;delete host.dataset.portraitError;};
-          return;
+      let retry,failures=0,release=null,assets=null;
+      const connected=()=>serial===token&&host.isConnected;
+      current=()=>{
+        if(retry!=null)win.clearTimeout(retry);
+        release?.();
+        delete host.dataset.portraitRenderer;
+        delete host.dataset.portraitError;
+      };
+      async function attempt(){
+        if(!connected())return;
+        let raf,canvas,dead=false,watchdog,heartbeat=win.performance.now(),presented=false;
+        const abort=win.AbortController&&new win.AbortController();
+        function dispose(){
+          if(dead)return;
+          dead=true;
+          abort?.abort();
+          win.cancelAnimationFrame(raf);
+          if(watchdog!=null)win.clearInterval(watchdog);
+          canvas?.remove();
+          img.style.visibility=savedVisibility;
+          delete host.dataset.portraitFrameMs;
         }
-        fallback=true;
-        Promise.resolve().then(()=>{if(serial===token&&fallback)return original.mount(host,id);}).then(()=>{
-          if(serial!==token||!fallback)return;
-          original.mood(state.mood);original.emotion(state.emotion);
-          original.viseme(state.open,state.wide,state.teeth);
-        }).catch(e=>{if(serial===token)console.warn("[portrait fallback]",e);});
-      }
-      if(win.setInterval)watchdog=win.setInterval(()=>{if(!alive()){if(serial===token&&!dead)stop();else dispose();return;}if(win.document.hidden){heartbeat=win.performance.now();return;}const limit=host.dataset.portraitRenderer==='atlas-loading'?12000:3000;if(win.performance.now()-heartbeat>limit)fail('Portrait renderer heartbeat timed out');},1000);
-      try{
-        if(!["dev","gauri"].includes(id))throw Error("No atlas for this portrait");
-        const atlas=new win.Image();atlas.src="faces/atlas/"+id+".webp?v=1";
-        const results=await Promise.all([win.fetch("faces/atlas/"+id+".json?v=1"),win.fetch("faces/landmarks.json"),atlas.decode(),img.decode()]);
-        if(!alive())return;
-        if(!results[0].ok||!results[1].ok)throw Error("Atlas metadata unavailable");
-        const [meta,landmarks]=await Promise.all([results[0].json(),results[1].json()]);
-        if(!alive())return;
-        if(!validMeta(meta,img,id)||atlas.naturalWidth!==SIZE*COLS||atlas.naturalHeight!==SIZE*MOODS.length||!landmarks[id])throw Error("Invalid portrait atlas");
-        const {x,y,side}=meta.crop;
-        function surface(w,h){const c=win.document.createElement("canvas");c.width=w;c.height=h;return c;}
-        canvas=surface(meta.width,meta.height);canvas.className="avp-canvas";canvas.setAttribute("aria-hidden","true");
-        const ctx=canvas.getContext("2d"),blend=surface(SIZE,SIZE),bc=blend.getContext("2d");
-        const eyes=surface(SIZE,SIZE),ec=eyes.getContext("2d"),mask=surface(SIZE,SIZE),mc=mask.getContext("2d");
-        const eyeMask=surface(SIZE,SIZE),em=eyeMask.getContext("2d");
-        if(!ctx||!bc||!ec||!mc||!em)throw Error("Canvas 2D unavailable");
-        for(const surface of [canvas,blend,eyes,mask,eyeMask]){
-          surface.addEventListener?.("contextlost",()=>fail("Canvas context lost"));
-        }
-        const alpha=mc.createImageData(SIZE,SIZE);
-        for(let py=0;py<SIZE;py++)for(let px=0;px<SIZE;px++){
-          const edge=Math.min(px,py,SIZE-1-px,SIZE-1-py);
-          alpha.data[(py*SIZE+px)*4+3]=Math.round(255*clamp(edge/28));
-        }
-        mc.putImageData(alpha,0,0);
-        // Feather ONLY the eyes of generated blink poses into the current mouth pose.
-        const lm=landmarks[id],eyeAlpha=em.createImageData(SIZE,SIZE);
-        for(let py=0;py<SIZE;py++)for(let px=0;px<SIZE;px++){
-          let value=0;
-          for(const eye of lm.eyes){
-            const cx=(eye.cx*meta.width-x)/side*SIZE,cy=(eye.cy*meta.height-y)/side*SIZE;
-            const rx=eye.hw*meta.width/side*SIZE*1.85,ry=rx*.72;
-            const dist=Math.hypot((px-cx)/rx,(py-cy)/ry);
-            value=Math.max(value,clamp((1-dist)/.35));
-          }
-          eyeAlpha.data[(py*SIZE+px)*4+3]=Math.round(value*255);
-        }
-        em.putImageData(eyeAlpha,0,0);
-        function tile(c,row,col){c.drawImage(atlas,col*SIZE,row*SIZE,SIZE,SIZE,0,0,SIZE,SIZE);}
-        function blendLayers(c,layers){
-          c.clearRect(0,0,SIZE,SIZE);let total=0;
-          for(const layer of layers){total+=layer.weight;c.globalAlpha=layer.weight/total;tile(c,layer.row,layer.col);}
-          c.globalAlpha=1;
-        }
-        const smooth={open:0,wide:0,teeth:0}, moodWeights=[1,0,0,0,0,0];
-        let last=0,nextBlink=win.performance.now()+2500,blinkStart=0;
-        ctx.drawImage(img,0,0);heartbeat=win.performance.now();
-        function frame(now){
-          if(!alive()){if(serial===token&&!dead)stop();else dispose();return;}
-          try {
-          heartbeat=win.performance.now();
-          const started=heartbeat,dt=last?Math.min(100,now-last):16;last=now;
-          // Calm rapid mouth-shape changes without slowing the spoken audio.
-          // Retain the original fast settling at silence and interruptions.
-          const silent=state.open<.015&&Math.abs(state.wide)<.015&&state.teeth<.015;
-          for(const k of ["open","wide","teeth"])smooth[k]=transition(smooth[k],state[k],dt,silent?(k==="open"?32:45):(k==="open"?60:85));
-          const target=MOODS.indexOf(targetMood(state.mood,state.emotion));
-          for(let i=0;i<MOODS.length;i++)moodWeights[i]=transition(moodWeights[i],i===target?1:0,dt,180);
-          const layers=weightsAt(moodWeights,mouthWeights(smooth.open,smooth.wide,smooth.teeth));
-          blendLayers(bc,layers);
-          if(now>=nextBlink&&!blinkStart)blinkStart=now;
-          if(blinkStart){
-            const t=(now-blinkStart)/180;
-            if(t>=1){blinkStart=0;nextBlink=now+2600+Math.random()*3300;}
-            else{
-              blendLayers(ec,moodWeights.map((weight,row)=>({row,col:6,weight})).filter(l=>l.weight>.003));
-              ec.globalCompositeOperation="destination-in";ec.drawImage(eyeMask,0,0);ec.globalCompositeOperation="source-over";
-              bc.globalAlpha=Math.sin(Math.PI*t);bc.drawImage(eyes,0,0);bc.globalAlpha=1;
+        release=dispose;
+        if(!backup)host.dataset.portraitRenderer=failures?"atlas-retrying":"atlas-loading";
+        const alive=()=>!dead&&connected();
+        function fail(error){
+          if(!alive())return;
+          dispose();
+          release=null;
+          host.dataset.portraitError=String(error).slice(0,200);
+          failures++;
+          // Rebuild twice before degrading. Keep the backup visible during
+          // background recovery until a full replacement frame has drawn.
+          if(failures>=3&&!backup){
+            backup=speechLayer(win,host,img,id);
+            if(backup){
+              backup.update(state.open);
+              host.dataset.portraitRenderer="speech-layer";
             }
           }
-          bc.globalCompositeOperation="destination-in";bc.drawImage(mask,0,0);bc.globalCompositeOperation="source-over";
-          ctx.clearRect(x,y,side,side);ctx.drawImage(img,x,y,side,side,x,y,side,side);ctx.drawImage(blend,x,y,side,side);
-          if(host.dataset.portraitRenderer!=="atlas-active"){
-            host.insertBefore(canvas,img);img.style.visibility="hidden";
-            backup?.remove();backup=null;
-          }
-          host.dataset.portraitRenderer="atlas-active";host.dataset.portraitFrameMs=String(Math.round(win.performance.now()-started));
-          raf=win.requestAnimationFrame(frame);
-          }catch(error){fail(error.message||String(error));}
+          if(!backup)host.dataset.portraitRenderer="atlas-retrying";
+          const delay=[100,350,3000,6000,12000][failures-1]??30000;
+          retry=win.setTimeout(attempt,delay);
         }
-        raf=win.requestAnimationFrame(frame);
-      }catch(error){fail(error.message||String(error));}
+        if(win.setInterval)watchdog=win.setInterval(()=>{
+          if(!alive()){dispose();return;}
+          const now=win.performance.now();
+          if(win.document.hidden){heartbeat=now;return;}
+          if(now-heartbeat>(presented?3000:4000))fail("Portrait renderer heartbeat timed out");
+        },500);
+        try{
+          if(!assets){
+            const atlas=new win.Image();
+            const suffix=failures?"&retry="+Math.min(failures,3):"";
+            atlas.src="faces/atlas/"+id+".webp?v=1"+suffix;
+            async function json(url){
+              const res=await win.fetch(url,{signal:abort?.signal,cache:failures?"reload":"default"});
+              if(!res.ok)throw Error("Atlas metadata unavailable");
+              return res.json();
+            }
+            const [meta,landmarks]=await Promise.all([json("faces/atlas/"+id+".json?v=1"),
+              json("faces/landmarks.json"),atlas.decode(),img.decode()]);
+            if(!alive())return;
+            if(!validMeta(meta,img,id)||atlas.naturalWidth!==SIZE*COLS||atlas.naturalHeight!==SIZE*MOODS.length||!landmarks[id])throw Error("Invalid portrait atlas");
+            assets={meta,landmarks,atlas};
+          }
+          const {meta,landmarks,atlas}=assets;
+          const {x,y,side}=meta.crop;
+          function surface(w,h){const c=win.document.createElement("canvas");c.width=w;c.height=h;return c;}
+          canvas=surface(meta.width,meta.height);canvas.className="avp-canvas";canvas.setAttribute("aria-hidden","true");
+          const ctx=canvas.getContext("2d"),blend=surface(SIZE,SIZE),bc=blend.getContext("2d");
+          const eyes=surface(SIZE,SIZE),ec=eyes.getContext("2d"),mask=surface(SIZE,SIZE),mc=mask.getContext("2d");
+          const eyeMask=surface(SIZE,SIZE),em=eyeMask.getContext("2d");
+          if(!ctx||!bc||!ec||!mc||!em)throw Error("Canvas 2D unavailable");
+          for(const surface of [canvas,blend,eyes,mask,eyeMask]){
+            surface.addEventListener?.("contextlost",()=>fail("Canvas context lost"));
+          }
+          const alpha=mc.createImageData(SIZE,SIZE);
+          for(let py=0;py<SIZE;py++)for(let px=0;px<SIZE;px++){
+            const edge=Math.min(px,py,SIZE-1-px,SIZE-1-py);
+            alpha.data[(py*SIZE+px)*4+3]=Math.round(255*clamp(edge/28));
+          }
+          mc.putImageData(alpha,0,0);
+          // Feather ONLY the eyes of generated blink poses into the current mouth pose.
+          const lm=landmarks[id],eyeAlpha=em.createImageData(SIZE,SIZE);
+          for(let py=0;py<SIZE;py++)for(let px=0;px<SIZE;px++){
+            let value=0;
+            for(const eye of lm.eyes){
+              const cx=(eye.cx*meta.width-x)/side*SIZE,cy=(eye.cy*meta.height-y)/side*SIZE;
+              const rx=eye.hw*meta.width/side*SIZE*1.85,ry=rx*.72;
+              const dist=Math.hypot((px-cx)/rx,(py-cy)/ry);
+              value=Math.max(value,clamp((1-dist)/.35));
+            }
+            eyeAlpha.data[(py*SIZE+px)*4+3]=Math.round(value*255);
+          }
+          em.putImageData(eyeAlpha,0,0);
+          function tile(c,row,col){c.drawImage(atlas,col*SIZE,row*SIZE,SIZE,SIZE,0,0,SIZE,SIZE);}
+          function blendLayers(c,layers){
+            c.clearRect(0,0,SIZE,SIZE);let total=0;
+            for(const layer of layers){total+=layer.weight;c.globalAlpha=layer.weight/total;tile(c,layer.row,layer.col);}
+            c.globalAlpha=1;
+          }
+          const smooth={open:0,wide:0,teeth:0}, moodWeights=[1,0,0,0,0,0];
+          let frames=0,last=0,nextBlink=win.performance.now()+2500,blinkStart=0;
+          ctx.drawImage(img,0,0);heartbeat=win.performance.now();
+          function frame(now){
+            if(!alive()){dispose();return;}
+            try {
+            heartbeat=win.performance.now();
+            const started=heartbeat,dt=last?Math.min(100,now-last):16;last=now;
+            // Calm rapid mouth-shape changes without slowing the spoken audio.
+            // Retain the original fast settling at silence and interruptions.
+            const silent=state.open<.015&&Math.abs(state.wide)<.015&&state.teeth<.015;
+            for(const k of ["open","wide","teeth"])smooth[k]=transition(smooth[k],state[k],dt,silent?(k==="open"?32:45):(k==="open"?60:85));
+            const target=MOODS.indexOf(targetMood(state.mood,state.emotion));
+            for(let i=0;i<MOODS.length;i++)moodWeights[i]=transition(moodWeights[i],i===target?1:0,dt,180);
+            const layers=weightsAt(moodWeights,mouthWeights(smooth.open,smooth.wide,smooth.teeth));
+            blendLayers(bc,layers);
+            if(now>=nextBlink&&!blinkStart)blinkStart=now;
+            if(blinkStart){
+              const t=(now-blinkStart)/180;
+              if(t>=1){blinkStart=0;nextBlink=now+2600+Math.random()*3300;}
+              else{
+                blendLayers(ec,moodWeights.map((weight,row)=>({row,col:6,weight})).filter(l=>l.weight>.003));
+                ec.globalCompositeOperation="destination-in";ec.drawImage(eyeMask,0,0);ec.globalCompositeOperation="source-over";
+                bc.globalAlpha=Math.sin(Math.PI*t);bc.drawImage(eyes,0,0);bc.globalAlpha=1;
+              }
+            }
+            bc.globalCompositeOperation="destination-in";bc.drawImage(mask,0,0);bc.globalCompositeOperation="source-over";
+            ctx.clearRect(x,y,side,side);ctx.drawImage(img,x,y,side,side,x,y,side,side);ctx.drawImage(blend,x,y,side,side);
+            if(!presented){
+              presented=true;delete host.dataset.portraitError;
+              host.insertBefore(canvas,img);img.style.visibility="hidden";
+              backup?.remove();backup=null;
+            }
+            if(++frames>=30)failures=0;
+            host.dataset.portraitRenderer="atlas-active";host.dataset.portraitFrameMs=String(Math.round(win.performance.now()-started));
+            raf=win.requestAnimationFrame(frame);
+            }catch(error){fail(error.message||String(error));}
+          }
+          raf=win.requestAnimationFrame(frame);
+        }catch(error){fail(error.message||String(error));}
+      }
+      return attempt();
     }
-    win.DrishtiFace={...original,mount,stop,mood:m=>{state.mood=m;if(fallback)original.mood(m);},emotion:m=>{state.emotion=m;if(fallback)original.emotion(m);},
-      level:x=>{state.open=clamp((x-.04)*1.7);state.wide=state.teeth=0;backup?.update(state.open);if(fallback)original.level(x);},
-      viseme:(o,w,f)=>{state.open=clamp(o);state.wide=clamp(w,-1,1);state.teeth=clamp(f);backup?.update(state.open);if(fallback)original.viseme(o,w,f);},
+    win.DrishtiFace={...original,mount,stop,mood:m=>{state.mood=m;},emotion:m=>{state.emotion=m;},
+      level:x=>{state.open=clamp((x-.04)*1.7);state.wide=state.teeth=0;backup?.update(state.open);},
+      viseme:(o,w,f)=>{state.open=clamp(o);state.wide=clamp(w,-1,1);state.teeth=clamp(f);backup?.update(state.open);},
       _lips:(w,f)=>{state.wide=clamp(w,-1,1);state.teeth=clamp(f);},_pose:o=>{state.open=clamp(o);},_expr:()=>{}};
   }
   if(typeof module==="object"&&module.exports)module.exports={mouthWeights,targetMood,weightsAt,transition,validMeta,install};

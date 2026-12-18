@@ -48,7 +48,7 @@ test("atlas default is isolated to renderer script; no new audio processing",()=
   const code=fs.readFileSync(path.join(__dirname,"../faces/atlas-portrait.js"),"utf8");
   assert.doesNotMatch(code,/getUserMedia|AudioContext|WebSocket|speechSynthesis|\/api\//);
   const page=fs.readFileSync(path.join(__dirname,"../index.html"),"utf8");
-  assert.match(page,/faces\/atlas-portrait\.js\?v=5/);
+  assert.match(page,/faces\/atlas-portrait\.js\?v=6/);
 });
 test("default renderer loads atlas, responds to live visemes, draws frames, stops cleanly",async()=>{
   const fs=require("node:fs");const data=JSON.parse(fs.readFileSync(path.join(__dirname,"../faces/atlas/dev.json")));
@@ -95,32 +95,73 @@ test("mouth opens more gradually while speech is active and settles quickly when
   w.DrishtiFace.stop();
 });
 
-for(const id of ["dev","gauri"])test(id+" keeps speech motion without atlas, Canvas or WebGL",async()=>{
-  let layer,release;
-  const img={style:{transform:""},decode:async()=>{}};
+function rendererHarness(id){
+  let timer,frame,layer,loss,watch,now=0;
+  const h={blocked:true,layers:0,loads:0,delays:[],get layer(){return layer;},
+    tick(){frame(now+=16);},lose(){loss();},timeout(){now+=5000;watch();},
+    retry(){const cb=timer;timer=null;return cb();},pending:()=>!!timer};
+  const img={style:{transform:""},naturalWidth:768,naturalHeight:768,decode:async()=>{}};
   const host={dataset:{},isConnected:true,clientWidth:420,clientHeight:450,
-    querySelector:()=>img,appendChild:node=>{layer=node;}};
-  const w={location:{search:""},performance:{now:()=>0},cancelAnimationFrame(){},
-    Image:function(){this.decode=()=>new Promise(resolve=>{release=resolve;});},
-    fetch:async()=>({ok:false}),document:{createElement(tag){
-      assert.equal(tag,"span");
-      return {style:{},setAttribute(){},remove(){layer=null;}};
+    querySelector:()=>img,appendChild:node=>{layer=node;h.layers++;},insertBefore(){}};
+  const ctx={drawImage(){},clearRect(){},createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)};},putImageData(){}};
+  const w={location:{search:""},performance:{now:()=>now},cancelAnimationFrame(){frame=null;},
+    requestAnimationFrame(fn){frame=fn;return 1;},
+    setTimeout(fn,ms){timer=fn;h.delays.push(ms);return 1;},clearTimeout(){timer=null;},
+    setInterval(fn){watch=fn;return 1;},clearInterval(){watch=null;},
+    Image:function(){h.loads++;this.naturalWidth=1792;this.naturalHeight=1536;this.decode=async()=>{};},
+    fetch:async url=>({ok:!h.blocked,json:async()=>JSON.parse(fs.readFileSync(path.join(__dirname,"..",url.split("?")[0])))}),
+    document:{createElement(tag){
+      if(tag==="span")return {style:{},setAttribute(){},remove(){layer=null;}};
+      return {setAttribute(){},getContext:()=>ctx,addEventListener(_,fn){loss=fn;},remove(){}};
     }}};
   install(w);
-  const call=w.DrishtiFace.mount(host,id);
-  assert.equal(layer.style.opacity,"0");
-  w.DrishtiFace.viseme(.35,0,0);
-  assert.equal(layer.style.opacity,"0.5");
-  const sprite=Buffer.from(layer.style.background.split("base64,")[1].split(")")[0],"base64");
+  return Object.assign(h,{face:w.DrishtiFace,data:host.dataset,start:()=>w.DrishtiFace.mount(host,id)});
+}
+for(const id of ["dev","gauri"])test(id+" exhausts primary retries before backup and restores full motion on first rendered frame",async()=>{
+  const h=rendererHarness(id);
+  const call=h.start();
+  assert.equal(h.layers,0);
+  h.face.viseme(.35,0,0);
+  await call;
+  await h.retry();
+  assert.equal(h.layers,0);
+  await h.retry();
+  assert.deepEqual(h.delays,[100,350,3000]);
+  assert.equal(h.data.portraitRenderer,"speech-layer");
+  assert.equal(h.layer.style.opacity,"0.5");
+  const sprite=Buffer.from(h.layer.style.background.split("base64,")[1].split(")")[0],"base64");
   assert.equal(sprite.toString("ascii",8,12),"WEBP");
-  assert.ok(parseFloat(layer.style.width)>80);
-  release();await call;
-  assert.equal(host.dataset.portraitRenderer,"speech-layer");
-  w.DrishtiFace.viseme(.8,0,0);
-  assert.equal(layer.style.opacity,"1");
-  w.DrishtiFace.viseme(0,0,0);
-  assert.equal(layer.style.opacity,"0");
-  w.DrishtiFace.stop();
-  assert.equal(layer,null);
-  assert.equal(img.style.transform,"");
+  h.face.viseme(0,0,0);
+  assert.equal(h.layer.style.opacity,"0");
+  h.blocked=false;
+  await h.retry();
+  assert.ok(h.layer);
+  h.tick();
+  assert.equal(h.layer,null);
+  assert.equal(h.data.portraitRenderer,"atlas-active");
+  assert.equal(h.data.portraitError,undefined);
+  h.face.stop();
+});
+test("temporary network failure, context loss and heartbeat stall recover without backup",async()=>{
+  const h=rendererHarness("dev");
+  await h.start();h.blocked=false;
+  await h.retry();h.tick();
+  h.lose();await h.retry();
+  for(let i=0;i<32;i++)h.tick();
+  h.timeout();await h.retry();h.tick();
+  assert.equal(h.data.portraitRenderer,"atlas-active");
+  assert.equal(h.loads,2);
+  assert.equal(h.layers,0);
+  h.face.stop();
+});
+test("persistent failure bounds retries and hanging up cancels recovery",async()=>{
+  const h=rendererHarness("dev");
+  await h.start();
+  for(let i=0;i<8;i++)await h.retry();
+  assert.equal(h.layers,1);
+  assert.equal(h.delays.at(-1),30000);
+  h.face.stop();
+  assert.equal(h.layer,null);
+  assert.equal(h.pending(),false);
+  assert.equal(h.data.portraitRenderer,undefined);
 });
