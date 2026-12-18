@@ -135,14 +135,15 @@ async function createSemanticConsultation(config,payload){
 const DOMAIN_TOPIC={career:'career job',marriage:'marriage love relationship',finance:'money finance business',business:'business career money',foreign:'foreign abroad',education:'education study',family:'family children',children:'children family',wellbeing:'health',spirituality:'spiritual puja',general:'kundli life guidance'};
 async function withAstrologerSuggestions(plan,payload){
   try{
-    if(!plan||!plan.answer||plan.needsClarification||/\/pages\/astrologer-[a-z0-9-]+\)/.test(plan.answer))return plan;
+    if(!plan||!plan.answer||/\/pages\/astrologer-[a-z0-9-]+\)/.test(plan.answer))return plan;
     const topic=`${payload.message||''} ${DOMAIN_TOPIC[plan.lifeDomain]||DOMAIN_TOPIC.general}`;
     const r=await Promise.race([require('./jeevaniti-catalog').recommend({topic,kind:'astrologer',limit:2}),new Promise(res=>setTimeout(()=>res(null),2500))]);
     const list=(r&&r.astrologers||[]).filter(a=>a&&a.name&&a.url);
     if(!list.length)return plan;
     const hinglish=/\b(?:kya|kaya|mera|mere|meri|hai|hoga|hogi|batao|kab|kaise|sb|sabse|mujhe|karun)\b/i.test(payload.message||'')||payload.language==='hinglish';
     const items=list.map(a=>`[${a.name}](${a.url})${a.specialities&&a.specialities.length?` (${a.specialities.slice(0,2).join(', ')})`:''}`).join(' · ');
-    plan.answer=`${plan.answer.replace(/\n*\s*(?:Poori kundli ki gehri reading ke liye hamare verified astrologer se baat kar sakte hain:|For a full, one-to-one reading of your chart, a verified astrologer can go deeper:)\s*\[[^\]]+\]\([^)]+\)\s*$/,'')}\n\n**${hinglish?'Is vishay ke liye suggested Jeevan Niti astrologer:':'Suggested Jeevan Niti astrologers for this:'}** ${items}`;
+    const explicitlyAsked=/\b(?:human\s+)?astrologers?|jyotishi|consultant|recommend\s+(?:a\s+)?person|kisse\s+(?:baat|consult)\b/i.test(payload.message||'');
+    plan.answer=`${plan.answer.replace(/\n*\s*(?:Poori kundli ki gehri reading ke liye hamare verified astrologer se baat kar sakte hain:|For a full, one-to-one reading of your chart, a verified astrologer can go deeper:)\s*\[[^\]]+\]\([^)]+\)\s*$/,'')}\n\n**${explicitlyAsked?(hinglish?'Meri recommendation:':'My human-astrologer recommendation:'):(hinglish?'Is vishay ke liye suggested Jeevan Niti astrologer:':'Suggested Jeevan Niti astrologers for this:')}** ${items}`;
   }catch{}
   return plan;
 }
