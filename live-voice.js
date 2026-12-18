@@ -744,10 +744,22 @@
       if (S !== session || S.id !== attempt || !session.active) { stream.getTracks().forEach(function(t) { t.stop(); }); return; }
       S.mic = stream;
       S.mic.getAudioTracks().forEach(function(t) { t.enabled = !S.muted; });
-      var tokenRes = await fetch((cfg.apiBase || "") + "/api/realtime/token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voice: (S.persona && S.persona.voice) || VOICE }), signal: AbortSignal.timeout(18000) });
+      // Gemini constrained tokens can ignore setup fields sent only over the
+      // WebSocket. Bind the active consultation context and tool declarations
+      // into the ephemeral token as well. No API key or arbitrary model choice
+      // is sent to the client, and no call context is persisted by this code.
+      await directoryPromise;
+      if (S !== session || S.id !== attempt || !session.active) return;
+      if (!sameConversation(session)) { end(); return; }
+      var verifiedSetup = setupMessage({model:"models/gemini-4-live"});
+      var tokenSetup = {systemInstruction:verifiedSetup.systemInstruction,tools:verifiedSetup.tools,inputAudioTranscription:verifiedSetup.inputAudioTranscription,outputAudioTranscription:verifiedSetup.outputAudioTranscription,realtimeInputConfig:verifiedSetup.realtimeInputConfig};
+      var tokenRes = await fetch((cfg.apiBase || "") + "/api/realtime/token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voice: (S.persona && S.persona.voice) || VOICE, setup:tokenSetup }), signal: AbortSignal.timeout(18000) });
       var tok = await tokenRes.json().catch(function () { return {}; });
       if (S !== session || S.id !== attempt || !session.active) return;
-      if (!tokenRes.ok || !tok.token) throw new Error(tok.error || "Voice session start nahi ho paaya (" + tokenRes.status + ").");
+      if (!tokenRes.ok || !tok.token) {
+        if (/affective|realtime.?input|activity|unknown name|invalid json|cannot find field/i.test(tok.error || "") && retryWithoutOptional()) return;
+        throw new Error(tok.error || "Voice session start nahi ho paaya (" + tokenRes.status + ").");
+      }
       var ctx = (S.ctx && S.ctx.state !== "closed") ? S.ctx : new (window.AudioContext || window.webkitAudioContext)();
       S.ctx = ctx; try { await ctx.resume(); } catch (e) {}
       if (S !== session || S.id !== attempt || !session.active) return;
@@ -865,7 +877,7 @@
         S.raf = requestAnimationFrame(draw);
       })();
 
-      ws.onopen = function () { if (S.ws === ws) { if (!sameConversation(S)) { end(); return; } send(ws, { setup: setupMessage(tok) }); } };
+      ws.onopen = function () { if (S.ws === ws) { if (!sameConversation(S)) { end(); return; } verifiedSetup.model = tok.model; send(ws, { setup: verifiedSetup }); } };
       ws.onmessage = function (m) {
         if (S.ws !== ws) return;
         if (!sameConversation(S)) { end(); return; }
