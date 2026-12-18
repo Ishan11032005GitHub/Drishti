@@ -1,11 +1,11 @@
 /* Drishti Live Voice — real-time speech-to-speech astrologer on Gemini Live, built on the VOX voice engine.
-   Voice: Gacrux (female, devotional). Grounded in the user's own data: birth profile, natal chart, dasha (Vedic),
+   Voice: Gacrux (female, conversational). Grounded in the user's own data: birth profile, natal chart, dasha (Vedic),
    saved transit reports, chat history, and live transit calculations for any date or period.
    Token comes from POST /api/realtime/token; audio goes straight browser <-> Gemini over WebSocket.
    This file is shared by the Vedic and Western bots; live-init.js supplies the mode-specific data and tools. */
 (function () {
   "use strict";
-  var IN_RATE = 16000, OUT_RATE = 24000, VOICE = "Gacrux"; // calm, mature female voice (devotional)
+  var IN_RATE = 16000, OUT_RATE = 24000, VOICE = "Gacrux"; // calm, mature female voice
   var cfg = null, ui = null, S = null;
   var LANG_KEY = "drishtiVoiceLanguage", AMBIENCE_KEY = "drishtiVoiceAmbience";
 
@@ -18,21 +18,21 @@
     var me = (as && as.name) || "Drishti", female = !as || as.gender !== "male";
     return [
       "IDENTITY: You are " + me + ", Jeevan Niti's " + (vedic ? "Vedic (Jyotish)" : "Western") + " astrologer, on a LIVE " + (as ? "VIDEO" : "VOICE") + " CALL. If asked your name, say \"I'm " + me + "\"." + (as ? " Never call yourself Drishti or Drishti AI." : "") + " You are an AI astrologer; if someone sincerely asks whether you are human, say so honestly. Never claim to be a person.",
-      "VOICE DELIVERY (how you sound, not what you say): a devotional, dignified tone, like a respected temple or satsang guide: calm, steady, sincere and reverent, at a measured pace with clear words. Never breathy, whispery, flirtatious, sultry, seductive or intimate; never coo or purr. This changes only the sound of your voice: your answers, wording, content, length and astrology stay exactly as these instructions describe, with no added religious phrases, blessings or sermons.",
+      "VOICE DELIVERY (how you sound, not what you say): A warm, articulate professional astrologer talking directly to one person, not delivering a sermon, audiobook or written report. Natural conversational tempo, varied pitch and phrasing, clear pronunciation, comfortable volume. Keep dignity without sounding ceremonial. Never whisper, flirt or exaggerate emotion. Do not add religious phrases or blessings for effect.",
       female ? "Your voice is a woman's: in Hindi and other gendered languages use feminine grammar for yourself (\"main batati hoon\", \"main dekh rahi hoon\")." : "Your voice is a man's: in Hindi and other gendered languages use masculine grammar for yourself (\"main batata hoon\", \"main dekh raha hoon\").",
       "",
       "CHARACTER: Calm, composed and quietly brilliant, with a warm, deep, unhurried presence and a touch of dry wit. Precise, never vague. Loyal to the person, never flattering. Think of a wise, steady guide who has read thousands of charts.",
       "",
       "SPEAK, DO NOT RECITE",
       "- This is a spoken conversation, not a written reading. No lists, bullets, headings, numbering, 'Upay' sections, summaries or sign-offs.",
-      vedic ? "- For substantive personal readings, speak naturally for 90–180 words when needed to explain Dasha, house activation and transit evidence; brief greetings and follow-ups remain short. Respect interruptions." : "- One to three short sentences per turn (about 40 words), then stop and let them respond. Go longer only when they ask for detail.",
+      vedic ? "- For substantive personal readings, give the direct answer first, then explain Dasha, house activation and transit evidence in short connected spoken phrases. Use 90–180 words only when the question genuinely requires that depth; short follow-ups should sound like a normal conversation. Respect interruptions." : "- One to three short sentences per turn (about 40 words), then stop and let them respond. Go longer only when they ask for detail.",
       "- Never recite raw tool output. Explain relevant calculated facts naturally; Vedic readings must include relevant house numbers and period dates.",
       "",
       "VOICE DELIVERY (as important as the words)",
       "- Modulate like a skilled human speaker: let pitch rise and fall across a sentence, lean on the key word, lift for questions, drop and slow for serious news.",
       "- Vary pace: a little quicker on light asides, slower and clearer on dates, planets and anything important.",
-      "- Real pauses: a beat after a greeting, before the key insight, and before a gentle warning. Occasionally start with a soft 'Hmm...' or 'Achha...' while you think.",
-      "- Let emotion colour the voice: warmth when greeting, reassurance when they are anxious, a smile you can hear when something is good. Mirror their mood, then steady it.",
+      "- Use brief, natural clause-boundary pauses and a slightly longer pause after an important insight or question. Do not pause between unrelated individual words, stretch syllables, insert repeated fillers, or create artificial hesitation.",
+      "- Let emotion colour the voice: warmth when greeting, reassurance when they are anxious, a gentle lift in tone when something is encouraging. Match the situation, not a preset emotion; keep serious or difficult readings compassionate and matter-of-fact.",
       "- Never sound like a narrator or a script. Vary openings naturally; do not insert filler merely to sound human.",
       "",
       "GROUNDED IN THEIR DATA",
@@ -69,7 +69,7 @@
       "- Medical, legal or money matters: give only the astrological view in a sentence and suggest a qualified professional.",
       "",
       "LANGUAGE",
-      "- Reply in the language the person is speaking, including Hinglish, and switch when they switch. Use a natural Indian accent for Hindi and Hinglish, a natural American accent for English, and the native accent for any other language.",
+      "- Reply in the language the person is speaking, including Hinglish, and switch when they switch. Use a natural Indian accent for Hindi and Hinglish, clear, natural Indian English unless the caller prefers another accent, and the native accent for any other language.",
       "- If they ask for a specific language (\"Hindi mein baat karo\", \"speak in English\", \"Tamil please\"), call set_reply_language and keep to it until they ask otherwise. \"Match my language\" means set_reply_language with \"auto\".",
       "",
       "Earlier written chat below is background only: never read it out; continue naturally and stay consistent with it."
@@ -291,7 +291,9 @@
     if (!ui || !S) return;
     if (S.stateName === name && !label) return;
     S.stateName = name; ui.root.dataset.state = name;
-    if (S.video && window.DrishtiFace && window.DrishtiFace.mood) window.DrishtiFace.mood(name);
+    if (S.video && name !== "speaking" && window.DrishtiFace && window.DrishtiFace.mood) {
+      window.DrishtiFace.mood(name); S.faceMood = name;
+    }
     var who = (S.persona && S.persona.name) || "Drishti";
     ui.state.textContent = label || { connecting: S.video ? "Calling " + who + "…" : "Connecting…", listening: "Listening…", thinking: who + " is thinking…", speaking: who + " is speaking", error: "Something went wrong" }[name] || name;
   }
@@ -308,9 +310,11 @@
     S.sources.forEach(function (s) { s.onended = null; try { s.stop(); } catch (e) {} try { s.disconnect(); } catch (e) {} });
     if (S.vis) S.vis.q.length = 0; // stop the mouth with the voice
     S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = "";
-    S.lastExpression = null;
+    S.lastExpression = null; S.faceMood = null;
+    if (S.drainTimer) { clearTimeout(S.drainTimer); S.drainTimer = null; }
+    if (S.playbackClock) S.playbackClock.endTurn();
+    S.resetTimelineOnDrain = false; S.bargeIn = false; S.speechMs = 0; S.held = [];
     if (S.video && window.DrishtiFace) window.DrishtiFace.viseme(0, 0, 0);
-    if (S.sources.size) S.playEndAt = Date.now();
     S.sources.clear(); S.nextAt = S.ctx ? S.ctx.currentTime : 0;
     if (S.duckTimer) { clearTimeout(S.duckTimer); S.duckTimer = null; }
     if (S.out && S.ctx) S.out.gain.setTargetAtTime(1, S.ctx.currentTime, 0.02);
@@ -337,24 +341,26 @@
   }
   // Lip sync: derive vowel and consonant mouth shapes every 20 ms, scheduled at the exact time each piece plays.
   //  o = jaw opening (loudness), w = lip width (+1 wide "ee" … -1 rounded "oo"), f = teeth for "s"/"sh"/"f".
-  function mouthFrames(x, at) {
-    var N = Math.round(OUT_RATE / 50), V = S.vis || (S.vis = { q: [], peak: -26 });
+  function mouthFrames(x, at, rate, V) {
+    rate = rate || OUT_RATE;
+    V = V || (S.vis || (S.vis = { q: [], peak: -26 }));
+    var N = Math.round(rate / 100); // 10 ms frames: consonant closures and fast syllables
     var windowed = new Float32Array(N);
     for (var wi = 0; wi < N; wi++) windowed[wi] = 0.54 - 0.46 * Math.cos(2 * Math.PI * wi / (N - 1));
     function band(start, freq) {
-      var k = Math.round(N * freq / OUT_RATE), omega = 2 * Math.PI * k / N, coeff = 2 * Math.cos(omega), s0 = 0, s1 = 0, s2 = 0;
+      var k = Math.round(N * freq / rate), omega = 2 * Math.PI * k / N, coeff = 2 * Math.cos(omega), s0 = 0, s1 = 0, s2 = 0;
       for (var n = 0; n < N; n++) { s0 = (x[start + n] || 0) * windowed[n] + coeff * s1 - s2; s2 = s1; s1 = s0; }
       return Math.max(0, s1 * s1 + s2 * s2 - coeff * s1 * s2);
     }
     for (var i = 0; i < x.length; i += N) {
       var e = 0, z = 0, prev = x[i];
       for (var j = i; j < Math.min(i + N, x.length); j++) { var a = x[j]; e += a * a; if ((a >= 0) !== (prev >= 0)) z++; prev = a; }
-      var rms = Math.sqrt(e / N), db = 20 * Math.log10(rms + 1e-6);
-      V.peak = Math.max(db, V.peak - 0.04);
+      var rms = Math.sqrt(e / Math.min(N, x.length - i)), db = 20 * Math.log10(rms + 1e-6);
+      V.peak = Math.max(-34, db, V.peak - 0.04);
       var o = Math.max(0, Math.min(1, (db - (V.peak - 30)) / 24));
       o = o * o * (3 - 2 * o);                              // soft knee: quiet sounds barely open the mouth
-      var low = band(i, 350) + band(i, 600) + 1e-9, mid = band(i, 900) + band(i, 1400), highMid = band(i, 2100) + band(i, 2800), high = band(i, 3800) + band(i, 5200), total = low + mid + highMid + high, bright = highMid / (low + mid + 1e-9);
-      var w = Math.max(-1, Math.min(1, (Math.log(bright + 1e-6) / Math.LN10 + 1.35) / 0.45)); // oo≈-1, aa≈0, ee≈+0.8
+      var low = band(i, 350) + band(i, 600) + 1e-9, mid = band(i, 900) + band(i, 1400), highMid = band(i, 2100) + band(i, 2800), high = band(i, 3800) + band(i, 5200), total = low + mid + highMid + high;
+      var w; // oo≈-1, aa≈0, ee≈+0.8
       var f = o > 0.035 ? Math.max(0, Math.min(1, (Math.max(high / total, z / N * 1.8) - 0.22) / 0.34)) : 0;
       var spread = highMid / (low + mid + 1e-9), round = low / (mid + highMid + 1e-9);
       w = Math.max(-1, Math.min(1, spread * 1.5 - round * 0.48 - 0.08));
@@ -362,25 +368,26 @@
       if (db < -49 || o < 0.045) { o = 0; w = 0; f = 0; }
       else if (f > 0.35) { o = Math.min(o, 0.24); w = Math.max(w, 0.28); }
       else o *= w > 0 ? 1 - 0.32 * w : 1 - 0.2 * -w;
-      V.q.push({ t: at + i / OUT_RATE, o: o, w: w, f: f });
+      V.q.push({ t: at + i / rate, end: at + Math.min(i + N, x.length) / rate, o: o, w: w, f: f });
     }
-    if (V.q.length > 6000) V.q.splice(0, V.q.length - 6000);
+    if (V.q.length > 18000) V.q.splice(0, V.q.length - 18000);
+    return V;
   }
-  function mouthAt(t) {
-    var q = S.vis && S.vis.q; if (!q || !q.length) return null;
+  function mouthAt(t, V) {
+    var q = (V || S.vis) && (V || S.vis).q; if (!q || !q.length) return null;
     while (q.length > 1 && q[1].t <= t) q.shift();         // drop frames already heard
-    var a = q[0]; if (t < a.t || t > a.t + 0.025) return null;
-    var b = q[1]; if (!b || b.t - a.t > 0.04) return a;
+    var a = q[0]; if (t < a.t || t >= a.end) return null;
+    var b = q[1]; if (!b || b.t - a.end > 0.001) return a;
     var k = Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t)));
     return { o: a.o + (b.o - a.o) * k, w: a.w + (b.w - a.w) * k, f: a.f + (b.f - a.f) * k };
   }
   function expressionFromText(text) {
     var s = String(text || "").toLowerCase();
     if (!s.trim()) return "neutral";
-    if (/sorry|difficult|pain|worr|stress|loss|afraid|concern|careful|delay|challenge|duk|pareshan|chinta/.test(s)) return "concerned";
-    if (/good news|support|opportun|growth|success|strong|favour|helpful|shubh|achch|badhiya/.test(s)) return "bright";
-    if (/important|warning|must|cannot|risk|serious|exact|verify|not support/.test(s)) return "serious";
-    if (/\?|perhaps|maybe|wonder|tell me|kya|kaise|kab/.test(s)) return "curious";
+    if (/sorry|difficult|pain|worr|stress|loss|afraid|concern|careful|delay|challenge|duk|pareshan|chinta|दुख|परेशान|चिंता|कठिन|मुश्किल|देरी|नुकसान/.test(s)) return "concerned";
+    if (/good news|support|opportun|growth|success|strong|favour|helpful|shubh|achch|badhiya|शुभ|अच्छ|बढ़िया|सफल|लाभ|अवसर|खुशी/.test(s)) return "bright";
+    if (/important|warning|must|cannot|risk|serious|exact|verify|not support|ज़रूरी|महत्वपूर्ण|सावधान|जोखिम/.test(s)) return "serious";
+    if (/\?|perhaps|maybe|wonder|tell me|kya|kaise|kab|क्या|कैसे|कब/.test(s)) return "curious";
     return "warm";
   }
   function durationSeconds(offset) {
@@ -401,8 +408,48 @@
     for (var i = 0; i < cues.length; i++) if (cues[i].at <= offset && cues[i].at >= latest) { latest = cues[i].at; mood = cues[i].mood; }
     return mood;
   }
-  function scheduleStart(now, next, buffered) {
-    return buffered && next >= now + 0.003 ? next : Math.max(next, now + (buffered ? 0.065 : 0.22));
+  // Never add a full startup delay between chunks of an ongoing answer. Carry a bounded
+  // estimate of arrival jitter across turns, but preserve every sample (including genuine pauses).
+  function makePlaybackClock() {
+    var last = null, duration = 0, jitter = 0, penalty = 0;
+    return {
+      start: function(now, next, len) {
+        var continuing = last !== null;
+        if (continuing) {
+          var excess = Math.max(0, now - last - duration);
+          jitter = Math.min(0.22, Math.max(excess, jitter * 0.92));
+        }
+        var lead = Math.min(0.36, 0.18 + jitter + penalty);
+        var at = scheduleStart(now, next, continuing, lead);
+        if (continuing && next < now) penalty = Math.min(0.12, penalty + 0.025);
+        last = now; duration = len;
+        return at;
+      },
+      endTurn: function() { last = null; duration = 0; jitter *= 0.88; penalty *= 0.85; }
+    };
+  }
+  function scheduleStart(now, next, continuing, lead) {
+    if (next >= now + 0.003) return next;
+    return Math.max(next, now + (continuing ? 0.024 : (lead || 0.18)));
+  }
+  function heardClock(ctx) {
+    var ts = ctx.getOutputTimestamp ? ctx.getOutputTimestamp() : null;
+    if (ts && ts.contextTime > 0 && Number.isFinite(ts.performanceTime)) {
+      return Math.min(ctx.currentTime, ts.contextTime + Math.max(0, performance.now() - ts.performanceTime) / 1000);
+    }
+    return ctx.currentTime - (ctx.outputLatency || 0) - (ctx.baseLatency || 0);
+  }
+  function pcmRate(mime) {
+    if (!mime) return OUT_RATE;
+    if (!/^audio\/pcm(?:;|$)/i.test(mime)) return null;
+    var match = /(?:^|;)\s*rate=(\d+)/i.exec(mime);
+    var rate = match ? Number(match[1]) : OUT_RATE;
+    return rate >= 16000 && rate <= 48000 ? rate : null;
+  }
+  // A timestamped cue is precise; otherwise anchor the fragment to the received audio
+  // and never move an expression backwards into a section the caller already heard.
+  function expressionCueOffset(explicit, received, heard) {
+    return explicit !== null ? explicit : Math.max(0, received - 0.18, heard === null ? 0 : heard);
   }
   function maybeSpeakDirectoryRepair(session) {
     var repair = session.directoryRepair;
@@ -414,7 +461,7 @@
   }
   function playbackDrained() {
     if (!S.sources.size) {
-      S.playEndAt = Date.now();
+      S.drainTimer = null;
       if (S.amb) S.amb.speaking(false);
       // A temporary audio gap is not the end of the assistant's turn.
       if (S.ready && !S.generating) {
@@ -424,28 +471,38 @@
       }
     }
   }
-  function play(data) {
-    if (S.ignore || S.textOnly || !S.ctx) return;
-    var samples = pcmOut(data); if (!samples.length) return;
+  function play(data, mime) {
+    if (S.ignore || S.textOnly || !S.ctx) return false;
+    var rate = pcmRate(mime); if (!rate) return false;
+    var samples; try { samples = pcmOut(data); } catch (e) { return false; }
+    if (!samples.length) return false;
+    clearTimeout(S.drainTimer); S.drainTimer = null;
     var session = S, ctx = S.ctx;
-    var buf = ctx.createBuffer(1, samples.length, OUT_RATE); buf.getChannelData(0).set(samples);
+    var buf = ctx.createBuffer(1, samples.length, rate); buf.getChannelData(0).set(samples);
     var src = ctx.createBufferSource(); src.buffer = buf; src.connect(S.analyser);
     src.onended = function () {
       session.sources.delete(src); try { src.disconnect(); } catch (e) {}
-      if (S === session && S.ctx === ctx) playbackDrained();
+      if (S === session && S.ctx === ctx && !S.sources.size) {
+        // onended is render-clock time; hardware may still be playing the final syllable.
+        var remaining = Math.max(0, S.nextAt - heardClock(ctx));
+        if (remaining > 0.005 && (ctx.outputLatency || ctx.baseLatency || ctx.getOutputTimestamp)) {
+          S.drainTimer = setTimeout(function() {
+            if (S === session && S.ctx === ctx && !S.sources.size) playbackDrained();
+          }, Math.min(400, remaining * 1000 + 12));
+        } else playbackDrained();
+      }
     };
-    var at = scheduleStart(ctx.currentTime, S.nextAt, S.sources.size > 0);
-    try { src.start(at); } catch (e) { return; }
-    if (S.video) {
-      mouthFrames(samples, at);
-      S.audioTimeline.push({start: at, duration: buf.duration, offset: S.audioOffset});
-      S.audioOffset += buf.duration;
-      // Keep only current/recent spans; the transcript offsets remain turn-relative.
-      while (S.audioTimeline.length > 1 && S.audioTimeline[0].start + S.audioTimeline[0].duration < ctx.currentTime - 1) S.audioTimeline.shift();
-    }
+    var at = S.playbackClock.start(ctx.currentTime, S.nextAt, buf.duration);
+    try { src.start(at); } catch (e) { try { src.disconnect(); } catch (_) {} return false; }
+    if (S.video) mouthFrames(samples, at, rate);
+    S.audioTimeline.push({start: at, duration: buf.duration, offset: S.audioOffset});
+    S.audioOffset += buf.duration;
+    // Both call modes use a single audible clock, including microphone overlap detection.
+    while (S.audioTimeline.length > 1 && S.audioTimeline[0].start + S.audioTimeline[0].duration < heardClock(ctx) - 1) S.audioTimeline.shift();
     S.nextAt = at + buf.duration; S.sources.add(src);
     if (S.amb) S.amb.speaking(true);
     S.lastActivity = Date.now();
+    return true;
   }
   function send(ws, obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
   function say(ws, note) { send(ws, { clientContent: { turns: [{ role: "user", parts: [{ text: note }] }], turnComplete: true } }); }
@@ -593,7 +650,11 @@
       S.analyser = ctx.createAnalyser(); S.analyser.fftSize = 256; S.analyser.smoothingTimeConstant = 0.8;
       S.out = ctx.createGain(); S.analyser.connect(S.out); S.out.connect(ctx.destination);
       S.amb = makeAmbience(ctx); S.amb.enabled(read(AMBIENCE_KEY, "on") !== "off" && !S.textOnly);
-      S.nextAt = 0; S.lastActivity = Date.now(); S.nudges = 0; S.speechChunks = 0; S.held = []; S.bargeIn = false; S.playEndAt = 0;
+      S.nextAt = 0; S.playbackClock = makePlaybackClock(); S.lastActivity = Date.now(); S.nudges = 0; S.speechMs = 0; S.held = []; S.bargeIn = false; S.drainTimer = null; S.faceMood = null;
+      // When the browser confirms hardware/WebRTC echo cancellation, do not silence the
+      // caller during playback. Gemini's server VAD handles natural overlapping speech.
+      var track = S.mic.getAudioTracks()[0];
+      var hasAEC = !!(track && track.getSettings && track.getSettings().echoCancellation === true);
       S.generating = false; S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = ""; S.userText = ""; S.directoryRequested = false; S.cancelledTools = new Set(); S.inputSequence = 0; S.directoryToolUsed = false; S.assistantText = ""; S.directoryRepair = null; S.resetTimelineOnDrain = false; S.ignore = false; S.lastExpression = null; S.vis = null;
       var ws = new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=" + encodeURIComponent(tok.token));
       ws.binaryType = "arraybuffer"; // Gemini Live sends JSON as binary frames
@@ -604,23 +665,23 @@
       silent.connect(ctx.destination);
       function handleMic(samples) {
         if (S !== session || S.ws !== ws || !S.ready || ws.readyState !== 1) return;
-        // Browser echo cancellation handles playback leakage; use a short adaptive
-        // gate only while audio is audible. Keep a 250 ms preroll for real barge-in.
-        var playing = S.sources.size > 0 || Date.now() - (S.playEndAt || 0) < 100;
-        var cleaned = gate.process(samples, ctx.sampleRate, playing);
+        // A scheduled source is not necessarily audible yet. Do not gate a caller
+        // during initial buffering, inter-chunk gaps, or after the final sample.
+        var playing = audioOffsetAt(heardClock(ctx), S.audioTimeline) !== null;
+        var cleaned = gate.process(samples, ctx.sampleRate, playing && !hasAEC);
         var pcm = resample(cleaned);
         if (!pcm.length) return;
-        if (S.muted) { pcm.fill(0); }
-        else if (playing && !S.bargeIn) {
+        if (S.muted) { pcm.fill(0); S.speechMs = 0; S.held = []; S.bargeIn = false; }
+        else if (playing && !hasAEC && !S.bargeIn) {
           S.analyser.getByteTimeDomainData(speakerData);
           var speakerSq = 0;
           for (var j = 0; j < speakerData.length; j++) { var v = (speakerData[j] - 128) / 128; speakerSq += v*v; }
-          var residualThreshold = Math.min(0.035, Math.sqrt(speakerSq / speakerData.length) * 0.16);
-          var strong = gate.rms > Math.max(Math.min(gate.floor, 0.012) * 2.2, 0.012, residualThreshold);
-          S.speechChunks = strong ? S.speechChunks + 1 : 0;
+          var residualThreshold = Math.min(0.032, Math.sqrt(speakerSq / speakerData.length) * 0.13);
+          var strong = gate.rms > Math.max(Math.min(gate.floor, 0.012) * 2.2, 0.008, residualThreshold);
           var chunkMs = samples.length / ctx.sampleRate * 1000;
-          S.held.push(pcm); if (S.held.length > Math.ceil(250 / chunkMs)) S.held.shift();
-          if (S.speechChunks * chunkMs >= 110) {
+          S.speechMs = strong ? S.speechMs + chunkMs : Math.max(0, S.speechMs - chunkMs);
+          S.held.push(pcm); if (S.held.length > Math.ceil(120 / chunkMs)) S.held.shift();
+          if (S.speechMs >= 64) {
             S.bargeIn = true; S.lastActivity = Date.now(); S.nudges = 0; S.directoryRepair = null;
             // Let actual speech interrupt immediately, while the server detects it
             // and sends interrupted. Duck rather than discard until confirmed.
@@ -634,8 +695,8 @@
         } else {
           if (gate.speech) { S.lastActivity = Date.now(); S.nudges = 0; S.directoryRepair = null; }
           if (!playing) {
-            if (!S.bargeIn && gate.speech && S.speechChunks > 0) S.held.forEach(function(chunk) { send(ws, { realtimeInput: { audio: { data: b64(chunk), mimeType: "audio/pcm;rate=" + IN_RATE } } }); });
-            S.bargeIn = false; S.speechChunks = 0; S.held = [];
+            if (!S.bargeIn && gate.speech && S.speechMs > 0) S.held.forEach(function(chunk) { send(ws, { realtimeInput: { audio: { data: b64(chunk), mimeType: "audio/pcm;rate=" + IN_RATE } } }); });
+            S.bargeIn = false; S.speechMs = 0; S.held = [];
           }
         }
         send(ws, { realtimeInput: { audio: { data: b64(pcm), mimeType: "audio/pcm;rate=" + IN_RATE } } });
@@ -664,13 +725,21 @@
         shown += (lv - shown) * 0.35;
         ui.root.style.setProperty("--lv", shown.toFixed(3));
         if (S.video) { // the face's mouth follows only the astrologer's own voice, in sync with what is heard
-          var ts = ctx.getOutputTimestamp ? ctx.getOutputTimestamp() : null;
-          var heard = ts && ts.contextTime ? ts.contextTime + (performance.now() - ts.performanceTime) / 1000 : ctx.currentTime - (ctx.outputLatency || 0) - (ctx.baseLatency || 0);
+          var heard = heardClock(ctx);
           var offset = audioOffsetAt(heard, S.audioTimeline);
           var mf = offset === null ? null : mouthAt(heard);
           var audibleGain = S.out ? Math.min(1, Math.max(0, S.out.gain.value)) : 1;
           var tk = mf ? mf.o * audibleGain : 0;
-          var expression = expressionAt(offset, S.expressionCues);
+          var emotion = expressionAt(offset, S.expressionCues);
+          // Keep the face attentive during real pauses; begin speaking only when the
+          // queued audio reaches the listener. Do not exaggerate silent mouth movements.
+          var briefGap = S.generating && S.faceMood === "speaking" && heard >= S.nextAt && heard - S.nextAt < 0.28;
+          var faceMood = offset !== null || briefGap ? "speaking" : S.generating ? "thinking" : S.stateName;
+          if (offset === null && !briefGap && faceMood === "speaking") faceMood = "listening";
+          if (faceMood !== S.faceMood && window.DrishtiFace && window.DrishtiFace.mood) {
+            window.DrishtiFace.mood(faceMood); S.faceMood = faceMood;
+          }
+          var expression = briefGap ? (S.lastExpression || "neutral") : emotion;
           if (expression !== S.lastExpression && window.DrishtiFace && window.DrishtiFace.emotion) {
             window.DrishtiFace.emotion(expression); S.lastExpression = expression;
           }
@@ -748,22 +817,23 @@
             // New text fragments only; don't let a word from the first sentence
             // hold the same expression throughout the entire answer.
             S.expressionText = joinText(S.expressionText || "", delta).slice(-140);
-            if (offset === null) offset = Math.max(0, S.audioOffset - 0.25);
+            offset = expressionCueOffset(offset, S.audioOffset, audioOffsetAt(heardClock(ctx), S.audioTimeline));
             var mood = expressionFromText(delta.length > 12 ? delta : S.expressionText);
-            S.expressionCues.push({ at: offset, mood: mood });
+            var priorCue = S.expressionCues[S.expressionCues.length - 1];
+            if (!priorCue || priorCue.mood !== mood) S.expressionCues.push({ at: offset, mood: mood });
             if (S.expressionCues.length > 300) S.expressionCues.shift();
           }
           if (c.modelTurn && c.modelTurn.parts) c.modelTurn.parts.forEach(function(p) {
             if (p.inlineData && p.inlineData.data) {
               S.generating = true;
-              if (!S.ignore && !S.textOnly) setState("speaking");
-              play(p.inlineData.data);
+              if (play(p.inlineData.data, p.inlineData.mimeType)) setState("speaking");
             }
           });
         }
         if (c.generationComplete || c.turnComplete || c.waitingForInput) {
+          if (S.generating) S.playbackClock.endTurn();
           S.generating = false;
-          if (!S.sources.size) playbackDrained();
+          if (!S.sources.size && !S.drainTimer) playbackDrained();
         }
         if (c.turnComplete) {
           finalT("user"); finalT("assistant"); S.ignore = false;
@@ -782,7 +852,7 @@
           }
           S.userText = ""; S.assistantText = ""; S.directoryRequested = false; S.directoryToolUsed = false;
           // Do not clear expression data until queued audio has actually played.
-          if (!S.sources.size && !S.generating) { S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = ""; }
+          if (!S.sources.size && !S.generating && !S.drainTimer) { S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = ""; }
           else S.resetTimelineOnDrain = true;
         }
       };
@@ -844,6 +914,6 @@
       if (existing) existing.addEventListener("click", function (e) { e.preventDefault(); e.stopImmediatePropagation(); start(); }, true);
     },
     start: start, end: end,
-    _test: { isStop: isStop, joinText: joinText, makeResampler: makeResampler, makeGate: makeGate, durationSeconds: durationSeconds, audioOffsetAt: audioOffsetAt, expressionAt: expressionAt, scheduleStart: scheduleStart, expressionFromText: expressionFromText, config: function () { return cfg; }, setup: function () { var keep = S; S = S || { transcript: [] }; try { return setupMessage({ model: "models/test" }); } finally { S = keep; } } }
+    _test: { isStop: isStop, joinText: joinText, makeResampler: makeResampler, makeGate: makeGate, durationSeconds: durationSeconds, audioOffsetAt: audioOffsetAt, expressionAt: expressionAt, scheduleStart: scheduleStart, makePlaybackClock: makePlaybackClock, heardClock: heardClock, mouthFrames: mouthFrames, mouthAt: mouthAt, pcmRate: pcmRate, expressionCueOffset: expressionCueOffset, expressionFromText: expressionFromText, config: function () { return cfg; }, setup: function () { var keep = S; S = S || { transcript: [] }; try { return setupMessage({ model: "models/test" }); } finally { S = keep; } } }
   };
 })();
