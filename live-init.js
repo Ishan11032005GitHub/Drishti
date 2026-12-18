@@ -113,7 +113,7 @@
   function history() {
     try {
       var all = (session.turns || []).concat(session.voiceTurns || []).sort(function (a, b) { return String(a.at || "").localeCompare(String(b.at || "")); });
-      return all.slice(-12).map(function (m) { return (m.role === "user" ? "Caller: " : "Drishti: ") + String(m.text || "").replace(/\s+/g, " ").slice(0, 400); }).join("\n");
+      return all.slice(-12).map(function (m) { return (m.role === "user" ? "Caller: " : "Drishti: ") + String(m.text || "").split("\n").filter(function(line){return !line.trim().startsWith("**Fine Vimshottari periods (text only):**");}).join(" ").replace(/\s+/g, " ").slice(0, 400); }).join("\n");
     } catch (e) { return ""; }
   }
 
