@@ -1,3 +1,4 @@
+const sharedPrediction=require('../../prediction-evidence');
 const PLANETS=['Sun','Moon','Mercury','Venus','Mars','Jupiter','Saturn','Rahu','Ketu'];
 const SIGNS=[
   ['Mesha','Aries'],['Vrishabha','Taurus'],['Mithuna','Gemini'],['Karka','Cancer'],
@@ -300,7 +301,7 @@ function buildOverview(payload){
   if(sentence.length)lines.push('','**What this suggests**',sentence.join(' '));
   const transit=transitBullets(payload);
   if(transit)lines.push('',`**Transits right now${transit.date?` (${transit.date})`:''}**`,...transit.lines);
-  lines.push('','Pushback: these are tendencies from traditional rules, not certainties. Your choices and circumstances decide how they play out.','','Want me to go deeper into career, relationships or the timing of your current Dasha?');
+  lines.push('','Which of these areas would you like to examine in more depth?');
   return lines.join('\n');
 }
 
@@ -362,13 +363,15 @@ function buildTimelineAnswer(payload){
   if(focusNote)insight.push(`- **For ${area==='general'?'you':area}**, watch your ${focusNote}: results show up when a supportive transit meets a matching dasha.`);
   if(insight.length)lines.push('','**What to expect**',...insight);
   lines.push('','**What to do**',`- Use the supportive dates for decisions, and keep the tougher dates for preparation, not big commitments.`,`- Tell me which area matters most (${area==='general'?'career, relationships, money, health':area}) and I will go deeper.`);
-  lines.push('','Pushback: dates are calculated; the effects are tendencies, so one transit alone never decides an outcome.');
+  lines.push('','For event-specific timing, the relevant Dasha lord and natal house must reinforce the transit.');
   return lines.join('\n');
 }
 function buildVerifiedAnswer(payload,issues){
   const chart=payload.chart;
-  if(/\b(?:20\d{2}|predict\w*|half|year|period|timeline|forecast|future|best (?:period|time)|when)\b/i.test(payload.message||'')){if(!payload.requestedTransits?.timeline?.includeNakshatra&&!PLANETS.some(pl=>new RegExp(`\\b${pl}\\b`,'i').test(payload.message||''))){const t=buildTimelineAnswer(payload);if(t)return t}}
-  if(overviewIntent(payload.message)&&!/\b(?:career|job|marriage|married|relationship)\b/i.test(payload.message||'')){const overview=buildOverview(payload);if(overview)return overview}
+  const evidence=payload.predictionEvidence||sharedPrediction.build({chart,message:payload.message,domain:payload.conversation?.activeDomain,history:payload.history,transit:payload.transit,timeline:payload.requestedTransits?.timeline,unavailable:payload.requestedTransits?.status==='unavailable'});
+  if(evidence&&evidence.event!=='general')return sharedPrediction.format(evidence,{spoken:payload.conversation?.channel==='voice'});
+  if(/\b(?:20\d{2}|predict\w*|half|year|period|timeline|forecast|future|best (?:period|time)|when)\b/i.test(payload.message||'')){if(!payload.requestedTransits?.timeline?.includeNakshatra&&!PLANETS.some(pl=>new RegExp(`\\b${pl}\\b`,'i').test(payload.message||''))){const t=buildTimelineAnswer(payload);if(t)return evidence?t+'\n\n'+sharedPrediction.sourceLinks(evidence):t}}
+  if(overviewIntent(payload.message)&&!/\b(?:career|job|marriage|married|relationship)\b/i.test(payload.message||'')){const overview=buildOverview(payload);if(overview)return evidence?overview+'\n\n'+sharedPrediction.sourceLinks(evidence):overview}
   const careerQuestion=/\b(?:career|job|work|profession|promotion|occupation|employment|business|stuck)\b/i.test(`${payload.message||''}`);
   if(careerQuestion&&chart?.placements){
     const mercury=chart.placements.Mercury,saturn=chart.placements.Saturn,jupiter=chart.placements.Jupiter;
@@ -377,7 +380,7 @@ function buildVerifiedAnswer(payload,issues){
     const mahadasha=chart.dasha?.mahadasha?.lord||chart.mahadasha?.lord;
     const mahadashaEnd=chart.dasha?.mahadasha?.end;
     const parts=[];
-    if(mercury)parts.push(`Mercury, which is running your current life chapter${mahadasha==='Mercury'&&mahadashaEnd?` until ${mahadashaEnd}`:''}, is in ${shortSign(mercury.sign)} in house ${mercury.house}${merDetails?.dignity==='debilitated'?' and debilitated, so results here are earned through effort rather than handed over':''}`);
+    if(mercury)parts.push(`Mercury${mahadasha==='Mercury'&&mahadashaEnd?` period ends ${mahadashaEnd}`:''}, is in ${shortSign(mercury.sign)} in house ${mercury.house}${merDetails?.dignity==='debilitated'?' and debilitated, so results here are earned through effort rather than handed over':''}`);
     if(saturn)parts.push(`Saturn, the planet of long-term effort, is in ${shortSign(saturn.sign)} in house ${saturn.house}${satDetails?.retrograde?' and retrograde, which can make progress feel slow while it quietly builds':''}`);
     if(d10Saturn)parts.push(`In the career-specific chart (D10), Saturn sits in ${shortSign(d10Saturn.sign)} in house ${d10Saturn.house}`);
     if(jupiter)parts.push(`Jupiter is in ${shortSign(jupiter.sign)} in house ${jupiter.house}, which supports growth through skills and good guidance`);
@@ -399,6 +402,7 @@ function buildVerifiedAnswer(payload,issues){
     const formattedGrounding=grounding.charAt(0).toUpperCase()+grounding.slice(1);
     return`A delay like this doesn't mean marriage is off the table — it more often points to a phase that needs clearer commitments and realistic timing. ${formattedGrounding} I can't responsibly give you a date from a chart snapshot alone; that would need a proper look at your Dasha timeline. What's been holding things up most — a specific proposal, family decisions, finances, or uncertainty between you and the other person?`;
   }
+  if(evidence)return sharedPrediction.format(evidence,{spoken:payload.conversation?.channel==='voice'});
   const facts=verifiedChartSummary(payload,issues),transit=verifiedTransitSummary(payload);
   return`Let me stay close to what your chart actually shows here. ${facts} ${transit} If you tell me which part matters most to you, I'll go deeper on that.`;
 }
