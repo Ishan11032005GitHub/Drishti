@@ -107,13 +107,13 @@ function findTransitTimeline({swe,SE,planetIds,startDate,endDate,utcOffset=5.5,f
   if(Number.isFinite(natalMoonLongitude)&&!Number.isNaN(birth.getTime())){
     const dasha=calculateVimshottariTimeline(natalMoonLongitude,birth,startUtcMs,endUtcMs);
     activeDashaAtStart=dasha.activeAtStart;
-    for(const transition of dasha.transitions)events.push({
+    for(const transition of dasha.transitions)events.push(addDasha({
       type:'dasha-transition',
       level:transition.level,
       lord:transition.lord,
       atUtc:transition.at.toISOString(),
       atLocal:localDateTime(transition.at,utcOffset)
-    });
+    },natalMoonLongitude,birth));
   }
   for(const name of selected){
     const planetId=planetIds[name],numericId=typeof planetId==='number'?planetId:planetId?.id;

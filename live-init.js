@@ -164,7 +164,7 @@
     });
   }
   // User-supplied traditional event catalogue; not a validated predictive model.
-  var EVENT_RULES = {"marriage":[[2,7,11],[1,6,10]],"love":[[5,11],[]],"love_marriage":[[2,5,7,11],[1,6,10]],"marital_disputes":[[6,7,12],[]],"employment":[[2,6,10,11],[]],"promotion":[[2,6,10,11],[]],"business":[[2,7,10,11],[8,12]],"salary":[[2,6,11],[]],"recognition":[[10,11],[]],"competition":[[3,6,11],[]],"job_change":[[1,5,9],[]],"transfer":[[3,10,12],[]],"wealth":[[2,11],[]],"financial_gains":[[2,6,11],[]],"financial_losses":[[5,8,12],[]],"education":[[4,9,11],[]],"higher_education":[[4,5,9,11],[]],"childbirth":[[2,5,11],[1,4,10]],"foreign_travel":[[3,9,12],[]],"foreign_employment":[[3,9,12,2,6,10,11],[]],"return_home":[[2,4,11],[]],"property":[[4,11,12],[]],"property_loan":[[4,6,11,12],[]],"property_sale":[[3,5,10],[]],"residence_change":[[3,10,12],[]],"rental":[[4,6,11],[]],"property_disputes":[[4,6,8,12],[]],"litigation":[[6,8,12],[]],"legal_success":[[6,11],[]]};
+  var EVENT_RULES = Object.fromEntries(Object.entries(window.DrishtiPrediction.EVENTS).map(function(e){return [e[0],[e[1][0],e[1][1]]];}));
   function eventEvidence(rule, houses) {
     var unique = Array.from(new Set(houses.filter(function (h) { return Number.isInteger(h) && h >= 1 && h <= 12; })));
     return { activated: unique, supporting: rule[0].filter(function (h) { return unique.includes(h); }), opposing: rule[1].filter(function (h) { return unique.includes(h); }), missingSupporting: rule[0].filter(function (h) { return !unique.includes(h); }) };
@@ -174,7 +174,9 @@
       needChart();
       if (!Object.prototype.hasOwnProperty.call(EVENT_RULES, a.event)) throw new Error("Choose a supported event: " + Object.keys(EVENT_RULES).join(", "));
       if (!validDate(a.date)) throw new Error("Date must be YYYY-MM-DD.");
-      var rule = EVENT_RULES[a.event], results = await Promise.all([tools.get_dasha({date:a.date}), tools.get_transits({date:a.date})]), d = results[0], t = results[1];
+      var rule = EVENT_RULES[a.event], results = await Promise.allSettled([tools.get_dasha({date:a.date}), tools.get_transits({date:a.date})]);
+      if(results[0].status!=="fulfilled")throw results[0].reason;
+      var d=results[0].value, t=results[1].status==="fulfilled"?results[1].value:{positions:{},date:a.date,unavailable:true};
       var levels = Object.entries(d.houseActivation).map(function (entry) {
         var p = entry[1]; return { level: entry[0], activation: p, evidence: p ? eventEvidence(rule, [p.occupiedHouse].concat(p.ownedHouses, p.aspectedHouses)) : null };
       });
@@ -186,7 +188,11 @@
       var transits = Object.entries(t.positions).map(function (entry) {
         var p = entry[1]; return { planet: entry[0], sign: p.sign, occupiedHouse: p.houseFromNatalLagna, aspectedHouses: p.aspectedHousesFromNatalLagna, evidence: eventEvidence(rule, [p.houseFromNatalLagna].concat(p.aspectedHousesFromNatalLagna)) };
       }).filter(function (p) { return p.evidence.supporting.length || p.evidence.opposing.length; });
-      return { event:a.event, date:a.date, rules:{supporting:rule[0], opposing:rule[1]}, dasha:d, levels:levels, stellarEvidence:stellarEvidence, fourLevelEvidence:levels.map(function(l){return {level:l.level,steps:l.activation ? fourLevelEvidence(l.activation.planet,rule) : []};}), combined:combined, relevantTransits:transits, limitation:"Whole-sign Parashari activation compared with user-supplied Nadi event rules; four-level evidence uses whole-sign houses and is not a complete KP/Four-Step calculation, not a probability or guaranteed outcome. Empty opposing group means unspecified." };
+      var predictionEvidence = window.DrishtiPrediction.build({chart:chartNow(),event:a.event,dasha:{at:a.date,mahadasha:d.mahadasha,antardasha:d.antardasha,pratyantardasha:d.pratyantardasha},transit:t,unavailable:t.unavailable});
+      return { predictionEvidence:predictionEvidence, event:a.event, date:a.date, rules:{supporting:rule[0], opposing:rule[1]}, dasha:d, levels:levels, stellarEvidence:stellarEvidence, fourLevelEvidence:levels.map(function(l){return {level:l.level,steps:l.activation ? fourLevelEvidence(l.activation.planet,rule) : []};}), combined:combined, relevantTransits:transits, limitation:"Whole-sign Parashari activation compared with user-supplied Nadi event rules; four-level evidence uses whole-sign houses and is not a complete KP/Four-Step calculation, not a probability or guaranteed outcome. Empty opposing group means unspecified." };
+    },
+    get_jyotish_sources: async function(a) {
+      return {sources:window.DrishtiPrediction.referenceSources(a.topic),note:"Curated summaries and linked source sections, not full-text retrieval or verified quotations."};
     },
     get_dasha: async function (a) {
       needChart();
@@ -218,8 +224,9 @@
       var body = transitRequestBody("", ""); body.time = state.time; body.startDate = a.startDate; body.endDate = a.endDate; body.focusPlanets = planets.length ? planets : SLOW;
       var j = await post("/api/transit-timeline", body);
       var t = j.timeline, events = (t.events || []);
+      var predictionEvidence=a.event?window.DrishtiPrediction.build({chart:chartNow(),event:a.event,timeline:t}):null;
       return {
-        calculated: true, astrologyMode: "vedic", zodiac: "sidereal", source: t.engine, conventions: t.conventions, range: t.startDate + " to " + t.endDate, planets: t.focusPlanets,
+        predictionEvidence:predictionEvidence, calculated: true, astrologyMode: "vedic", zodiac: "sidereal", source: t.engine, conventions: t.conventions, range: t.startDate + " to " + t.endDate, planets: t.focusPlanets,
         natalChart: { lagna: chartNow().ascendant.sign, moon: chartNow().moonSign }, dashaAtStart: t.activeDashaAtStart,
         startPositions: t.startPositions, endPositions: t.endPositions, eventCount: events.length,
         events: events.slice(0, 60).map(function (e) { return { type: e.type, planet: e.planet, atLocal: e.atLocal, fromSign: e.fromSign, toSign: e.toSign, sign: e.sign, direction: e.direction, state: e.state, natalPlanet: e.natalPlanet, houses: e.houses, dasha: e.dasha, summary: eventLine(e) }; }),
