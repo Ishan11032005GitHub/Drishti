@@ -37,11 +37,12 @@
       "",
       "GROUNDED IN THEIR DATA",
       "- Your sources are this person's own data given below (birth details, natal chart" + (vedic ? ", Vimshottari dasha" : "") + ", saved transit reports, earlier chat) plus the transit tools. Never invent placements, dates, degrees or periods.",
+      (cfg.getBirthContext ? "- BIRTH CONTEXT: The active birth profile is separate from whether its Kundli has been calculated. Use get_birth_context before answering any question about the caller's saved name, date of birth, exact local birth time, birthplace or whether you already know their details, and before asking for any birth information. Read back the exact known values when asked; never ask again for fields already supplied. If all required values are present but the chart is not ready, call get_natal_chart or the relevant calculation tool; do not ask the caller to repeat their details. If only some details are available, ask solely for the specific missing field(s). Do not mix profiles or infer birth details from transit dates or older unrelated chats. If the source is an unconfirmed earlier message or city/timezone is ambiguous, read it back and request confirmation in the Kundli form rather than guessing. The latest tool result takes precedence over saved examples and earlier text. For new or corrected birth details, ask them to confirm/update the form before calculating." : ""),
       "- TRANSIT LOCK: every turn that asks about current, upcoming, past or future transits MUST call a transit tool (analyze_event counts for a single date only) in that same turn before naming any planet's sign, house, date or effect. Never answer a transit question from memory, an earlier answer, general knowledge or a saved snapshot.",
       "- For one date call get_transits. For a period, 'upcoming transits', 'next year', sign changes, or timing, call get_transit_timeline with explicit start and end dates. Treat 'upcoming' as today through the next 18 months unless the caller gives a range." + (vedic ? " Timeline events include the Dasha running at that time; use it." : ""),
       "- TOOL FAILURE RULE: if the required transit calculation fails or returns no structured positions/events, say you cannot verify it right now. Do not substitute remembered placements. A confident but uncalculated answer is forbidden.",
       "- Act, don't announce: call the tool in the same turn, then answer. Never say \"let me check\" and stop.",
-      (vedic ? "- DASHA RULE: never state a Mahadasha, Antardasha or Pratyantardasha, or their dates, from memory or general knowledge. Use only the VIMSHOTTARI DASHA block in the data below for today, and call get_dasha for any other date (\"2020 mein kaunsi dasha thi\", \"next Antardasha kab\"). Say the lords and dates exactly as given. If there is no chart, say you need birth details first.\n" : "") +
+      (vedic ? "- DASHA RULE: never state a Mahadasha, Antardasha or Pratyantardasha, or their dates, from memory or general knowledge. Use the latest calculated VIMSHOTTARI DASHA block or get_dasha for today, and call get_dasha for any other date (\"2020 mein kaunsi dasha thi\", \"next Antardasha kab\"). Say the lords and dates exactly as given. If the chart is missing, use the birth-context tool when available; only ask for missing or unconfirmed details.\n" : "") +
       (vedic ? [
         "EVENT-BASED VEDIC READING: When analyze_event returns fourLevelEvidence, explain each relevant level separately, distinguish supporting and opposing houses, and do not treat whole-sign stellar evidence as complete Four-Step or KP cuspal significations. For supported personal events, call analyze_event for the relevant date; it includes fresh Dasha and transit calculations and satisfies the same-turn snapshot requirement. For timing ranges also call get_transit_timeline. For broad personal forecasts or a concern outside the event catalogue, call analyze_event with event general. For any period or timing range also pass the same event to get_transit_timeline. Explain Mahadasha as background, Antardasha as event theme and Pratyantardasha as finer timing, with dates and plausible supportive and challenging outcomes.",
         "DASHA SCOPE: Spoken consultations use exactly the three predictive levels ending at Pratyantardasha. Never mention finer subdivisions, even if they appear in earlier written chat; never derive outcomes from them.",
@@ -54,7 +55,7 @@
       ].join("\n") : ""),
       "- PERSONAL READING LOCK: do not give a generalized sign-based prediction when a birth chart is available. Judge the natal promise first, then the relevant D1 house and lord, the relevant divisional chart, the running Dasha, and only then the freshly calculated transit through that natal chart.",
       "- Tie every answer to at least two supplied personal factors when available: " + (vedic ? "the natal house/lord or divisional chart plus the running Mahadasha/Antardasha and the transit's calculated natal house." : "a natal house/planet plus a freshly calculated transit aspect or house."),
-      "- If no calculated birth chart is available, do not make a personal prediction. Ask for birth date, exact time and place one at a time. If the data does not support a precise answer, say so briefly instead of generalizing.",
+      "- If no calculated birth chart is available, do not make a personal prediction until the chart tool returns verified results. If the context has known birth details, do not make the caller repeat them; ask only for missing or unconfirmed fields. If calculation is unavailable, say so briefly instead of generalizing.",
       "",
       "CONVERSATION",
       "- Adapt to the caller rather than following a fixed script. Ask a clarifying question only when it changes the reading; otherwise answer directly. Do not force a name, emotional acknowledgment or follow-up into every turn.",
@@ -78,6 +79,8 @@
 
   var TOOLS = [{
     functionDeclarations: [
+      {name:"get_birth_context",description:"Read the current consultation's actual saved or typed birth profile: name, date, exact birth time, place, timezone, missing fields and chart availability. Required before answering birth-detail readback questions or requesting any details.",behavior:"BLOCKING",parameters:{type:"OBJECT",properties:{},required:[]}},
+      {name:"get_natal_chart",description:"Return the active native's calculated chart, birth profile, placements and Dasha context. If the chart is missing, calculate from the active confirmed birth details; never ask for already known fields or supply guessed details.",behavior:"BLOCKING",parameters:{type:"OBJECT",properties:{},required:[]}},
       {
         name: "analyze_event",
         description: "Required for personal Vedic predictions. Returns question-specific natal and divisional evidence, active Vimshottari levels, event house activations, fresh transits and curated source references; use general for a broad reading.",
@@ -529,7 +532,11 @@
     });
   }
   /* ---------------- Tools ---------------- */
+  function sameConversation(call) {
+    return !cfg.getConversationId || !call || call.conversationId === cfg.getConversationId();
+  }
   async function runTool(name, args) {
+    if (!sameConversation(S)) return {error:"Active consultation changed. End this call and start another for the correct native."};
     args = args && typeof args === "object" ? args : {};
     if (name === "set_reply_language") {
       var lang = String(args.language || "").replace(/[^\p{L}\s()-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 30);
@@ -548,9 +555,10 @@
     }
     var tool = cfg.tools && cfg.tools[name];
     if (!tool) return { error: "Unknown tool " + name };
-    setSub(name === "get_transit_timeline" ? "Reading the transit timeline…" : "Calculating transits…");
+    setSub(name === "get_birth_context" ? "Reading your birth details…" : name === "get_natal_chart" ? "Reading your Kundli…" : name === "get_transit_timeline" ? "Reading the transit timeline…" : "Calculating transits…");
     try {
       var result = await tool(args);
+      if (!sameConversation(S)) return {error:"Active consultation changed. Start a new call."};
       if (result && result.astrologyMode && result.astrologyMode !== cfg.mode) return { error: "Astrology mode mismatch; do not use this result.", expectedMode: cfg.mode, receivedMode: result.astrologyMode };
       return result;
     }
@@ -572,6 +580,7 @@
   function setupMessage(token) {
     var requested = read(LANG_KEY, ""), appLang = (cfg.getLanguage && cfg.getLanguage()) || "";
     var ctx = (cfg.getContext && cfg.getContext()) || "";
+    var birth = cfg.getBirthContext ? cfg.getBirthContext() : null;
     var chat = (cfg.getChatHistory && cfg.getChatHistory()) || "";
     var name = (cfg.getUserName && cfg.getUserName()) || "";
     var who = S.persona;
@@ -581,7 +590,8 @@
       "\nCALLER'S LOCAL TIME: " + describeNow() + "." +
       (name ? "\nCALLER: " + name + ". Use their name naturally, not in every reply." : "\nCALLER: name unknown; ask it naturally early in the call.") +
       (requested ? "\nREPLY LANGUAGE: " + requested + ", as the caller requested. Keep to it until they ask otherwise." : appLang ? "\nLanguage selected in the app: " + appLang + ". Still follow the language they actually speak." : "") +
-      (ctx ? "\n\nTHE CALLER'S DATA (your only source; do not invent beyond it):\n" + ctx : "\n\nNo chart is available yet. If they want a personal reading, ask for date, time and place of birth, one at a time, and tell them to fill them in the form for an exact chart.") +
+      (ctx ? "\n\nTHE CALLER'S DATA (your only source; do not invent beyond it):\n" + ctx : "\n\nNo chart is available yet. If they want a personal reading, request only missing birth fields and ask them to use the form for an exact chart.") +
+      (birth ? "\n\nCURRENT BIRTH CONTEXT (structured; authoritative for the active consultation):\n" + JSON.stringify(birth) : "") +
       (chat ? "\n\nEARLIER WRITTEN CHAT (background only; never read it out):\n" + chat : "") +
       (S.directorySeed && S.directorySeed.astrologers.length ? "\n\nDIRECTORY FALLBACK (server-supplied entries, not guaranteed available; use only if show_astrologers is unavailable): " + S.directorySeed.astrologers.map(function(a) { return a.name + " (" + (a.specialities || []).join(", ") + ")"; }).join("; ") : "");
     var setup = {
@@ -665,6 +675,7 @@
       silent.connect(ctx.destination);
       function handleMic(samples) {
         if (S !== session || S.ws !== ws || !S.ready || ws.readyState !== 1) return;
+        if (!sameConversation(session)) { end(); return; }
         // A scheduled source is not necessarily audible yet. Do not gate a caller
         // during initial buffering, inter-chunk gaps, or after the final sample.
         var playing = audioOffsetAt(heardClock(ctx), S.audioTimeline) !== null;
@@ -717,6 +728,7 @@
       var micAn = ctx.createAnalyser(); micAn.fftSize = 256; S.src.connect(micAn); var micData = new Uint8Array(micAn.frequencyBinCount);
       (function draw() {
         if (S !== session || S.ws !== ws) return;
+        if (!sameConversation(S)) { end(); return; }
         S.analyser.getByteTimeDomainData(level); micAn.getByteTimeDomainData(micData);
         var a = 0, m = 0, i;
         for (i = 0; i < level.length; i++) { var v = (level[i] - 128) / 128; a += v * v; }
@@ -753,9 +765,10 @@
         S.raf = requestAnimationFrame(draw);
       })();
 
-      ws.onopen = function () { if (S.ws === ws) send(ws, { setup: setupMessage(tok) }); };
+      ws.onopen = function () { if (S.ws === ws) { if (!sameConversation(S)) { end(); return; } send(ws, { setup: setupMessage(tok) }); } };
       ws.onmessage = function (m) {
         if (S.ws !== ws) return;
+        if (!sameConversation(S)) { end(); return; }
         if (typeof Blob !== "undefined" && m.data instanceof Blob) { m.data.text().then(function (txt) { ws.onmessage({ data: txt }); }).catch(function () {}); return; }
         var raw = typeof m.data === "string" ? m.data : (m.data instanceof ArrayBuffer ? new TextDecoder().decode(m.data) : null);
         var ev; try { ev = JSON.parse(raw); } catch (e) { return; }
@@ -766,9 +779,11 @@
           S.lastActivity = Date.now();
           if (!S.restore) {
             // Drishti speaks first.
-            var nm = (cfg.getUserName && cfg.getUserName()) || "", hasChart = !!((cfg.getContext && cfg.getContext()) || "");
+            var nm = (cfg.getUserName && cfg.getUserName()) || "", birth = cfg.getBirthContext ? cfg.getBirthContext() : null;
+            var hasChart = birth ? birth.chartAvailable : !!((cfg.getContext && cfg.getContext()) || "");
+            var known = birth && (birth.completeBirthDetails || birth.missingRequired.length < 3);
             var me = (S.persona && S.persona.name) || "Drishti";
-            say(ws, "(Call connected. You are " + me + ". " + (nm ? "Greet " + nm + " warmly by name and introduce yourself as " + me : "Greet the caller warmly, introduce yourself as " + me + ", and ask their name") + ", matching the time of day. " + (hasChart ? "Ask what is on their mind; do not volunteer a current transit unless you call the transit tool in this turn." : "Ask what is on their mind, and mention you'll need their birth details for a personal reading.") + " One or two short sentences.)");
+            say(ws, "(Call connected. You are " + me + ". " + (nm ? "Greet " + nm + " warmly by name and introduce yourself as " + me : "Greet the caller warmly, introduce yourself as " + me + ", and ask their name") + ", matching the time of day. " + (hasChart ? "Ask what is on their mind; do not volunteer a current transit unless you call the transit tool in this turn." : known ? "Acknowledge that you have their birth details in context; ask what is on their mind. Do not request known fields; only ask for missing or unconfirmed details if needed." : "Ask what is on their mind; request birth details only if needed for a personal reading.") + " One or two short sentences.)");
             S.generating = true; setState("thinking");
           }
           else { S.generating = true; setState("thinking"); say(ws, "(The line dropped for a moment and is back. Don't greet again. Say one short line like 'Sorry, the line dropped. Where were we?')"); }
@@ -793,7 +808,7 @@
               return { id: call.id, name: call.name, response: { result: encoded.length <= 24000 ? result : encoded.slice(0,24000) } };
             }));
             responses = responses.filter(function(r) { return !session.cancelledTools.has(r.id); });
-            if (responses.length && S === session && S.ws === ws) send(ws, { toolResponse: { functionResponses: responses } });
+            if (responses.length && S === session && S.ws === ws && sameConversation(session)) send(ws, { toolResponse: { functionResponses: responses } });
           })().catch(function(e) { console.warn("[Drishti voice] tool response failed", e && e.message); });
         }
         var c = ev.serverContent; if (!c) return;
@@ -881,7 +896,7 @@
     if (!ui) buildUi();
     if (S && S.active) return;
     var video = !!(opts && opts.video && opts.persona);
-    S = { id: (S ? S.id : 0) + 1, active: true, video: video, persona: video ? opts.persona : null, buf: { user: null, assistant: null }, sources: new Set(), nextAt: 0, retries: 0, textOnly: false, muted: false, ignore: false, restore: false, nudges: 0 };
+    S = { id: (S ? S.id : 0) + 1, active: true, conversationId: cfg.getConversationId ? cfg.getConversationId() : null, video: video, persona: video ? opts.persona : null, buf: { user: null, assistant: null }, sources: new Set(), nextAt: 0, retries: 0, textOnly: false, muted: false, ignore: false, restore: false, nudges: 0 };
     ui.root.hidden = false; document.documentElement.classList.add("lv-open");
     ui.root.classList.toggle("lv-is-video", video); ui.stage.hidden = video; ui.video.hidden = !video;
     ui.face.innerHTML = video ? opts.faceHtml : ""; ui.name.textContent = video ? S.persona.name : "";

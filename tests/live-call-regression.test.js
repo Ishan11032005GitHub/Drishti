@@ -16,7 +16,7 @@ test('explicit human astrologer requests route without birth details, including 
   }
 });
 
-function createHarness({worklet=false,aec=false,latency=0}={}) {
+function createHarness({worklet=false,aec=false,latency=0,config={}}={}) {
   const dom = new Map(), sockets = [], buffers = [], frames = [], processors=[], worklets=[];
   let clock=100000; class FakeDate extends Date {static now(){return clock}}
   function el() {
@@ -56,7 +56,7 @@ function createHarness({worklet=false,aec=false,latency=0}={}) {
   };
   vm.createContext(context); vm.runInContext(source,context);
   const live=context.window.DrishtiLive;
-  live.init({mode:'vedic',tools:{}});
+  live.init({mode:'vedic',tools:{},...config});
   const wait=()=>new Promise(resolve=>setImmediate(resolve));
   return {live,dom,sockets,buffers,face,fakeCtx,wait,tracks,processors,worklets,frame(){frames.shift()?.(performance.now())},advance(ms){clock+=ms;fakeCtx.currentTime+=ms/1000}};
 }
@@ -255,4 +255,34 @@ test('video final syllables remain animated until hardware output drains',async(
     h.advance(100);await new Promise(r=>setTimeout(r,110));h.frame();
     assert.equal(h.face.visemes.at(-1)[0],0);assert.equal(h.dom.get('#lvState').textContent,'Listening…');
   }finally{h.live.end()}
+});
+
+test('both voice and video sessions receive active birth details and read fresh structured context via tools',async()=>{
+  let active='native-1',profile={name:'Synthetic Native',dateOfBirth:'1992-04-12',birthTime:'08:30',birthplace:'Test City, Test State',timeZone:'Asia/Kolkata'};
+  const getBirth=()=>({profile:{...profile},missingRequired:[],completeBirthDetails:true,chartAvailable:false,astrologyMode:'vedic'});
+  for(const video of [false,true]){
+    const h=createHarness({config:{getConversationId:()=>active,getBirthContext:getBirth,getContext:()=>JSON.stringify(getBirth()),getUserName:()=>profile.name,tools:{get_birth_context:async()=>getBirth(),get_natal_chart:async()=>({astrologyMode:'vedic',birth:getBirth(),calculatedChartContext:'Verified test chart'})}}});
+    try{
+      const ws=await openCall(h,video),setup=ws.sent.find(x=>x.setup).setup;
+      const sys=setup.systemInstruction.parts[0].text;
+      for(const value of Object.values(profile))assert.ok(sys.includes(value),value);
+      assert.match(sys,/CURRENT BIRTH CONTEXT/);
+      assert.match(sys,/never ask again for fields already supplied/);
+      assert.ok(setup.tools[0].functionDeclarations.some(x=>x.name==='get_birth_context'));
+      assert.ok(setup.tools[0].functionDeclarations.some(x=>x.name==='get_natal_chart'));
+      assert.ok(ws.sent.some(x=>x.clientContent&&JSON.stringify(x).includes('Do not request known fields')));
+      profile.birthTime='08:45';
+      ws.emit({toolCall:{functionCalls:[{id:'birth-1',name:'get_birth_context',args:{}}]}});
+      await h.wait();await h.wait();
+      const result=ws.sent.findLast(x=>x.toolResponse).toolResponse.functionResponses[0].response.result;
+      assert.equal(result.profile.birthTime,'08:45');assert.equal(result.profile.dateOfBirth,'1992-04-12');
+      ws.emit({toolCall:{functionCalls:[{id:'chart-1',name:'get_natal_chart',args:{}}]}});
+      await h.wait();await h.wait();
+      assert.equal(ws.sent.findLast(x=>x.toolResponse).toolResponse.functionResponses[0].response.result.calculatedChartContext,'Verified test chart');
+      // A switched consultation cannot disclose a new native to an old live call.
+      active='other-native';const sent=ws.sent.length;
+      ws.emit({toolCall:{functionCalls:[{id:'birth-2',name:'get_birth_context',args:{}}]}});
+      await h.wait();assert.equal(ws.readyState,3);assert.equal(ws.sent.length,sent);
+    }finally{h.live.end();active='native-1'}
+  }
 });
