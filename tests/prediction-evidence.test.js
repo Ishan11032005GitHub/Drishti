@@ -20,7 +20,7 @@ test('career reading uses real lords, all Dasha levels, D10 and targeted transit
 test('identical question for distinct charts yields different support and Dasha evidence',()=>{
  const a=P.build({chart:chart(),message:'Marriage timing',transit:snapshot}),b=P.build({chart:chart({md:'Saturn',ad:'Mars',pd:'Mercury',mercuryHouse:8,venusHouse:12}),message:'Marriage timing',transit:snapshot});
  assert.notDeepEqual(a.directSupporting,b.directSupporting);assert.notEqual(P.format(a),P.format(b));
- assert.equal(a.divisional.key,'D9');assert.equal(b.dashaLevels[0].lord,'Saturn');
+ assert.equal(a.divisional.key,'D9');assert.equal(a.primaryHouse,7);assert.match(P.format(a),/Natal Jupiter, lord of/);assert.equal(b.dashaLevels[0].lord,'Saturn');
  assert.doesNotMatch(P.format(b),/Mercury Mahadasha/);
  assert.ok(b.directOpposing.length>0);
 });
