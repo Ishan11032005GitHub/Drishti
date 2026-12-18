@@ -320,7 +320,7 @@
       await needChart();
       if (!validDate(a.date)) throw new Error("Date must be YYYY-MM-DD.");
       var time = /^\d{2}:\d{2}$/.test(a.time || "") ? a.time : "12:00";
-      var j = await post("/api/transits", transitRequestBody(a.date, time));
+      var j = await post("/api/transits", transitRequestBody(a.date, time), 18000);
       var t = j.transit;
       return { calculated: true, astrologyMode: "vedic", zodiac: "sidereal", source: t.engine, conventions: t.conventions, date: a.date, time: time, targetUtc: t.targetUtc, calculatedAtUtc: j.calculatedAtUtc, sidereal: true,
         positions: Object.fromEntries(Object.entries(t.placements || {}).map(function (entry) { var n = entry[0], p = entry[1]; return [n, { sign: p.sign, degree: p.degree, retrograde: p.longitudeSpeed < 0, houseFromNatalLagna: p.natalLagnaHouse, houseFromNatalMoon: p.natalMoonHouse, houseFromNatalSun: p.natalSunHouse, aspectedHousesFromNatalLagna: impactedHouses(n, p.natalLagnaHouse), aspectedHousesFromNatalMoon: impactedHouses(n, p.natalMoonHouse) }]; })),
@@ -332,7 +332,7 @@
       if (!validDate(a.startDate) || !validDate(a.endDate)) throw new Error("Dates must be YYYY-MM-DD.");
       var planets = (Array.isArray(a.planets) ? a.planets : []).map(function (p) { p = String(p); return p.charAt(0).toUpperCase() + p.slice(1).toLowerCase(); }).filter(function (p) { return ALL.indexOf(p) >= 0; });
       var body = transitRequestBody("", ""); body.time = state.time; body.startDate = a.startDate; body.endDate = a.endDate; body.focusPlanets = planets.length ? planets : SLOW;
-      var j = await post("/api/transit-timeline", body);
+      var j = await post("/api/transit-timeline", body, 30000);
       var t = j.timeline, events = (t.events || []);
       var predictionEvidence=a.event?window.DrishtiPrediction.build({chart:chartNow(),event:a.event,timeline:t}):null;
       return {
