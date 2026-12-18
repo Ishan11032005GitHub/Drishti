@@ -7,8 +7,10 @@ const FEED = process.env.ASTROLOGER_FEED || SITE + '/apps/jeevan-niti/astrologer
 const PRODUCTS = SITE + '/products.json?limit=250';
 const ASTROLOGERS_PAGE = SITE + '/pages/astrologers';
 const TTL = 30 * 60 * 1000;
+const FALLBACK_TTL = 5 * 60 * 1000;
+const LOOKUP_BUDGET = 800;
 
-const clean = (s, n) => (typeof s === 'string' ? s.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '');
+const clean = (s, n) => (typeof s === 'string' ? s.replace(/<[^>]*>/g, ' ').replace(/[\[\]\x60]/g, '').replace(/\s+/g, ' ').trim().slice(0, n) : '');
 const list = (x) => (Array.isArray(x) ? x : typeof x === 'string' ? x.split(',') : []).map((v) => clean(String(v), 60)).filter(Boolean);
 
 // What each kind of product is traditionally used for, so recommendations match the question.
@@ -60,37 +62,68 @@ function shapeProduct(p) {
   return { title, url: SITE + '/products/' + handle, price, uses: usesOf(title, tags) };
 }
 
-let cache = null, pending = null;
-async function load() {
-  const get = async (u) => { const r = await fetch(u, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(12000) }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); };
-  const [feed, prod] = await Promise.allSettled([get(FEED), get(PRODUCTS)]);
-  let astrologers = feed.status === 'fulfilled' ? (feed.value?.profiles || []).map(shapeAstrologer).filter(Boolean) : [];
-  let products = prod.status === 'fulfilled' ? (prod.value?.products || []).map(shapeProduct).filter(Boolean) : [];
-  const live = astrologers.length > 0 && products.length > 0;
-  if (!astrologers.length) astrologers = FALLBACK.astrologers.map(shapeAstrologer).filter(Boolean);
-  const names = new Set(); astrologers = astrologers.filter((x) => { const k = x.name.toLowerCase(); if (names.has(k)) return false; names.add(k); return true; });
-  if (!products.length) products = FALLBACK.products.map(([title, handle, price]) => shapeProduct({ title, handle, price })).filter(Boolean);
-  // Drop duplicate titles (keep the cheaper listing).
+const get = async (url) => {
+  const res = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(4000) });
+  if (!res.ok) throw new Error('Directory request failed: ' + res.status);
+  return res.json();
+};
+function uniqueAstrologers(list) {
+  const names = new Set();
+  return list.filter(a => { const name = a.name.toLowerCase(); if (names.has(name)) return false; names.add(name); return true; });
+}
+const savedAstrologers = () => uniqueAstrologers(FALLBACK.astrologers.map(shapeAstrologer).filter(Boolean));
+const savedProducts = () => FALLBACK.products.map(([title, handle, price]) => shapeProduct({ title, handle, price })).filter(Boolean);
+function uniqueProducts(products) {
   const seen = new Map();
   for (const p of products) { const k = p.title.toLowerCase(); if (!seen.has(k) || seen.get(k).price > p.price) seen.set(k, p); }
-  return { astrologers, products: [...seen.values()], astrologersPage: ASTROLOGERS_PAGE, shop: SITE + '/collections/all', live, at: Date.now() };
+  return [...seen.values()];
 }
+// Separate the directory from products; a slow store product feed cannot suppress recommendations.
+function cachedLookup(loader, fallback) {
+  let cache = null, pending = null;
+  return async function lookup() {
+    if (cache && Date.now() - cache.at < (cache.source === 'live' ? TTL : FALLBACK_TTL)) return cache;
+    if (!pending) pending = Promise.resolve().then(loader).then(items => {
+      cache = { items, source: 'live', at: Date.now() }; return cache;
+    }).catch(() => {
+      cache = { items: cache ? cache.items : fallback(), source: cache && cache.source !== 'snapshot' ? 'cached' : 'snapshot', at: Date.now() };
+      return cache;
+    }).finally(() => { pending = null; });
+    if (cache) return {...cache, source: cache.source === 'live' ? 'cached' : cache.source};
+    let timer;
+    try { return await Promise.race([pending, new Promise(resolve => { timer = setTimeout(() => resolve({items:fallback(),source:'snapshot',at:0}), LOOKUP_BUDGET); })]); }
+    finally { clearTimeout(timer); }
+  };
+}
+const getAstrologers = cachedLookup(async () => {
+  const data = await get(FEED);
+  const rows = Array.isArray(data) ? data : Array.isArray(data?.profiles) ? data.profiles : Array.isArray(data?.astrologers) ? data.astrologers : null;
+  if (!rows) throw new Error('Invalid astrologer directory');
+  const active = rows.filter(p => p && p.active !== false && p.isActive !== false);
+  const result = uniqueAstrologers(active.map(shapeAstrologer).filter(Boolean));
+  if (active.length && !result.length) throw new Error('Unexpected astrologer record schema');
+  return result; // a valid empty directory is not an outage
+}, savedAstrologers);
+const getProducts = cachedLookup(async () => {
+  const data = await get(PRODUCTS);
+  if (!Array.isArray(data?.products)) throw new Error('Invalid product directory');
+  return uniqueProducts(data.products.filter(Boolean).map(shapeProduct).filter(Boolean));
+}, savedProducts);
 async function getCatalog() {
-  if (cache && Date.now() - cache.at < (cache.live ? TTL : 5 * 60 * 1000)) return cache;
-  if (!pending) pending = load().then((c) => (cache = c)).catch(() => cache || load()).finally(() => { pending = null; });
-  return pending;
+  const [a,p] = await Promise.all([getAstrologers(), getProducts()]);
+  return { astrologers: a.items, products: p.items, astrologerSource: a.source, astrologersPage: ASTROLOGERS_PAGE, shop: SITE + '/collections/all', live: a.source === 'live' && p.source === 'live' };
 }
 
 const TOPICS = {
-  career: ['career', 'job', 'naukri', 'promotion', 'work', 'business', 'vyapar'],
-  money: ['money', 'paisa', 'wealth', 'finance', 'dhan', 'loan', 'debt', 'business'],
-  love: ['love', 'relationship', 'pyaar', 'breakup', 'partner'],
-  marriage: ['marriage', 'shaadi', 'vivah', 'matching', 'kundli milan', 'spouse'],
+  career: ['career', 'job', 'naukri', 'promotion', 'work', 'business', 'vyapar', 'करियर', 'नौकरी', 'व्यापार'],
+  money: ['money', 'paisa', 'wealth', 'finance', 'dhan', 'loan', 'debt', 'business', 'धन', 'पैसा'],
+  love: ['love', 'relationship', 'pyaar', 'breakup', 'partner', 'प्यार', 'रिश्ता'],
+  marriage: ['marriage', 'shaadi', 'vivah', 'matching', 'kundli milan', 'spouse', 'शादी', 'विवाह'],
   health: ['health', 'sehat', 'illness', 'stress', 'anxiety', 'sleep'],
   family: ['family', 'parivar', 'children', 'child', 'santaan', 'parents'],
   vastu: ['vastu', 'home', 'ghar', 'office', 'property'],
   numerology: ['numerology', 'number', 'name number', 'mobile number'],
-  education: ['study', 'exam', 'education', 'padhai', 'student'],
+  education: ['study', 'exam', 'education', 'padhai', 'student', 'शिक्षा', 'पढ़ाई'],
   spiritual: ['spiritual', 'meditation', 'puja', 'mantra', 'peace', 'shanti'],
   foreign: ['foreign', 'abroad', 'videsh', 'visa', 'settle'],
   kundli: ['kundli', 'kundali', 'birth chart', 'horoscope', 'janam'],
@@ -104,7 +137,7 @@ function topicWords(q) {
 const score = (text, words) => words.reduce((n, w) => n + (text.includes(w) ? 1 : 0), 0);
 
 async function recommend({ topic = '', kind = 'both', limit = 2 } = {}) {
-  const c = await getCatalog(), words = topicWords(topic), n = Math.max(1, Math.min(3, Number(limit) || 2));
+  const c = kind === 'astrologer' ? await getAstrologers().then(a => ({astrologers:a.items,products:[],astrologerSource:a.source,astrologersPage:ASTROLOGERS_PAGE,shop:SITE+'/collections/all'})) : await getCatalog(), words = topicWords(topic), n = Math.max(1, Math.min(3, Number(limit) || 2));
   const astro = c.astrologers
     .map((a) => ({ a, s: score((a.specialities.join(' ') + ' ' + a.intro).toLowerCase(), words) * 10 + Math.min(a.years, 40) / 10 }))
     .sort((x, y) => y.s - x.s).slice(0, n).map((x) => x.a);
@@ -114,8 +147,8 @@ async function recommend({ topic = '', kind = 'both', limit = 2 } = {}) {
   return {
     astrologers: kind === 'product' ? [] : astro,
     products: kind === 'astrologer' ? [] : prods,
-    astrologersPage: c.astrologersPage, shop: c.shop,
-    note: 'Recommend only these Jeevaniti astrologers/products by name. Booking and buying happen on jeevaniti.com; links are shown to the user on screen.',
+    astrologersPage: c.astrologersPage, shop: c.shop, source: c.astrologerSource,
+    note: 'Use only returned names and listed specialities. Check current availability and fees on Jeevaniti before booking.',
   };
 }
 

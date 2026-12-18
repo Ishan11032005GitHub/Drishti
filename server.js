@@ -261,7 +261,7 @@ function readJson(req) {
 }
 async function handleApi(req, res, url) {
   if (req.method === "GET" && url.pathname === "/api/jeevaniti/recommend") {
-    try { return json(res, 200, { ok: true, astrologers: (await require("./src/ai/jeevaniti-catalog").recommend({ topic: String(url.searchParams.get("topic") || "").slice(0, 200), kind: "astrologer", limit: 2 })).astrologers }); }
+    try { const result = await require("./src/ai/jeevaniti-catalog").recommend({ topic: String(url.searchParams.get("topic") || "").slice(0, 200), kind: "astrologer", limit: 2 }); return json(res, 200, { ok: true, astrologers: result.astrologers, source: result.source, astrologersPage: result.astrologersPage }); }
     catch { return json(res, 502, { ok: false, error: "List unavailable." }); }
   }
   if (req.method === "POST" && url.pathname === "/api/realtime/token") {
@@ -346,20 +346,17 @@ async function handleApi(req, res, url) {
   }
   if (req.method === "POST" && url.pathname === "/api/consult") {
     try {
-      if (!config.geminiApiKey)
-        return json(res, 503, {
-          ok: false,
-          code: "SEMANTIC_REASONING_NOT_CONFIGURED",
-          error: "Semantic consultation requires a server-side GEMINI_API_KEY.",
-        });
       const input = await readJson(req);
       if (typeof input.message !== "string" || !input.message.trim())
         return json(res, 422, {
           ok: false,
           error: "A consultation message is required.",
         });
+      const directoryIntent = require("./astrologer-intent").isRecommendation(input.message);
+      if (!config.geminiApiKey && !directoryIntent)
+        return json(res, 503, { ok: false, code: "SEMANTIC_REASONING_NOT_CONFIGURED", error: "Semantic consultation requires a server-side GEMINI_API_KEY." });
       const plan = await createSemanticConsultation(config, input);
-      json(res, 200, { ok: true, provider: "gemini", plan });
+      json(res, 200, { ok: true, provider: directoryIntent ? "jeevaniti-directory" : "gemini", plan });
     } catch (error) {
       if (error.code !== "GEMINI_BILLING_REQUIRED")
         console.error("/api/consult", error.message);
@@ -413,8 +410,7 @@ async function handleApi(req, res, url) {
       if (url.pathname === "/api/transits" && input.astrologyMode && input.astrologyMode !== "vedic") {
         throw Object.assign(new Error("This endpoint calculates Vedic transits only; use the Western service for tropical calculations."), { statusCode: 409 });
       }
-      const
-        result =
+      const result =
           url.pathname === "/api/chart"
             ? await calculateChart(input, { rootDir: ROOT })
             : await calculateTransit(input, { rootDir: ROOT });

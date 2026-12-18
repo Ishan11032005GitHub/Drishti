@@ -17,12 +17,21 @@ test('clarifying questions still offer a human astrologer; no duplicates',async(
   const twice=await eng._withAstrologerSuggestions({...once},{message:'job'});
   assert.equal(once.answer,twice.answer);
 });
-test('direct requests get an explicit named human recommendation',async()=>{
-  const p=await eng._withAstrologerSuggestions(plan('Yes, Jeevan Niti has human astrologers.','general'),{message:'Recommend a human astrologer'});
-  assert.match(p.answer,/\*\*My human-astrologer recommendation:\*\* \[[^\]]+\]\(https:\/\/jeevaniti\.invalid\/pages\/astrologer-/);
-});
 test('voice: tool + short rule, no astrologer list in the prompt',()=>{
   const lv=fs.readFileSync(path.join(__dirname,'..','live-voice.js'),'utf8');
   assert.match(lv,/name: "show_astrologers"/);assert.match(lv,/never claim to be the only astrologer/);
   assert.doesNotMatch(lv,/ASTROLOGER LIST/);
+});
+
+test('explicit recommendations bypass Gemini, chart and birth intake',async()=>{
+  const p=await eng.createSemanticConsultation({geminiApiKey:''},{message:'Recommend a human astrologer for my career',language:'english'});
+  assert.equal(p.needsClarification,false);
+  assert.match(p.answer,/Acharya Mahesh Joshi/);
+  assert.match(p.answer,/https:\/\/jeevaniti\.invalid\/pages\/astrologer-/);
+  assert.match(p.answer,/saved directory entries/);
+});
+
+test('direct requests get an explicit named human recommendation',async()=>{
+  const p=await eng._withAstrologerSuggestions(plan('Yes, Jeevan Niti has human astrologers.','general'),{message:'Recommend a human astrologer'});
+  assert.match(p.answer,/\*\*My human-astrologer recommendation:\*\* \[[^\]]+\]\(https:\/\/jeevaniti\.invalid\/pages\/astrologer-/);
 });

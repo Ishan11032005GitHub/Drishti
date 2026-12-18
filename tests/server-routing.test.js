@@ -12,3 +12,25 @@ test('unconfigured semantic consultation and account storage fail with clear API
 });
 
 test('duplicate server startup has a friendly EADDRINUSE handler',()=>{const fs=require('node:fs'),path=require('node:path'),source=fs.readFileSync(path.resolve(__dirname,'..','server.js'),'utf8');assert.match(source,/error\.code\s*===\s*["']EADDRINUSE["']/);assert.match(source,/Drishti is already running/);assert.match(source,/server\.on\(["']error["']/)});
+
+test('astrologer directory requests work through chat API with no Gemini key or birth chart', async()=>{
+  await platformReady;
+  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)});
+  const original=global.fetch;
+  global.fetch=async url=> {
+    assert.match(String(url),/astrologers/);
+    return {ok:true,json:async()=>({profiles:[{name:'Directory Test Expert',slug:'test-expert',specialities:['Career & Job'],years:12}]})};
+  };
+  try{
+    const port=server.address().port;
+    const response=await request(port,'/api/consult',{message:'Recommend a human astrologer for a job'});
+    assert.equal(response.status,200);
+    assert.equal(response.body.provider,'jeevaniti-directory');
+    assert.match(response.body.plan.answer,/Directory Test Expert/);
+    // The shared endpoint is used in live voice and video mode.
+    const getResult=await new Promise((resolve,reject)=>http.get({host:'127.0.0.1',port,path:'/api/jeevaniti/recommend?topic=career'},res=>{let body='';res.on('data',chunk=>body+=chunk);res.on('end',()=>resolve({status:res.statusCode,json:JSON.parse(body)}));}).on('error',reject));
+    assert.equal(getResult.status,200);
+    assert.equal(getResult.json.astrologers[0].name,'Directory Test Expert');
+    assert.equal(getResult.json.source,'live');
+  }finally{global.fetch=original;await new Promise(resolve=>server.close(resolve))}
+});
