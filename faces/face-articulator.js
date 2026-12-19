@@ -67,9 +67,14 @@
     brain.viseme = function (o, w, f) { raw = { o: clamp(o), w: clamp(w, -1, 1), f: clamp(f) }; if (raw.o > 0.03) lastSpeechAt = brain.clock(); };
     brain.level = function (x) { brain.viseme(clamp((x - 0.04) * 1.7), 0, 0); };
     brain.lips = function (w, f) { raw.w = clamp(w, -1, 1); raw.f = clamp(f); };
-    brain.visemeAhead = function (frames) {
-      if (!frames || !frames.length) { ahead = null; return; }
-      ahead = frames.slice().sort((a, b) => a.d - b.d); aheadAt = brain.clock();
+    let textEv = [];                                   // transcript hints: {at (clock ms), kind 'B'|'F'|'N'}
+    brain.visemeAhead = function (frames, events) {
+      if (!frames || !frames.length) { ahead = null; }
+      else { ahead = frames.slice().sort((a, b) => a.d - b.d); aheadAt = brain.clock(); }
+      if (events && events.length) {
+        const now = brain.clock(), fresh = events.map((e) => ({ at: now + e.d, kind: e.kind, edge: e.edge, nasal: e.nasal }));
+        textEv = textEv.filter((e) => now - e.at < 120 && !fresh.some((f) => f.kind === e.kind && Math.abs(f.at - e.at) < 40)).concat(fresh);
+      } else if (!frames) textEv = [];
     };
 
     /* Sample the speech signal `lead` ms in the future (look-ahead when we have it, otherwise the current frame). */
@@ -214,13 +219,38 @@
       // closure: lips close for a dip to silence between two sounds (p, b), for a voiced nasal murmur (m) and for the
       // silence before a plosive. A 75 ms closure is shorter than the time the lips need to shut, so closing starts
       // while the previous vowel is still sounding (scan 12..80 ms ahead) and releases just before the burst.
-      let pressT = 0, chinT = 0, jawFloor = 0;
+      let pressT = 0, chinT = 0, jawFloor = 0, tuckT = 0, upFloor = 0;
+      // transcript hints (when the app has aligned the text to the audio): B = lips must close, F = lower lip under the
+      // upper teeth, N = a boundary where the lips stay open (an /n/ or /t/ that the audio alone would mistake for /m/)
+      const B_LO = brain.hintB_LO !== undefined ? brain.hintB_LO : -20, B_HI = brain.hintB_HI !== undefined ? brain.hintB_HI : 55;
+      let hintB = false, hintN = false, hintF = false;
+      if (textEv.length) {
+        textEv = textEv.filter((e) => t - e.at < 160);
+        for (const e of textEv) {
+          const dd = e.at - t;
+          if (e.kind === "B") {
+            // the closure for the first sound of a phrase happens before the audio starts, the last one after it ends
+            // (a stop's closure precedes the audio and a nasal's closure sits inside its murmur)
+            let lo = B_LO, hi = B_HI;
+            if (e.edge === "start") { lo = e.nasal ? -85 : 12; hi = e.nasal ? 10 : 90; }
+            else if (e.edge === "end") { lo = e.nasal ? 0 : -75; hi = e.nasal ? 95 : 10; }
+            if (dd > lo && dd < hi) hintB = true;
+          }
+          else if (e.kind === "N" && dd > -70 && dd < 90) hintN = true;
+          else if (e.kind === "F" && dd > -30 && dd < 90) hintF = true;
+        }
+        if (hintB) hintN = false;
+      }
       const onset = t - lastSpeechAt > 200;
       let beforeMax = 0; for (const h of hist) if (t - h.t <= 220) beforeMax = Math.max(beforeMax, h.o);
       const lookahead = ahead && t - aheadAt < 90;
+      // with a transcript event close by, the text decides; the audio heuristics only act where the text says nothing
+      const nearEv = textEv.some((e) => e.at - t > -60 && e.at - t < 200);
+      if (hintB) { pressT = 1; chinT = 0.7; }
+      if (hintF && !hintB) { tuckT = 1; jawFloor = 0.2; upFloor = 0.38; }
       if (lookahead) {
         const xNow = t - aheadAt;
-        for (let i = 0; i < ahead.length; i++) {
+        for (let i = 0; i < ahead.length && !hintB && !hintN && !nearEv; i++) {
           const fr = ahead[i]; if (fr.d < xNow + 12) continue; if (fr.d > xNow + 80) break;
           let aft = 0, burstF = 0, burstSeen = false;
           for (let j = i + 1; j < ahead.length; j++) {
@@ -249,13 +279,13 @@
       chinT = Math.max(chinT, 0.28 * roundT);
 
       const jaw = ch.jaw.step(jawEff, dt);
-      const upRaise = ch.upRaise.step(upT * (1 - 0.9 * pressT), dt);
+      const upRaise = ch.upRaise.step(Math.max(upT, upFloor) * (1 - 0.9 * pressT), dt);
       const lowDown = ch.lowDown.step(lowT * (1 - 0.9 * pressT), dt);
       const spread = ch.spread.step(spreadT * (1 - 0.6 * pressT), dt);
       const round = ch.round.step(roundT, dt);
       const press = ch.press.step(pressT, dt);
       const chin = ch.chin.step(chinT, dt);
-      const tuck = ch.tuck.step(0, dt);
+      const tuck = ch.tuck.step(tuckT, dt);
 
       behaviour(t, dtMs, Math.max(raw.o, jaw));
 

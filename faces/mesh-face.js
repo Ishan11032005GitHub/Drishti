@@ -333,7 +333,7 @@
     if (rs > 1) { o.round /= rs; o.spread /= rs; }
     const open = 0.95 * o.jaw * a.Jmax + o.upRaise * a.Umax + o.lowDown * a.Lmax;
     const minGap = 0.015 * a.lipH + 0.12 * o.press * 0;     // closed lips still touch, never cross
-    const maxTuck = Math.max(0, (open - minGap) / a.Tmax);
+    const maxTuck = Math.max(0, (open - minGap - 0.3 * a.lipH) / a.Tmax);   // leaves the upper teeth showing above the tucked lip
     if (o.tuck > maxTuck) o.tuck = maxTuck;
     return o;
   }
