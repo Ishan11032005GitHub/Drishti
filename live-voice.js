@@ -321,7 +321,7 @@
     if (S.drainTimer) { clearTimeout(S.drainTimer); S.drainTimer = null; }
     if (S.playbackClock) S.playbackClock.endTurn();
     S.resetTimelineOnDrain = false; S.bargeIn = false; S.speechMs = 0; S.held = [];
-    if (S.video && window.DrishtiFace) window.DrishtiFace.viseme(0, 0, 0);
+    if (S.video && window.DrishtiFace) { window.DrishtiFace.viseme(0, 0, 0); if (window.DrishtiFace.visemeAhead) window.DrishtiFace.visemeAhead(null); }
     S.sources.clear(); S.nextAt = S.ctx ? S.ctx.currentTime : 0;
     if (S.duckTimer) { clearTimeout(S.duckTimer); S.duckTimer = null; }
     if (S.out && S.ctx) S.out.gain.setTargetAtTime(1, S.ctx.currentTime, 0.02);
@@ -387,6 +387,21 @@
     var b = q[1]; if (!b || b.t - a.end > 0.001) return a;
     var k = Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t)));
     return { o: a.o + (b.o - a.o) * k, w: a.w + (b.w - a.w) * k, f: a.f + (b.f - a.f) * k };
+  }
+  // Read-only look-ahead over the frames already scheduled for playback (does not consume the queue). Gives the face the
+  // next ~260 ms of mouth shapes so lips can anticipate what is about to be said (coarticulation).
+  function mouthAhead(t, gain) {
+    var q = S.vis && S.vis.q; if (!q || !q.length) return null;
+    var out = [], lastEnd = t;
+    for (var i = 0; i < q.length && out.length < 14; i++) {
+      var fr = q[i]; if (fr.end <= t) continue;
+      var d = (fr.t - t) * 1000; if (d > 260) break;
+      if (fr.t - lastEnd > 0.12) break;                      // a real gap in the audio: nothing is known beyond it
+      lastEnd = fr.end;
+      if (out.length && d - out[out.length - 1].d < 18) continue;
+      out.push({ d: Math.max(0, d), o: fr.o * gain, w: fr.w, f: fr.f * gain });
+    }
+    return out.length ? out : null;
   }
   function expressionFromText(text) {
     var s = String(text || "").toLowerCase();
@@ -885,6 +900,7 @@
           if (window.DrishtiFace) {
             if (window.DrishtiFace.viseme) window.DrishtiFace.viseme(tk, mf && tk > 0.015 ? mf.w : 0, mf && tk > 0.015 ? mf.f * audibleGain : 0);
             else window.DrishtiFace.level(talk);
+            if (window.DrishtiFace.visemeAhead) window.DrishtiFace.visemeAhead(offset !== null ? mouthAhead(heard, audibleGain) : null);
           }
         }
         S.raf = requestAnimationFrame(draw);
