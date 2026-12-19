@@ -114,6 +114,8 @@
     let blinkStart = 0, nextBlink = 1500 + rand() * 2500, doubleBlink = false, blinkDur = 190, blink = 0;
     let gx = 0, gy = 0, tgx = 0, tgy = 0, nextGaze = 1800;
     let started = false;
+    let still = 0;                                      // 0 idle .. 1 speaking: while talking only the mouth region moves
+    const STILL = { head: 0.88, brow: 0.85, gaze: 0.85, squint: 0.6, smile: 0.45 };
 
     brain.mood = function (m) {
       const t = brain.clock();
@@ -287,6 +289,7 @@
       const chin = ch.chin.step(chinT, dt);
       const tuck = ch.tuck.step(tuckT, dt);
 
+      still += ((mood === "speaking" ? 1 : 0) - still) * (1 - Math.exp(-dtMs / 260));
       behaviour(t, dtMs, Math.max(raw.o, jaw));
 
       const c = controls;
@@ -294,13 +297,14 @@
       c.press = clamp(press); c.tuck = clamp(tuck); c.chin = clamp(chin);
       // expression layer (slow), kept out of the way of speech: smile is reduced while the lips are rounded or pressed
       const calm = 1 - 0.7 * clamp(c.round + 0.6 * c.press);
-      c.smile = clamp(E.smile * calm * (1 - 0.5 * c.jaw)); c.cheek = clamp(E.cheek * calm + 0.25 * c.spread);
+      c.smile = clamp(E.smile * (1 - STILL.smile * still) * calm * (1 - 0.5 * c.jaw)); c.cheek = clamp(E.cheek * calm + 0.25 * c.spread);
       c.nasolabial = clamp(0.5 * c.spread + 0.45 * E.smile * calm + 0.25 * c.jaw);
       const blinkV = Math.max(blink, 0);
-      c.blink = blinkV; c.squint = clamp(E.squint + 0.1 * c.jaw);
-      c.brow = clamp(E.brow, -1, 1); c.browInner = clamp(E.innerBrow, -1, 1);
-      c.gazeX = gx; c.gazeY = gy;
-      c.headRot = E.tilt; c.headX = E.sway; c.headY = E.nod; c.headScale = 0;
+      c.blink = blinkV; c.squint = clamp(E.squint * (1 - STILL.squint * still) + 0.1 * c.jaw);
+      c.brow = clamp(E.brow * (1 - STILL.brow * still), -1, 1); c.browInner = clamp(E.innerBrow * (1 - STILL.brow * still), -1, 1);
+      c.gazeX = gx * (1 - STILL.gaze * still); c.gazeY = gy * (1 - STILL.gaze * still);
+      const hm = 1 - STILL.head * still;
+      c.headRot = E.tilt * hm; c.headX = E.sway * hm; c.headY = E.nod * hm; c.headScale = 0;
       trace.jaw = c.jaw; trace.press = c.press;
       return c;
     };
