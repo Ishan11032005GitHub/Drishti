@@ -31,7 +31,7 @@
     "  col*=1.-.5*smoothstep(.55,1.,un);",
     "  col*=1.-.55*(1.-smoothstep(0.,.9*uLipH,d));",
     // upper teeth: a short, arched strip hanging from the upper lip, never taller than 45% of the opening
-    "  float vis=smoothstep(.10*uLipH,.5*uLipH,gap);",
+    "  float vis=smoothstep(.06*uLipH,.34*uLipH,gap);",
     "  float arch=1.-.62*un*un;",
     "  float tooth=mix(min(gap*.45,uLipH*.8),gap*.985,uTuck)*arch;",
     "  float hz=1.-smoothstep(.34,.82,un);",
@@ -262,7 +262,7 @@
       emotion(m) { brain.emotion(m); route("emotion")(m); },
       level(x) { brain.level(x); route("level")(x); },
       viseme(o, w, f) { brain.viseme(o, w, f); route("viseme")(o, w, f); },
-      visemeAhead(frames) { brain.visemeAhead(frames); },
+      visemeAhead(frames, events) { brain.visemeAhead(frames, events); },
       _lips(w, f) { brain.lips(w, f); route("_lips")(w, f); },
       _pose(o) { brain.viseme(o, 0, 0); route("_pose")(o); },
       _expr() { /* retained for compatibility with visual checks */ },

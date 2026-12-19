@@ -316,6 +316,7 @@
   function stopPlayback() {
     S.sources.forEach(function (s) { s.onended = null; try { s.stop(); } catch (e) {} try { s.disconnect(); } catch (e) {} });
     if (S.vis) S.vis.q.length = 0; // stop the mouth with the voice
+    if (S.lip) { S.lip.reset(); S.lipBuf = ""; S.lipKey = ""; }
     S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = "";
     S.lastExpression = null; S.faceMood = null;
     if (S.drainTimer) { clearTimeout(S.drainTimer); S.drainTimer = null; }
@@ -403,6 +404,21 @@
     }
     return out.length ? out : null;
   }
+  // Transcript-derived lip contact hints (B = lips close, F = lip to teeth, N = stay open) for the next ~260 ms.
+  // Optional: with no aligner, no text or no confident match this returns null and the audio-only mouth is used.
+  function lipHints(t) {
+    var al = S.lip; if (!al || !S.vis || !S.vis.q.length) return null;
+    var key = S.vis.q.length + ":" + (S.lipVer || 0);
+    if (S.lipKey !== key) { S.lipKey = key; try { al.update(S.vis.q, t); } catch (e) { S.lip = null; return null; } }
+    var ev = al.window(t, 0.03, 0.26); if (!ev.length) return null;
+    return ev.map(function(e) { return { d: (e.t - t) * 1000, kind: e.kind, edge: e.edge, nasal: e.nasal }; });
+  }
+  function lipFeed(delta) {
+    if (!window.DrishtiLipText) return;
+    if (!S.lip) S.lip = window.DrishtiLipText.createAligner();
+    S.lipBuf = joinText(S.lipBuf || "", delta); S.lipBuf = S.lip.pushFragment(S.lipBuf); S.lipVer = (S.lipVer || 0) + 1;
+  }
+  function lipFlush() { if (S.lip) { S.lip.flush(); S.lipBuf = ""; S.lipVer = (S.lipVer || 0) + 1; } }
   function expressionFromText(text) {
     var s = String(text || "").toLowerCase();
     if (!s.trim()) return "neutral";
@@ -803,7 +819,7 @@
       // caller during playback. Gemini's server VAD handles natural overlapping speech.
       var track = S.mic.getAudioTracks()[0];
       var hasAEC = !!(track && track.getSettings && track.getSettings().echoCancellation === true);
-      S.generating = false; S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = ""; S.userText = ""; S.directoryRequested = false; S.cancelledTools = new Set(); S.toolTimers = new Map(); S.inputSequence = 0; S.directoryToolUsed = false; S.assistantText = ""; S.answer = null; S.directoryRepair = null; S.resetTimelineOnDrain = false; S.ignore = false; S.lastExpression = null; S.vis = null;
+      S.generating = false; S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = ""; S.userText = ""; S.directoryRequested = false; S.cancelledTools = new Set(); S.toolTimers = new Map(); S.inputSequence = 0; S.directoryToolUsed = false; S.assistantText = ""; S.answer = null; S.directoryRepair = null; S.resetTimelineOnDrain = false; S.ignore = false; S.lastExpression = null; S.vis = null; S.lip = null; S.lipBuf = "";
       var ws = new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=" + encodeURIComponent(tok.token));
       ws.binaryType = "arraybuffer"; // Gemini Live sends JSON as binary frames
       S.ws = ws;
@@ -900,7 +916,7 @@
           if (window.DrishtiFace) {
             if (window.DrishtiFace.viseme) window.DrishtiFace.viseme(tk, mf && tk > 0.015 ? mf.w : 0, mf && tk > 0.015 ? mf.f * audibleGain : 0);
             else window.DrishtiFace.level(talk);
-            if (window.DrishtiFace.visemeAhead) window.DrishtiFace.visemeAhead(offset !== null ? mouthAhead(heard, audibleGain) : null);
+            if (window.DrishtiFace.visemeAhead) window.DrishtiFace.visemeAhead(offset !== null ? mouthAhead(heard, audibleGain) : null, offset !== null ? lipHints(heard) : null);
           }
         }
         S.raf = requestAnimationFrame(draw);
@@ -1001,6 +1017,7 @@
           if (c.outputTranscription && c.outputTranscription.text && S.textOnly) setSub(joinText(ui.sub.textContent, c.outputTranscription.text).slice(-1400));
           if (c.outputTranscription && c.outputTranscription.text && S.video) {
             var delta = c.outputTranscription.text, offset = durationSeconds(c.outputTranscription.startOffset);
+            lipFeed(delta);
             // New text fragments only; don't let a word from the first sentence
             // hold the same expression throughout the entire answer.
             S.expressionText = joinText(S.expressionText || "", delta).slice(-140);
@@ -1021,6 +1038,7 @@
           });
         }
         if (c.generationComplete || c.turnComplete || c.waitingForInput) {
+          lipFlush();
           if (S.generating) S.playbackClock.endTurn();
           S.generating = !!(S.answer && S.answer.pending.size);
           if (!S.sources.size && !S.drainTimer) playbackDrained();
