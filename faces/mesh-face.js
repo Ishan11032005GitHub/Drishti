@@ -64,7 +64,7 @@
 
     // ---- jaw: the lower face rotates down; the cheeks beside the corners are dragged about half as far ----
     if (c.jaw > 0 || c.press > 0) {
-      const hs = bump((u / (1.45 * a.jw)) * (u / (1.45 * a.jw)));
+      const hs = bump((u / (1.8 * a.jw)) * (u / (1.8 * a.jw)));
       if (hs > 0) {
         let vs;
         const a0 = 0.5 + 0.45 * mS;
