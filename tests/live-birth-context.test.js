@@ -147,3 +147,12 @@ test('spoken chart request cannot persist into a switched consultation or cancel
   assert.equal(h.ctx.state.chart,undefined);
  }
 });
+test('without a birth chart, transits and today\'s sky still come from the ephemeris, marked as not personal',async()=>{
+ const calls=[];const transit={engine:'swiss',placements:{Jupiter:{sign:'Simha (Leo)',degree:3.2,longitudeSpeed:-0.05},Rahu:{sign:'Makara (Capricorn)',degree:28,longitudeSpeed:-0.05}}};
+ const h=fixture({state:{},fetch:async(url,o)=>{calls.push([url,JSON.parse(o.body)]);return {ok:true,json:async()=>({ok:true,transit})}}});
+ h.ctx.transitRequestBody=(date,time)=>({astrologyMode:'vedic',date,time,dob:undefined,place:undefined,latitude:undefined,longitude:undefined,utcOffset:5.5,natalReferenceSigns:undefined});
+ const r=await h.config.tools.get_transits({date:'2026-12-21'});
+ assert.equal(r.personal,false);assert.equal(r.positions.Jupiter.sign,'Simha (Leo)');assert.equal(r.positions.Rahu.retrograde,true);
+ assert.equal(calls[0][0],'/api/transits');assert.equal(calls[0][1].latitude,28.6139);
+ await h.config.refreshSky();assert.match(h.config.getSky(),/Jupiter in Simha \(Leo\) 3\.2° \(retrograde\); Rahu in Makara \(Capricorn\)/);
+});

@@ -740,6 +740,7 @@
       "\nCALLER'S LOCAL TIME: " + describeNow() + "." +
       (name ? "\nCALLER: " + name + ". Use their name naturally, not in every reply." : "\nCALLER: name unknown; ask it naturally early in the call.") +
       (requested ? "\nREPLY LANGUAGE: " + requested + ", as the caller requested. Keep to it until they ask otherwise." : appLang ? "\nLanguage selected in the app: " + appLang + ". Still follow the language they actually speak." : "") +
+      (function () { var sky = (cfg.getSky && cfg.getSky()) || ""; return sky ? "\n\nCURRENT SKY (Swiss Ephemeris, calculated for today; your memory of planet positions is out of date, so for today use only these signs, exactly as given, and the transit tools for any other date):\n" + sky : ""; })() +
       (ctx ? "\n\nTHE CALLER'S DATA (your only source; do not invent beyond it):\n" + ctx : "\n\nNo chart is available yet. If they want a personal reading, request only missing birth fields and collect birth details verbally using save_spoken_birth_details if available.") +
       (birth ? "\n\nCURRENT BIRTH CONTEXT (structured; authoritative for the active consultation):\n" + JSON.stringify(birth) : "") +
       (chat ? "\n\nEARLIER WRITTEN CHAT (background only; never read it out):\n" + chat : "") +
@@ -799,6 +800,7 @@
       // into the ephemeral token as well. No API key or arbitrary model choice
       // is sent to the client, and no call context is persisted by this code.
       await directoryPromise;
+      try { if (cfg.refreshSky) await Promise.race([cfg.refreshSky(), new Promise(function (r) { setTimeout(r, 6000); })]); } catch (e) {}
       if (S !== session || S.id !== attempt || !session.active) return;
       if (!sameConversation(session)) { end(); return; }
       var verifiedSetup = setupMessage({model:"models/gemini-4-live"});

@@ -284,7 +284,7 @@
     var d9 = c.divisionalCharts && c.divisionalCharts.D9;
     if (d9 && d9.placements) lines.push("Navamsa (D9): " + Object.keys(d9.placements).map(function (n) { return n + " " + d9.placements[n].sign; }).join("; "));
     try {
-      if (s.lastTransit) lines.push("Saved transit snapshot for " + s.lastTransit.targetUtc + " UTC: " + transitLines(s.lastTransit).join("; "));
+      if (s.lastTransit && String(s.lastTransit.targetUtc || "").slice(0, 10) === isoDay(new Date())) lines.push("Saved transit snapshot for " + s.lastTransit.targetUtc + " UTC: " + transitLines(s.lastTransit).join("; "));
       var q = session && session.transitQuery;
       if (q && q.timeline) {
         var ev = (q.events || q.timeline.events || []).slice(0, 18).map(eventLine);
@@ -301,6 +301,31 @@
       var all = (session.turns || []).concat(session.voiceTurns || []).sort(function (a, b) { return String(a.at || "").localeCompare(String(b.at || "")); });
       return all.slice(-12).map(function (m) { return (m.role === "user" ? "Caller: " : "Drishti: ") + String(m.text || "").split("\n").filter(function(line){return !line.trim().startsWith("**Fine Vimshottari periods (text only):**");}).join(" ").replace(/\s+/g, " ").slice(0, 400); }).join("\n");
     } catch (e) { return ""; }
+  }
+
+  /* Today's sky from the ephemeris, ready before every call (with or without a birth chart). */
+  var sky = { text: "", at: 0 };
+  function localNow() { var o = Number(state && state.utcOffset != null ? state.utcOffset : 5.5), l = new Date(Date.now() + o * 3600000).toISOString(); return { date: l.slice(0, 10), time: l.slice(11, 16) }; }
+  function skyBody(date, time) {
+    var b = transitRequestBody(date, time);
+    if (!Number.isFinite(Number(b.latitude)) || !Number.isFinite(Number(b.longitude)) || b.latitude == null || b.longitude == null) { b.place = "New Delhi, India"; b.latitude = 28.6139; b.longitude = 77.209; b.utcOffset = 5.5; }
+    if (!chartNow()) b.natalReferenceSigns = undefined;
+    return b;
+  }
+  function skyPositions(t) { return Object.entries(t.placements || {}).map(function (e) { var p = e[1]; return e[0] + " in " + p.sign + " " + Number(p.degree || 0).toFixed(1) + "°" + (p.longitudeSpeed < 0 ? " (retrograde)" : ""); }); }
+  async function refreshSky() {
+    if (sky.text && Date.now() - sky.at < 20 * 60000) return sky.text;
+    var now = localNow(), j = await post("/api/transits", skyBody(now.date, now.time), 15000);
+    sky = { text: "Calculated " + now.date + " " + now.time + " (Swiss Ephemeris, sidereal Lahiri): " + skyPositions(j.transit).join("; ") + ".", at: Date.now() };
+    return sky.text;
+  }
+  function getSky() { return sky.text; }
+  // refreshed lazily: live-voice awaits refreshSky() before each call (cached for 20 minutes)
+  async function generalSky(date, time, error) { // no chart yet: real positions, but no houses and nothing personal
+    var j = await post("/api/transits", skyBody(date, time), 18000), t = j.transit;
+    return { calculated: true, personal: false, astrologyMode: "vedic", zodiac: "sidereal", source: t.engine, date: date, time: time,
+      positions: Object.fromEntries(Object.entries(t.placements || {}).map(function (e) { return [e[0], { sign: e[1].sign, degree: e[1].degree, retrograde: e[1].longitudeSpeed < 0 }]; })),
+      note: "General sky only: no birth chart yet (" + String(error && error.message || "").slice(0, 200) + "). State these signs exactly; make no personal prediction until the chart is calculated." };
   }
 
   var chartRequests = new Map();
@@ -445,9 +470,9 @@
         antardashasInThisMahadasha: subperiods(md.lord, md.start, md.end).map(function (p) { return md.lord + "-" + p.lord + " " + isoDay(p.start) + " to " + isoDay(p.end); }) };
     },
     get_transits: async function (a) {
-      await needChart();
       if (!validDate(a.date)) throw new Error("Date must be YYYY-MM-DD.");
       var time = /^\d{2}:\d{2}$/.test(a.time || "") ? a.time : "12:00";
+      try { await needChart(); } catch (err) { return generalSky(a.date, time, err); }
       var j = await post("/api/transits", transitRequestBody(a.date, time), 18000);
       var t = j.transit;
       return { calculated: true, astrologyMode: "vedic", zodiac: "sidereal", source: t.engine, conventions: t.conventions, date: a.date, time: time, targetUtc: t.targetUtc, calculatedAtUtc: j.calculatedAtUtc, sidereal: true,
@@ -476,6 +501,7 @@
   if (window.DrishtiLive) {
     window.DrishtiLive.init({ _dashaAt: dashaAt,
       mode: "vedic", apiBase: "", button: "#voiceAgentToggle",
+      getSky: getSky, refreshSky: refreshSky,
       getContext: context, getBirthContext: birthContext, getConversationId: activeId, getChatHistory: history, tools: tools,
       getUserName: function () { try { return String(birthContext().profile.name || "").trim(); } catch (e) { return ""; } },
       getLanguage: function () { try { var el = document.querySelector("#languageMode"); return el ? el.value : (state.language || ""); } catch (e) { return ""; } },
