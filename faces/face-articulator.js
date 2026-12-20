@@ -115,7 +115,7 @@
     let gx = 0, gy = 0, tgx = 0, tgy = 0, nextGaze = 1800;
     let started = false;
     let still = 0;                                      // 0 idle .. 1 speaking: while talking only the mouth region moves
-    const STILL = { head: 0.88, brow: 0.85, gaze: 0.85, squint: 0.6, smile: 0.45 };
+    const STILL = { head: 0.45, brow: 0.5, gaze: 0.6, squint: 0.5, smile: 0.4 };
 
     brain.mood = function (m) {
       const t = brain.clock();
@@ -160,7 +160,7 @@
       // emphasis: a jump in voice raises the brows and nods slightly
       avg += (openNow - avg) * Math.min(1, dt * 2.5);
       if (mood === "speaking" && emotion !== "concerned" && emotion !== "serious" && openNow > 0.35 && openNow > avg * 1.7 && t > browCool) {
-        browKick = 0.28; browCool = t + 1400 + rand() * 700; if (rand() < 0.45) kickNod(t, 0.003);
+        browKick = 0.28; browCool = t + 1400 + rand() * 700; if (rand() < 0.7) kickNod(t, 0.0055);
       }
       browKick = Math.max(0, browKick - dt * 2.4);
       if (mood === "listening" && t > nextNod) { kickNod(t, 0.003); nextNod = t + 4200 + rand() * 4200; }
@@ -171,7 +171,7 @@
       E.sway = 0.0035 * Math.sin(t / 2300 + phase) + 0.0018 * Math.sin(t / 1100);
       let n = 0;
       nods = nods.filter(o => { const s = (t - o.t) / 1000; if (s > 1.4) return false; n -= o.a * Math.sin(s * 6.28 / 0.6) * Math.exp(-s / 0.35); return true; });
-      E.nod = clamp(n, -0.0075, 0.0075) + 0.0016 * Math.sin(t / 1700 + phase);
+      E.nod = clamp(n, -0.011, 0.011) + 0.0016 * Math.sin(t / 1700 + phase);
 
       // ---- blinking: independent of speech; fast close, slower open, occasional double blink
       if (!blinkStart && t >= nextBlink) { blinkStart = t; blinkDur = 150 + rand() * 70; }
@@ -197,7 +197,7 @@
       const dt = Math.max(0.001, Math.min(0.1, dtMs / 1000));
       hist.push({ t, o: raw.o }); while (hist.length && hist[0].t < t - 400) hist.shift();
       if (brain.freeze) { // visual checks only: render exactly these controls
-        const f = brain.freeze; for (const k of ["jaw", "upRaise", "lowDown", "spread", "round", "press", "tuck", "chin", "smile", "cheek", "nasolabial", "blink", "squint", "brow", "browInner", "gazeX", "gazeY", "headRot", "headX", "headY", "headScale"]) controls[k] = f[k] || 0;
+        const f = brain.freeze; for (const k of ["jaw", "upRaise", "lowDown", "spread", "round", "press", "tuck", "chin", "smile", "asym", "cheek", "nasolabial", "blink", "squint", "brow", "browInner", "gazeX", "gazeY", "headRot", "headX", "headY", "headScale"]) controls[k] = f[k] || 0;
         return controls;
       }
 
@@ -298,6 +298,8 @@
       // expression layer (slow), kept out of the way of speech: smile is reduced while the lips are rounded or pressed
       const calm = 1 - 0.7 * clamp(c.round + 0.6 * c.press);
       c.smile = clamp(E.smile * (1 - STILL.smile * still) * calm * (1 - 0.5 * c.jaw)); c.cheek = clamp(E.cheek * calm + 0.25 * c.spread);
+      // lopsidedness: a slow drift plus a push while speaking, so the two corners never move in perfect mirror
+      c.asym = clamp((0.35 * Math.sin(t / 3100 + phase) + 0.25 * Math.sin(t / 970 + 2 * phase)) * (0.5 + 0.5 * still) + 0.35 * c.round * Math.sin(t / 2100 + phase), -1, 1);
       c.nasolabial = clamp(0.5 * c.spread + 0.45 * E.smile * calm + 0.25 * c.jaw);
       const blinkV = Math.max(blink, 0);
       c.blink = blinkV; c.squint = clamp(E.squint * (1 - STILL.squint * still) + 0.1 * c.jaw);

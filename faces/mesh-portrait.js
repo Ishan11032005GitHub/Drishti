@@ -29,7 +29,7 @@
     "  float t=va.x,gap=max(va.y,1e-5),un=clamp(abs(va.z),0.,1.);",
     "  float d=t*gap,dl=(1.-t)*gap,px=.0022;",
     // mouth cavity: deep and dark, a little warmer toward the lower lip, with soft occlusion at the corners
-    "  vec3 col=mix(vec3(.055,.018,.022),vec3(.20,.072,.082),smoothstep(.2,1.,t));",
+    "  vec3 col=mix(vec3(.04,.014,.016),vec3(.135,.048,.052),smoothstep(.3,1.,t));",
     "  col*=1.-.5*smoothstep(.55,1.,un);",
     "  col*=1.-.55*(1.-smoothstep(0.,.9*uLipH,d));",
     // upper teeth: a short, arched strip hanging from the upper lip, never taller than 45% of the opening
