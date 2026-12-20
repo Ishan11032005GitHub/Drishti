@@ -17,11 +17,13 @@
   const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, Number.isFinite(+v) ? +v : 0));
 
   const PREC = "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n";
+  // webcam feel: faint sensor grain (refreshed ~12x/s) and a slow exposure drift, applied identically to skin and mouth interior
+  const CAM_GLSL = "uniform vec2 uCam;vec3 cam(vec3 c,vec2 fc){float g=fract(sin(dot(fc+uCam.x,vec2(12.9898,78.233)))*43758.5453);return c*uCam.y*(1.+.02*(g-.5));}";
   const VS_MESH = "attribute vec2 p;attribute vec2 t;varying vec2 vt;void main(){vt=t;gl_Position=vec4(p.x*2.-1.,1.-p.y*2.,0.,1.);}";
-  const FS_MESH = PREC + "uniform sampler2D T;varying vec2 vt;void main(){gl_FragColor=vec4(texture2D(T,vt).rgb,1.);}";
+  const FS_MESH = PREC + CAM_GLSL + "uniform sampler2D T;varying vec2 vt;void main(){gl_FragColor=vec4(cam(texture2D(T,vt).rgb,gl_FragCoord.xy),1.);}";
   const VS_RIB = "attribute vec2 p;attribute vec3 a;varying vec3 va;void main(){va=a;gl_Position=vec4(p.x*2.-1.,1.-p.y*2.,0.,1.);}";
   // Mouth interior. va = (t: 0 at the upper lip edge .. 1 at the lower lip edge, gap in image units, |x|/halfWidth)
-  const FS_RIB = PREC + [
+  const FS_RIB = PREC + CAM_GLSL + [
     "uniform float uLight;uniform float uLipH;uniform float uTuck;uniform vec3 uTeeth;varying vec3 va;",
     "void main(){",
     "  float t=va.x,gap=max(va.y,1e-5),un=clamp(abs(va.z),0.,1.);",
@@ -48,7 +50,7 @@
     // tongue: low and soft, only for a wide open mouth
     "  float tg=smoothstep(.55,.95,t)*smoothstep(1.1*uLipH,2.2*uLipH,gap)*(1.-smoothstep(.1,.65,un))*(1.-up)*(1.-lo);",
     "  col=mix(col,vec3(.46,.17,.20)*(.8+.2*t),tg*.8);",
-    "  gl_FragColor=vec4(col*uLight,1.);}"
+    "  gl_FragColor=vec4(cam(col*uLight,gl_FragCoord.xy),1.);}"
   ].join("\n");
 
   function compile(gl, type, src) {
@@ -110,8 +112,8 @@
 
     const light = sampleLight(win, img, lm);
     const L = {
-      mesh: { p: gl.getAttribLocation(progMesh, "p"), t: gl.getAttribLocation(progMesh, "t"), T: gl.getUniformLocation(progMesh, "T") },
-      rib: { p: gl.getAttribLocation(progRib, "p"), a: gl.getAttribLocation(progRib, "a"),
+      mesh: { cam: gl.getUniformLocation(progMesh, "uCam"), p: gl.getAttribLocation(progMesh, "p"), t: gl.getAttribLocation(progMesh, "t"), T: gl.getUniformLocation(progMesh, "T") },
+      rib: { cam: gl.getUniformLocation(progRib, "uCam"), p: gl.getAttribLocation(progRib, "p"), a: gl.getAttribLocation(progRib, "a"),
         light: gl.getUniformLocation(progRib, "uLight"), lipH: gl.getUniformLocation(progRib, "uLipH"),
         tuck: gl.getUniformLocation(progRib, "uTuck"), teeth: gl.getUniformLocation(progRib, "uTeeth") }
     };
@@ -124,6 +126,7 @@
       const c = MeshFace.sanitize(controls, mesh.a);
       repaired = MeshFace.deform(mesh, c, pos);
       gl.viewport(0, 0, size, size);
+      const now = win.performance.now(), seed = Math.floor(now / 80) % 997 * 1.37, expo = 1 + 0.008 * Math.sin(now / 4100) + 0.005 * Math.sin(now / 1700 + 1);
       gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
       // mouth interior first; the lips are drawn over its edges
       const n = MeshFace.ribbon(mesh, pos, ribPos, ribAttr);
@@ -135,11 +138,12 @@
         gl.enableVertexAttribArray(L.rib.p); gl.vertexAttribPointer(L.rib.p, 2, gl.FLOAT, false, 0, 0);
         gl.bindBuffer(gl.ARRAY_BUFFER, bufRibAttr); gl.bufferSubData(gl.ARRAY_BUFFER, 0, ribAttr);
         gl.enableVertexAttribArray(L.rib.a); gl.vertexAttribPointer(L.rib.a, 3, gl.FLOAT, false, 0, 0);
+        gl.uniform2f(L.rib.cam, seed, expo);
         gl.uniform1f(L.rib.light, light); gl.uniform1f(L.rib.lipH, mesh.a.lipH); gl.uniform1f(L.rib.tuck, c.tuck);
         gl.uniform3f(L.rib.teeth, teeth[0], teeth[1], teeth[2]);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, n);
       }
-      gl.useProgram(progMesh);
+      gl.useProgram(progMesh); gl.uniform2f(L.mesh.cam, seed, expo);
       gl.bindBuffer(gl.ARRAY_BUFFER, bufPos); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pos);
       gl.enableVertexAttribArray(L.mesh.p); gl.vertexAttribPointer(L.mesh.p, 2, gl.FLOAT, false, 0, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, bufTex);
