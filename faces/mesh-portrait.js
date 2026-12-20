@@ -33,17 +33,17 @@
     "  col*=1.-.5*smoothstep(.55,1.,un);",
     "  col*=1.-.55*(1.-smoothstep(0.,.9*uLipH,d));",
     // upper teeth: a short, arched strip hanging from the upper lip, never taller than 45% of the opening
-    "  float vis=smoothstep(.06*uLipH,.34*uLipH,gap);",
+    "  float vis=smoothstep(.16*uLipH,.55*uLipH,gap);",
     "  float arch=1.-.62*un*un;",
-    "  float tooth=mix(min(gap*.45,uLipH*.8),gap*.985,uTuck)*arch;",
+    "  float tooth=mix(min(gap*.4,uLipH*.7),gap*.985,uTuck)*arch;",
     "  float hz=1.-smoothstep(.34,.82,un);",
     "  float up=(1.-smoothstep(tooth-px*.8,tooth+px*1.1,d))*hz*vis;",
     "  float k=clamp(d/max(tooth,1e-4),0.,1.);",
-    "  vec3 teeth=uTeeth*(.74+.26*smoothstep(0.,.25,k))*(1.-.22*smoothstep(.6,1.,k));",
-    "  teeth*=1.-.42*smoothstep(.2,.85,un);",
+    "  vec3 teeth=uTeeth*(.66+.34*smoothstep(0.,.5,k))*(1.-.2*smoothstep(.6,1.,k));",
+    "  teeth*=1.-.45*smoothstep(.15,.8,un);",
     // individual teeth: narrow shaded seams that fade toward the corners, a scalloped biting edge, gum showing at the root
     "  float seam=1.-smoothstep(.0,.07,abs(fract(va.z*5.5+.5)-.5))*1.;",
-    "  teeth*=1.-.05*seam*(1.-smoothstep(.45,.9,un));",
+    "  teeth*=1.-.09*seam*(1.-smoothstep(.5,.95,un));",
     "  float scal=1.-.022*pow(abs(sin(va.z*17.3)),.7);",
     "  float up2=(1.-smoothstep(tooth*scal-px*.8,tooth*scal+px*1.1,d))*hz*vis;",
     "  float big=smoothstep(.45*uLipH,1.3*uLipH,gap);",
@@ -136,7 +136,7 @@
         light: gl.getUniformLocation(progRib, "uLight"), lipH: gl.getUniformLocation(progRib, "uLipH"),
         tuck: gl.getUniformLocation(progRib, "uTuck"), teeth: gl.getUniformLocation(progRib, "uTeeth") }
     };
-    const teeth = [0.93, 0.85, 0.70];
+    const teeth = [0.90, 0.82, 0.68];
     let lost = false, repaired = 0, lastGap = 0;
     canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); lost = true; });
 
