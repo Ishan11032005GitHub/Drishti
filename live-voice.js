@@ -416,9 +416,10 @@
   function lipFeed(delta) {
     if (!window.DrishtiLipText) return;
     if (!S.lip) S.lip = window.DrishtiLipText.createAligner();
+    if (S.lipTurnEnded) { S.lip.newTurn(); S.lipBuf = ""; S.lipTurnEnded = false; }
     S.lipBuf = joinText(S.lipBuf || "", delta); S.lipBuf = S.lip.pushFragment(S.lipBuf); S.lipVer = (S.lipVer || 0) + 1;
   }
-  function lipFlush() { if (S.lip) { S.lip.flush(); S.lipBuf = ""; S.lipVer = (S.lipVer || 0) + 1; } }
+  function lipFlush() { if (S.lip) { S.lip.flush(); S.lipBuf = ""; S.lipTurnEnded = true; S.lipVer = (S.lipVer || 0) + 1; } }
   function expressionFromText(text) {
     var s = String(text || "").toLowerCase();
     if (!s.trim()) return "neutral";
