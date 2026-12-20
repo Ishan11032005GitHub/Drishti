@@ -27,9 +27,9 @@
     "uniform float uLight;uniform float uLipH;uniform float uTuck;uniform vec3 uTeeth;varying vec3 va;",
     "void main(){",
     "  float t=va.x,gap=max(va.y,1e-5),un=clamp(abs(va.z),0.,1.);",
-    "  float d=t*gap,dl=(1.-t)*gap,px=.0022;",
+    "  float d=t*gap,dl=(1.-t)*gap,px=.0046;",
     // mouth cavity: deep and dark, a little warmer toward the lower lip, with soft occlusion at the corners
-    "  vec3 col=mix(vec3(.04,.014,.016),vec3(.135,.048,.052),smoothstep(.3,1.,t));",
+    "  vec3 col=mix(vec3(.035,.02,.018),vec3(.11,.058,.05),smoothstep(.3,1.,t));",
     "  col*=1.-.5*smoothstep(.55,1.,un);",
     "  col*=1.-.55*(1.-smoothstep(0.,.9*uLipH,d));",
     // upper teeth: a short, arched strip hanging from the upper lip, never taller than 45% of the opening
@@ -53,10 +53,15 @@
     "  float lowT=min(gap*.16,uLipH*.5),wide=smoothstep(1.7*uLipH,2.6*uLipH,gap);",
     "  float lo=(1.-smoothstep(lowT-px,lowT+px*2.,dl))*(1.-smoothstep(.3,.7,un))*wide*(1.-uTuck);",
     "  col=mix(col,uTeeth*.40*(.7+.3*smoothstep(0.,1.,dl/max(lowT,1e-4))),lo);",
+    // the interior must look as soft and grainy as the photo around it, not like clean computer graphics
+    "  float nz=fract(sin(dot(floor(gl_FragCoord.xy*.7),vec2(12.9898,78.233)))*43758.5453)-.5;",
+    "  float nz2=fract(sin(dot(floor(gl_FragCoord.xy*.35)+7.,vec2(39.3468,11.135)))*24634.6345)-.5;",
+    "  col*=1.+(.05*nz+.04*nz2)*(.4+.6*up2);",
+    "  col=mix(col,col*vec3(.97,.95,.93)+vec3(.012,.008,.006),.5);",
     // wet inner lip: a reddish mucosal rim where the lips meet the cavity, with a faint highlight on the lower lip
     "  float rim=smoothstep(.22*uLipH,1.1*uLipH,gap)*(1.-smoothstep(.55,.98,un));",
     "  float rU=(1.-smoothstep(0.,.13*uLipH,d)),rL=(1.-smoothstep(0.,.2*uLipH,dl));",
-    "  vec3 mucosa=vec3(.26,.10,.105);",
+    "  vec3 mucosa=vec3(.22,.10,.09);",
     "  col=mix(col,mucosa,rU*rim*.2*(1.-up2*.8));",
     "  col=mix(col,mucosa*1.15,rL*rim*.16);",
     "  float hl=exp(-pow((dl-.11*uLipH)/(.045*uLipH),2.))*rim*(1.-un*un);",

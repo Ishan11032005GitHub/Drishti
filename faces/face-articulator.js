@@ -297,10 +297,10 @@
       c.press = clamp(press); c.tuck = clamp(tuck); c.chin = clamp(chin);
       // expression layer (slow), kept out of the way of speech: smile is reduced while the lips are rounded or pressed
       const calm = 1 - 0.7 * clamp(c.round + 0.6 * c.press);
-      c.smile = clamp(E.smile * (1 - STILL.smile * still) * calm * (1 - 0.5 * c.jaw)); c.cheek = clamp(E.cheek * calm + 0.25 * c.spread);
+      c.smile = clamp(E.smile * (1 - STILL.smile * still) * calm * (1 - 0.5 * c.jaw)); c.cheek = clamp(E.cheek * calm + 0.25 * c.spread + 0.3 * c.jaw + 0.2 * c.round);
       // lopsidedness: a slow drift plus a push while speaking, so the two corners never move in perfect mirror
       c.asym = clamp((0.35 * Math.sin(t / 3100 + phase) + 0.25 * Math.sin(t / 970 + 2 * phase)) * (0.5 + 0.5 * still) + 0.35 * c.round * Math.sin(t / 2100 + phase), -1, 1);
-      c.nasolabial = clamp(0.5 * c.spread + 0.45 * E.smile * calm + 0.25 * c.jaw);
+      c.nasolabial = clamp(0.5 * c.spread + 0.45 * E.smile * calm + 0.4 * c.jaw + 0.15 * c.round);
       const blinkV = Math.max(blink, 0);
       c.blink = blinkV; c.squint = clamp(E.squint * (1 - STILL.squint * still) + 0.1 * c.jaw);
       c.brow = clamp(E.brow * (1 - STILL.brow * still), -1, 1); c.browInner = clamp(E.innerBrow * (1 - STILL.brow * still), -1, 1);
