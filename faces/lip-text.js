@@ -173,6 +173,8 @@
       else if (buf.length > 110) { const k = buf.lastIndexOf(" "); if (k > 0) { al.pushText(buf.slice(0, k)); buf = buf.slice(k); } }
       return buf;
     };
+    /* A new response starts: whatever text the previous one left unmatched is stale and must not shift the next one. */
+    al.newTurn = function () { buf = ""; clauses = []; ci = 0; miss = 0; };
     al.flush = function () { if (buf.trim()) al.pushText(buf); buf = ""; };
     al.pushText = function (text) { const c = phonemize(text); if (c.length) { clauses = clauses.concat(c); if (clauses.length > 400) { const d = clauses.length - 400; clauses.splice(0, d); ci = Math.max(0, ci - d); } } };
 

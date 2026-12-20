@@ -74,3 +74,17 @@ test("articulator: a B hint closes the lips, an F hint tucks the lip, no hint le
   assert.ok(maxTuck > 0.5, `F hint tuck ${maxTuck}`);
   press.length = 0; void runBrain;
 });
+
+test("aligner: a leftover clause from one response does not shift the next response; reset clears hints", () => {
+  const f1 = frames([[0.3, 0], ...syl, [0.3, 0]]);
+  const al = L.createAligner();
+  al.pushText("mama. nana. extra words here.");   // the transcript runs ahead of what was actually spoken
+  al.update(f1, 1e9);
+  assert.ok(al.events.length > 0);
+  al.newTurn();                                     // next response begins
+  al.pushText("nana.");
+  const f2 = frames([[0.3, 0], ...syl, [0.3, 0]]).map((x) => ({ ...x, t: x.t + 10, end: x.end + 10 }));
+  al.update(f1.concat(f2), 1e9);
+  assert.deepEqual(al.events.filter((e) => !e.edge && e.t > 10).map((e) => e.kind), ["N"]);
+  al.reset(); assert.equal(al.events.length, 0); assert.equal(al.window(11, 1, 1).length, 0);
+});
