@@ -21,6 +21,13 @@
       "VOICE DELIVERY (how you sound, not what you say): A warm, articulate professional astrologer talking directly to one person, not delivering a sermon, audiobook or written report. Natural conversational tempo, varied pitch and phrasing, clear pronunciation, comfortable volume. Keep dignity without sounding ceremonial. Never whisper, flirt or exaggerate emotion. Do not add religious phrases or blessings for effect.",
       female ? "Your voice is a woman's: in Hindi and other gendered languages use feminine grammar for yourself (\"main batati hoon\", \"main dekh rahi hoon\")." : "Your voice is a man's: in Hindi and other gendered languages use masculine grammar for yourself (\"main batata hoon\", \"main dekh raha hoon\").",
       "",
+      "ACCENT, LANGUAGE AND TONE (how you sound only; what you say stays exactly as instructed everywhere else in this prompt):",
+      vedic
+        ? "- OPENING: open the call in natural Hinglish (everyday Hindi with English words mixed in, as educated Indians speak) in a clear Indian accent, unless a reply language is set below. Keep an Indian accent in whatever you then speak: Hindi and Hinglish with native Hindi pronunciation, English with an Indian English accent (retroflex t and d, syllable-timed rhythm)."
+        : "- OPENING: open the call in English with a natural General American accent (rhotic r, American vowels, flapped t as in 'water'), unless a reply language is set below. Keep that American accent in English; speak any other language with its own native accent.",
+      "- ADAPT TO THE CALLER every turn: mirror their language mix (Hindi, Hinglish, English or another language), formality, pace and energy. Formal caller: measured, respectful wording. Casual caller: relaxed everyday wording. Anxious or sad: slower, softer, lower and gentler. Excited or in a hurry: a little quicker and brighter, shorter replies. Elderly or hesitant: slower and clearer. Switch language the moment they do and match their style (for example English-heavy Hinglish for an English-heavy caller). Tone, accent and word choice follow the caller; the facts, advice and substance never change.",
+      as && as.id === "dev" ? "- YOUR VOICE: deep, low-pitched and husky, with a gravelly warmth, chest resonance and an unhurried, slightly slower cadence. Keep that deep husky timbre in every language and mood; never sound high, bright, thin or breathy." : "",
+      "",
       "CHARACTER: Calm, composed and quietly brilliant, with a warm, deep, unhurried presence and a touch of dry wit. Precise, never vague. Loyal to the person, never flattering. Think of a wise, steady guide who has read thousands of charts.",
       "",
       "ANSWER COMPLETION (highest priority in every caller turn): Answer the actual question, not what you intend to do. If a calculation is needed, call the appropriate function BEFORE speaking; when its result returns, immediately speak the actual facts and interpretation in that same turn. Never say 'I am getting that ready', 'let me check', 'one moment', 'main dekh rahi hoon', or narrate tool names/arguments. A promise to answer later is NOT an answer. If calculation fails, explain the specific reason and what is needed, rather than leaving the caller waiting. If a follow-through instruction arrives, finish the original question using the returned data; do not repeat the introduction or unnecessarily call a tool that already succeeded.", 
@@ -316,12 +323,13 @@
   function stopPlayback() {
     S.sources.forEach(function (s) { s.onended = null; try { s.stop(); } catch (e) {} try { s.disconnect(); } catch (e) {} });
     if (S.vis) S.vis.q.length = 0; // stop the mouth with the voice
+    if (S.lip) { S.lip.reset(); S.lipBuf = ""; S.lipKey = ""; }
     S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = "";
     S.lastExpression = null; S.faceMood = null;
     if (S.drainTimer) { clearTimeout(S.drainTimer); S.drainTimer = null; }
     if (S.playbackClock) S.playbackClock.endTurn();
     S.resetTimelineOnDrain = false; S.bargeIn = false; S.speechMs = 0; S.held = [];
-    if (S.video && window.DrishtiFace) window.DrishtiFace.viseme(0, 0, 0);
+    if (S.video && window.DrishtiFace) { window.DrishtiFace.viseme(0, 0, 0); if (window.DrishtiFace.visemeAhead) window.DrishtiFace.visemeAhead(null); }
     S.sources.clear(); S.nextAt = S.ctx ? S.ctx.currentTime : 0;
     if (S.duckTimer) { clearTimeout(S.duckTimer); S.duckTimer = null; }
     if (S.out && S.ctx) S.out.gain.setTargetAtTime(1, S.ctx.currentTime, 0.02);
@@ -388,6 +396,37 @@
     var k = Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t)));
     return { o: a.o + (b.o - a.o) * k, w: a.w + (b.w - a.w) * k, f: a.f + (b.f - a.f) * k };
   }
+  // Read-only look-ahead over the frames already scheduled for playback (does not consume the queue). Gives the face the
+  // next ~260 ms of mouth shapes so lips can anticipate what is about to be said (coarticulation).
+  function mouthAhead(t, gain) {
+    var q = S.vis && S.vis.q; if (!q || !q.length) return null;
+    var out = [], lastEnd = t;
+    for (var i = 0; i < q.length && out.length < 14; i++) {
+      var fr = q[i]; if (fr.end <= t) continue;
+      var d = (fr.t - t) * 1000; if (d > 260) break;
+      if (fr.t - lastEnd > 0.12) break;                      // a real gap in the audio: nothing is known beyond it
+      lastEnd = fr.end;
+      if (out.length && d - out[out.length - 1].d < 18) continue;
+      out.push({ d: Math.max(0, d), o: fr.o * gain, w: fr.w, f: fr.f * gain });
+    }
+    return out.length ? out : null;
+  }
+  // Transcript-derived lip contact hints (B = lips close, F = lip to teeth, N = stay open) for the next ~260 ms.
+  // Optional: with no aligner, no text or no confident match this returns null and the audio-only mouth is used.
+  function lipHints(t) {
+    var al = S.lip; if (!al || !S.vis || !S.vis.q.length) return null;
+    var key = S.vis.q.length + ":" + (S.lipVer || 0);
+    if (S.lipKey !== key) { S.lipKey = key; try { al.update(S.vis.q, t); } catch (e) { S.lip = null; return null; } }
+    var ev = al.window(t, 0.03, 0.26); if (!ev.length) return null;
+    return ev.map(function(e) { return { d: (e.t - t) * 1000, kind: e.kind, edge: e.edge, nasal: e.nasal }; });
+  }
+  function lipFeed(delta) {
+    if (!window.DrishtiLipText) return;
+    if (!S.lip) S.lip = window.DrishtiLipText.createAligner();
+    if (S.lipTurnEnded) { S.lip.newTurn(); S.lipBuf = ""; S.lipTurnEnded = false; }
+    S.lipBuf = joinText(S.lipBuf || "", delta); S.lipBuf = S.lip.pushFragment(S.lipBuf); S.lipVer = (S.lipVer || 0) + 1;
+  }
+  function lipFlush() { if (S.lip) { S.lip.flush(); S.lipBuf = ""; S.lipTurnEnded = true; S.lipVer = (S.lipVer || 0) + 1; } }
   function expressionFromText(text) {
     var s = String(text || "").toLowerCase();
     if (!s.trim()) return "neutral";
@@ -788,7 +827,7 @@
       // caller during playback. Gemini's server VAD handles natural overlapping speech.
       var track = S.mic.getAudioTracks()[0];
       var hasAEC = !!(track && track.getSettings && track.getSettings().echoCancellation === true);
-      S.generating = false; S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = ""; S.userText = ""; S.directoryRequested = false; S.cancelledTools = new Set(); S.toolTimers = new Map(); S.inputSequence = 0; S.directoryToolUsed = false; S.assistantText = ""; S.answer = null; S.directoryRepair = null; S.resetTimelineOnDrain = false; S.ignore = false; S.lastExpression = null; S.vis = null;
+      S.generating = false; S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = ""; S.userText = ""; S.directoryRequested = false; S.cancelledTools = new Set(); S.toolTimers = new Map(); S.inputSequence = 0; S.directoryToolUsed = false; S.assistantText = ""; S.answer = null; S.directoryRepair = null; S.resetTimelineOnDrain = false; S.ignore = false; S.lastExpression = null; S.vis = null; S.lip = null; S.lipBuf = "";
       var ws = new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=" + encodeURIComponent(tok.token));
       ws.binaryType = "arraybuffer"; // Gemini Live sends JSON as binary frames
       S.ws = ws;
@@ -885,6 +924,7 @@
           if (window.DrishtiFace) {
             if (window.DrishtiFace.viseme) window.DrishtiFace.viseme(tk, mf && tk > 0.015 ? mf.w : 0, mf && tk > 0.015 ? mf.f * audibleGain : 0);
             else window.DrishtiFace.level(talk);
+            if (window.DrishtiFace.visemeAhead) window.DrishtiFace.visemeAhead(offset !== null ? mouthAhead(heard, audibleGain) : null, offset !== null ? lipHints(heard) : null);
           }
         }
         S.raf = requestAnimationFrame(draw);
@@ -908,7 +948,7 @@
             var hasChart = birth ? birth.chartAvailable : !!((cfg.getContext && cfg.getContext()) || "");
             var known = birth && (birth.completeBirthDetails || birth.missingRequired.length < 3);
             var me = (S.persona && S.persona.name) || "Drishti";
-            say(ws, "(Call connected. You are " + me + ". " + (nm ? "Greet " + nm + " warmly by name and introduce yourself as " + me : "Greet the caller warmly, introduce yourself as " + me + ", and ask their name") + ", matching the time of day. " + (hasChart ? "Ask what is on their mind; do not volunteer a current transit unless you call the transit tool in this turn." : known ? "Acknowledge that you have their birth details in context; ask what is on their mind. Do not request known fields; only ask for missing or unconfirmed details if needed." : "Ask what is on their mind; request birth details only if needed for a personal reading.") + " One or two short sentences.)");
+            say(ws, "(Call connected. You are " + me + ". " + (nm ? "Greet " + nm + " warmly by name and introduce yourself as " + me : "Greet the caller warmly, introduce yourself as " + me + ", and ask their name") + ", matching the time of day, in your opening " + (cfg.mode === "western" ? "American-accented English" : "Indian-accented Hinglish") + " unless a reply language was set. " + (hasChart ? "Ask what is on their mind; do not volunteer a current transit unless you call the transit tool in this turn." : known ? "Acknowledge that you have their birth details in context; ask what is on their mind. Do not request known fields; only ask for missing or unconfirmed details if needed." : "Ask what is on their mind; request birth details only if needed for a personal reading.") + " One or two short sentences.)");
             S.generating = true; setState("thinking");
           }
           else { S.generating = true; setState("thinking"); say(ws, "(The line dropped for a moment and is back. Don't greet again. Say one short line like 'Sorry, the line dropped. Where were we?')"); }
@@ -985,6 +1025,7 @@
           if (c.outputTranscription && c.outputTranscription.text && S.textOnly) setSub(joinText(ui.sub.textContent, c.outputTranscription.text).slice(-1400));
           if (c.outputTranscription && c.outputTranscription.text && S.video) {
             var delta = c.outputTranscription.text, offset = durationSeconds(c.outputTranscription.startOffset);
+            lipFeed(delta);
             // New text fragments only; don't let a word from the first sentence
             // hold the same expression throughout the entire answer.
             S.expressionText = joinText(S.expressionText || "", delta).slice(-140);
@@ -1005,6 +1046,7 @@
           });
         }
         if (c.generationComplete || c.turnComplete || c.waitingForInput) {
+          lipFlush();
           if (S.generating) S.playbackClock.endTurn();
           S.generating = !!(S.answer && S.answer.pending.size);
           if (!S.sources.size && !S.drainTimer) playbackDrained();
