@@ -83,7 +83,7 @@ test('empty chats are not stored in the database and past chats load after a fre
 
 test('chat list is unified across Vedic and Western and opens the right mode',()=>{
   const bridge=fs.readFileSync(path.join(__dirname,'..','mode-bridge.js'),'utf8'),docker=fs.readFileSync(path.join(__dirname,'..','Dockerfile'),'utf8'),sql=fs.readFileSync(path.join(__dirname,'..','migrations','002_philosophy.sql'),'utf8');
-  assert.match(html,/mode-bridge\.js/);assert.match(docker,/birth-parser\.js mode-bridge\.js/);assert.match(sql,/philosophy IN \('vedic','western'\)/);
+  assert.match(html,/mode-bridge\.js/);assert.match(docker,/birth-parser\.js device-vault\.js mode-bridge\.js/);assert.match(sql,/philosophy IN \('vedic','western'\)/);
   assert.match(bridge,/adopt/);assert.match(bridge,/window\.history\.replaceState/);assert.match(app,/DrishtiBridge\.adopt\('jeevanitiAccessToken'/);assert.match(app,/otherSessions/);assert.match(app,/item\.philosophy==='western'/);assert.match(app,/philosophy:'vedic'/);assert.match(app,/pendingOpen/);assert.match(app,/method:'DELETE'/);
 });
 test('video call astrologers introduce themselves by their own name, with their own gender',()=>{const lv=require('fs').readFileSync(require('path').join(__dirname,'..','live-voice.js'),'utf8');assert.doesNotMatch(lv,/Call connected\. You are Drishti\./);assert.match(lv,/introduce yourself as " \+ me/);assert.match(lv,/never say Drishti, Drishti AI/);assert.match(lv,/as\.gender !== "male"/)});
