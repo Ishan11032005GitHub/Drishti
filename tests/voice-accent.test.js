@@ -33,3 +33,11 @@ test('token minting accepts Algenib and locks it into the session', async () => 
     assert.equal(body.bidiGenerateContentSetup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, 'Algenib');
   } finally { global.fetch = realFetch; }
 });
+
+test('gendered Hindi future forms: Dev masculine, Gauri feminine', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'live-voice.js'), 'utf8');
+  assert.match(src, /main karunga/);
+  assert.match(src, /main karungi/);
+  assert.match(src, /Never use the masculine \\"karunga\\"/);
+  assert.match(src, /Never use the feminine \\"karungi\\"/);
+});
