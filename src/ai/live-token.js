@@ -3,8 +3,8 @@
 // The permanent API key never leaves the server.
 const MODEL = process.env.GEMINI_LIVE_MODEL || 'gemini-4-live';
 const VOICE = 'Gacrux'; // default voice: calm, mature female (devotional, not breathy)
-// Same 8 Gemini voices as VOX. The chosen one is locked into the token (as VOX does), so the call can't drift to another voice.
-const VOICES = { Charon: 'male', Algieba: 'male', Puck: 'male', Fenrir: 'male', Sulafat: 'female', Aoede: 'female', Kore: 'female', Leda: 'female', Gacrux: 'female' };
+// Gemini voices (Algenib is the gravelly male voice used for Acharya Dev). Same set as VOX plus Algenib. The chosen one is locked into the token (as VOX does), so the call can't drift to another voice.
+const VOICES = { Algenib: 'male', Charon: 'male', Algieba: 'male', Puck: 'male', Fenrir: 'male', Sulafat: 'female', Aoede: 'female', Kore: 'female', Leda: 'female', Gacrux: 'female' };
 const hits = new Map();
 const LIVE_TOOL_NAMES = new Set(['get_birth_context','save_spoken_birth_details','get_natal_chart','analyze_event','get_jyotish_sources','get_transits','get_transit_timeline','get_dasha','show_astrologers','set_reply_language']);
 // Copy just the per-call context and our known function declarations. Never
