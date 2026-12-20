@@ -41,12 +41,26 @@
     "  float k=clamp(d/max(tooth,1e-4),0.,1.);",
     "  vec3 teeth=uTeeth*(.74+.26*smoothstep(0.,.25,k))*(1.-.22*smoothstep(.6,1.,k));",
     "  teeth*=1.-.42*smoothstep(.2,.85,un);",
-    "  teeth*=.96+.06*sin(va.z*22.);",                                              // faint gaps between teeth
-    "  col=mix(col,teeth,up*(1.-.2*smoothstep(0.,.14*uLipH,d)));",
+    // individual teeth: narrow shaded seams that fade toward the corners, a scalloped biting edge, gum showing at the root
+    "  float seam=1.-smoothstep(.0,.07,abs(fract(va.z*5.5+.5)-.5))*1.;",
+    "  teeth*=1.-.05*seam*(1.-smoothstep(.45,.9,un));",
+    "  float scal=1.-.022*pow(abs(sin(va.z*17.3)),.7);",
+    "  float up2=(1.-smoothstep(tooth*scal-px*.8,tooth*scal+px*1.1,d))*hz*vis;",
+    "  float big=smoothstep(.45*uLipH,1.3*uLipH,gap);",
+    "  teeth=mix(teeth,vec3(.62,.30,.30),(1.-smoothstep(0.,.2,k))*.22*big);",
+    "  col=mix(col,teeth,up2*(1.-.2*smoothstep(0.,.14*uLipH,d)));",
     // lower teeth: only when the mouth is open wide, dimmer, and hidden when the lip tucks up
     "  float lowT=min(gap*.16,uLipH*.5),wide=smoothstep(1.7*uLipH,2.6*uLipH,gap);",
     "  float lo=(1.-smoothstep(lowT-px,lowT+px*2.,dl))*(1.-smoothstep(.3,.7,un))*wide*(1.-uTuck);",
     "  col=mix(col,uTeeth*.40*(.7+.3*smoothstep(0.,1.,dl/max(lowT,1e-4))),lo);",
+    // wet inner lip: a reddish mucosal rim where the lips meet the cavity, with a faint highlight on the lower lip
+    "  float rim=smoothstep(.22*uLipH,1.1*uLipH,gap)*(1.-smoothstep(.55,.98,un));",
+    "  float rU=(1.-smoothstep(0.,.13*uLipH,d)),rL=(1.-smoothstep(0.,.2*uLipH,dl));",
+    "  vec3 mucosa=vec3(.26,.10,.105);",
+    "  col=mix(col,mucosa,rU*rim*.2*(1.-up2*.8));",
+    "  col=mix(col,mucosa*1.15,rL*rim*.16);",
+    "  float hl=exp(-pow((dl-.11*uLipH)/(.045*uLipH),2.))*rim*(1.-un*un);",
+    "  col+=vec3(.07,.05,.045)*hl;",
     // tongue: low and soft, only for a wide open mouth
     "  float tg=smoothstep(.55,.95,t)*smoothstep(1.1*uLipH,2.2*uLipH,gap)*(1.-smoothstep(.1,.65,un))*(1.-up)*(1.-lo);",
     "  col=mix(col,vec3(.46,.17,.20)*(.8+.2*t),tg*.8);",
