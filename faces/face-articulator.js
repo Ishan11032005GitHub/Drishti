@@ -115,7 +115,7 @@
     let gx = 0, gy = 0, tgx = 0, tgy = 0, nextGaze = 1800;
     let started = false;
     let still = 0;                                      // 0 idle .. 1 speaking: while talking only the mouth region moves
-    const STILL = { head: 0.45, brow: 0.5, gaze: 0.6, squint: 0.5, smile: 0.4 };
+    const STILL = { head: 0.45, brow: 0.15, gaze: 0.45, squint: 0.15, smile: 0.1 };
 
     brain.mood = function (m) {
       const t = brain.clock();
@@ -139,7 +139,7 @@
     function behaviour(t, dtMs, openNow) {
       const dt = Math.min(0.1, dtMs / 1000);
       if (mood === "thinking") { T.smile = 0.06; T.brow = -0.12; T.tilt = 0.035; }
-      else if (mood === "speaking") { T.smile = t < greetUntil ? 0.40 : 0.10; T.brow = 0; T.tilt = 0.01 * Math.sin(t / 1900 + phase); }
+      else if (mood === "speaking") { T.smile = t < greetUntil ? 0.45 : 0.16 + 0.1 * Math.sin(t / 3700 + phase); T.brow = 0.12 * Math.sin(t / 2300 + 2 * phase); T.tilt = 0.012 * Math.sin(t / 1900 + phase); }
       else { T.smile = t < smileUntil ? 0.30 : 0.12; T.brow = 0.12; T.tilt = -0.02 + 0.012 * Math.sin(t / 2600 + phase); }
       if (mood === "speaking") {
         if (emotion === "concerned") { T.smile = 0.04; T.brow = -0.38; T.tilt = 0.025; }
@@ -160,11 +160,11 @@
       // emphasis: a jump in voice raises the brows and nods slightly
       avg += (openNow - avg) * Math.min(1, dt * 2.5);
       if (mood === "speaking" && emotion !== "concerned" && emotion !== "serious" && openNow > 0.35 && openNow > avg * 1.7 && t > browCool) {
-        browKick = 0.28; browCool = t + 1400 + rand() * 700; if (rand() < 0.7) kickNod(t, 0.0055);
+        browKick = 0.45; browCool = t + 1400 + rand() * 700; if (rand() < 0.7) kickNod(t, 0.0055);
       }
       browKick = Math.max(0, browKick - dt * 2.4);
       if (mood === "listening" && t > nextNod) { kickNod(t, 0.003); nextNod = t + 4200 + rand() * 4200; }
-      if (mood === "listening" && t > nextLook) { browKick = 0.28; nextLook = t + 5000 + rand() * 6000; }
+      if (mood === "listening" && t > nextLook) { browKick = 0.45; nextLook = t + 5000 + rand() * 6000; }
       E.smile += (T.smile - E.smile) * (1 - Math.exp(-dt * (mood === "speaking" ? 7 : 3)));
       E.brow += (clamp(T.brow + browKick * 0.65, -1, 1) - E.brow) * Math.min(1, dt * 9);
       E.tilt += (T.tilt - E.tilt) * Math.min(1, dt * 1.6);
