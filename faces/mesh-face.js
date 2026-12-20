@@ -64,7 +64,7 @@
 
     // ---- jaw: the lower face rotates down; the cheeks beside the corners are dragged about half as far ----
     if (c.jaw > 0 || c.press > 0) {
-      const hs = bump((u / (1.8 * a.jw)) * (u / (1.8 * a.jw)));
+      const hs = bump((u / (0.92 * a.jw)) * (u / (0.92 * a.jw)));   // support ends before the ear
       if (hs > 0) {
         let vs;
         const a0 = 0.5 + 0.45 * mS;
@@ -109,6 +109,7 @@
 
     // ---- smile: corners lift, cheeks raise, nasolabial skin pulls toward the corner ----
     if (c.smile > 0 || c.cheek > 0 || c.nasolabial > 0 || c.spread > 0 || c.asym !== 0) {
+      const boneFade = sstep(a.noseY - 0.5 * (ly - a.noseY), a.noseY + 0.25 * (ly - a.noseY), y);   // cheekbones and temples stay put
       const kc = (u - sg * W) / (1.05 * W), kv = (v + 0.3 * lipH) / (3.0 * lipH);
       const corner = bump(kc * kc + kv * kv);
       dy -= (c.smile * 0.62 * lipH + c.spread * 0.12 * lipH) * corner;
@@ -116,13 +117,13 @@
       dy -= c.asym * sg * 0.16 * lipH * corner;                  // natural left/right difference in the corners
       const chx = (u - sg * 2.0 * W) / (2.1 * W), chy = (y - a.cheekY) / a.cheekR;
       const cheek = bump(chx * chx + chy * chy);
-      dy -= (c.cheek * 0.9 * lipH) * cheek;
-      dx -= sg * (c.cheek * 0.18 * W) * cheek;
+      dy -= (c.cheek * 0.55 * lipH) * cheek * boneFade;
+      dx -= sg * (c.cheek * 0.12 * W) * cheek * boneFade;
       const ny = (ly - a.noseY);
       const nlx = (u - sg * 1.05 * W) / (0.95 * W), nly = (v + 0.55 * ny) / (0.62 * ny);
       const nl = bump(nlx * nlx + nly * nly);
       const nlAmt = c.nasolabial;
-      dx += sg * nlAmt * 0.11 * W * nl; dy += nlAmt * 0.20 * lipH * nl;
+      dx += sg * nlAmt * 0.11 * W * nl * boneFade; dy += nlAmt * 0.20 * lipH * nl * boneFade;
     }
 
     // ---- chin: boss rises when the lower lip presses or purses; follows the jaw otherwise ----
