@@ -11,10 +11,11 @@
     const out={open:''};
     try{
       const hash=String(location.hash||'').replace(/^#/,'');
-      if(!hash||!/(^|&)(t|open|from)=/.test(hash))return out;
+      if(!hash||!/(^|&)(t|open|from|dk)=/.test(hash))return out;
       const params=new URLSearchParams(hash),token=params.get('t'),email=params.get('e');
       if(token&&/^[\w.-]+$/.test(token)){sessionStorage.setItem(tokenKey,token);if(email)sessionStorage.setItem(emailKey,email)}
       const from=params.get('from');if(from==='vedic'||from==='western')document.documentElement.dataset.modeFrom=from;
+      const dk=params.get('dk');if(dk&&root.DrishtiVault)out.keyChanged=root.DrishtiVault.adopt(dk);
       const open=params.get('open');if(open&&/^[0-9a-f-]{36}$/i.test(open))out.open=open;
       window.history.replaceState(null,'',location.pathname+location.search);
     }catch{}
@@ -25,6 +26,7 @@
     params.set('from',philosophy==='western'?'vedic':'western');
     if(auth&&auth.token){params.set('t',auth.token);if(auth.email)params.set('e',auth.email)}
     if(id)params.set('open',id);
+    if(root.DrishtiVault&&root.DrishtiVault.ready)params.set('dk',root.DrishtiVault.key());
     const text=params.toString();return text?`${base.origin}${base.pathname}${base.search}#${text}`:base.href;
   }
   function wireTabs(getAuth){
