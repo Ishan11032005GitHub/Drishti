@@ -20,7 +20,7 @@
   /* Every control is dimensionless; the controller (face-articulator.js) keeps them inside these ranges. */
   const CONTROL_RANGES = {
     jaw: [0, 1], upRaise: [0, 1], lowDown: [0, 1], spread: [0, 1], round: [0, 1], press: [0, 1], tuck: [0, 1],
-    smile: [0, 1], cheek: [0, 1], nasolabial: [0, 1], chin: [0, 1],
+    smile: [0, 1], asym: [-1, 1], cheek: [0, 1], nasolabial: [0, 1], chin: [0, 1],
     blink: [0, 1], squint: [0, 1], brow: [-1, 1], browInner: [-1, 1], gazeX: [-1, 1], gazeY: [-1, 1],
     headRot: [-0.05, 0.05], headX: [-0.01, 0.01], headY: [-0.01, 0.01], headScale: [-0.02, 0.02]
   };
@@ -100,19 +100,20 @@
       const gv = v < 0 ? v / (0.9 * (ly - a.noseY)) : v / (0.085 + 0.4 * lipH);
       const g = bump((u / (2.15 * W)) * (u / (2.15 * W)) + gv * gv);
       if (g > 0) {
-        dx += u * (0.27 * c.spread - 0.32 * c.round) * g;
+        dx += u * (0.27 * c.spread - 0.38 * c.round) * g;
         // lips thin when stretched or pressed and thicken when pursed (zero on the lip line, so the seam stays flat)
         const gl = bump((u / (1.25 * W)) * (u / (1.25 * W)) + (v / (1.7 * lipH)) * (v / (1.7 * lipH)));
-        dy += v * (0.18 * c.round - 0.12 * c.spread - 0.10 * c.press) * gl;
+        dy += v * (0.24 * c.round - 0.12 * c.spread - 0.10 * c.press) * gl;
       }
     }
 
     // ---- smile: corners lift, cheeks raise, nasolabial skin pulls toward the corner ----
-    if (c.smile > 0 || c.cheek > 0 || c.nasolabial > 0 || c.spread > 0) {
+    if (c.smile > 0 || c.cheek > 0 || c.nasolabial > 0 || c.spread > 0 || c.asym !== 0) {
       const kc = (u - sg * W) / (1.05 * W), kv = (v + 0.3 * lipH) / (3.0 * lipH);
       const corner = bump(kc * kc + kv * kv);
       dy -= (c.smile * 0.62 * lipH + c.spread * 0.12 * lipH) * corner;
       dx += sg * c.smile * 0.10 * W * corner;
+      dy -= c.asym * sg * 0.16 * lipH * corner;                  // natural left/right difference in the corners
       const chx = (u - sg * 2.0 * W) / (2.1 * W), chy = (y - a.cheekY) / a.cheekR;
       const cheek = bump(chx * chx + chy * chy);
       dy -= (c.cheek * 0.9 * lipH) * cheek;
