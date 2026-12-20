@@ -6,7 +6,7 @@
 
   // Two Jeevan Niti AI astrologers: one man, one woman.
   var PERSONAS = [
-    { id: "dev", name: "Acharya Dev", voice: "Charon", gender: "male", tag: "Calm & wise", persona: "experienced senior Acharya: thoughtful, precise and reassuring; speaks like a skilled conversational consultant, not a priest delivering a sermon",
+    { id: "dev", name: "Acharya Dev", voice: "Algenib", gender: "male", tag: "Calm & wise", persona: "experienced senior Acharya: thoughtful, precise and reassuring; speaks like a skilled conversational consultant, not a priest delivering a sermon",
       face: { skin: "#c68b5e", shade: "#a8714a", hair: "#d9d4cc", style: "bald", cloth: "#f3e6c8", cloth2: "#c9822b", iris: "#3b2414", extras: ["tilak", "beard-grey", "rudraksha"] } },
     { id: "gauri", name: "Gauri", voice: "Gacrux", gender: "female", tag: "Devoted & clear", persona: "warm and composed astrologer: speaks clearly, conversationally and with kind but direct observations; varies pace and tone to fit the caller",
       face: { skin: "#b5784d", shade: "#97603b", hair: "#140d0a", style: "bun", cloth: "#c0392b", cloth2: "#f0d28c", iris: "#24160e", extras: ["bindi", "studs"] } }
