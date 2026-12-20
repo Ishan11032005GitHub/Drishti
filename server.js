@@ -260,7 +260,12 @@ function readJson(req) {
     req.on("error", reject);
   });
 }
+let deviceVault = null;
 async function handleApi(req, res, url) {
+  if (url.pathname.startsWith("/api/vault/")) {
+    deviceVault = deviceVault || require("./src/platform/device-vault").createDeviceVault({ db, readJson, json });
+    return deviceVault(req, res, url);
+  }
   if (req.method === "GET" && url.pathname === "/api/jeevaniti/recommend") {
     try { const result = await require("./src/ai/jeevaniti-catalog").recommend({ topic: String(url.searchParams.get("topic") || "").slice(0, 200), kind: "astrologer", limit: 2 }); return json(res, 200, { ok: true, astrologers: result.astrologers, source: result.source, astrologersPage: result.astrologersPage }); }
     catch { return json(res, 502, { ok: false, error: "List unavailable." }); }
