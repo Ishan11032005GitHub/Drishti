@@ -83,7 +83,9 @@ function compact(value,max=60000,question=''){
   return JSON.stringify(context);
 }
 const wait=milliseconds=>new Promise(resolve=>setTimeout(resolve,milliseconds));
-async function fetchWithRetry(url,options,attempts=3){let response;for(let attempt=0;attempt<attempts;attempt++){response=await fetch(url,options);const transient=response.status===429||response.status>=500;if(!transient||attempt===attempts-1)return response;await wait(300*(attempt+1))}return response}
+// 429 = per-minute quota: Google says how long to wait ("retryDelay"); wait that (up to 16 s) instead of giving up.
+async function retryDelayMs(response){try{const body=await response.clone().json();const info=(body.error?.details||[]).find(d=>String(d['@type']||'').includes('RetryInfo'));const sec=parseFloat(String(info?.retryDelay||'').replace(/s$/,''))||parseFloat((/retry in ([\d.]+)s/i.exec(body.error?.message||'')||[])[1]);return Number.isFinite(sec)?Math.ceil(sec*1000)+500:0}catch{return 0}}
+async function fetchWithRetry(url,options,attempts=3){let response;for(let attempt=0;attempt<attempts;attempt++){response=await fetch(url,options);const transient=response.status===429||response.status>=500;if(!transient||attempt===attempts-1)return response;let delay=300*(attempt+1);if(response.status===429){const told=await retryDelayMs(response);if(told>16000)return response;if(told)delay=told}await wait(delay)}return response}
 function conversationContents(payload,groundingIssues=[]){const history=(payload.history||[]).slice(-20).filter(turn=>turn?.content).map(turn=>({role:turn.role==='assistant'?'model':'user',parts:[{text:fineDasha.stripFineDashaLine(turn.content)}]})),context={...payload,history:undefined,message:undefined},current={role:'user',parts:[{text:`Continue the same consultation. Current message: ${payload.message}\n\nVerified consultation context JSON:\n${compact(context,60000,payload.message)}`}]} ;if(groundingIssues.length)current.parts[0].text+=`\n\nGrounding validation rejected the previous draft for these specific claims: ${groundingIssues.join('; ')}. Regenerate the answer using only the supplied calculation fields. Remove unsupported claims, state limitations, and preserve the user's actual question.`;return[...history,current]}
 const NAKSHATRA_TIMELINE_INSTRUCTIONS='When timeline.includeNakshatra is true, use only its calculated nakshatra-ingress events for Nakshatra dates. Preserve the reported direction and from/to Nakshatra names; do not infer an ingress from a sign position or memory.';
 async function requestPlan(config,payload,controller,model,groundingIssues=[]){
@@ -159,7 +161,9 @@ async function createSemanticConsultation(config,payload){
   }
   let issues=[...verifyAnswer(parsed.answer,payload),...personalizationIssues(parsed.answer,payload)];
   if(issues.length){
-    try{if(left()<6000)throw new Error('No time left to regenerate');parsed=await attempt(config,payload,usedModel,issues,left());issues=[...verifyAnswer(parsed.answer,payload),...personalizationIssues(parsed.answer,payload)]}
+    try{if(left()<6000)throw new Error('No time left to regenerate');let regen=null,regenError=null;
+      for(const model of [usedModel,...models.filter(item=>item!==usedModel)]){if(left()<6000)break;try{regen=await attempt(config,payload,model,issues,left());break}catch(error){regenError=error}}
+      if(!regen)throw regenError||new Error('No time left to regenerate');parsed=regen;issues=[...verifyAnswer(parsed.answer,payload),...personalizationIssues(parsed.answer,payload)]}
     catch(error){console.error('Regeneration failed after grounding validation',error.message);parsed.answer=withConsultInvite(buildVerifiedAnswer(payload,issues),payload);parsed.confidence='low';parsed.safetyNotes=[...(parsed.safetyNotes||[]),'A draft contained chart claims that could not be verified; this response uses only the supplied calculation data.'];return parsed}
   }
   if(issues.length){parsed.answer=withConsultInvite(buildVerifiedAnswer(payload,issues),payload);parsed.confidence='low';parsed.safetyNotes=[...(parsed.safetyNotes||[]),'Some chart-specific claims could not be validated against the calculation output.']}
