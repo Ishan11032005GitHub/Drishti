@@ -407,4 +407,14 @@ function buildVerifiedAnswer(payload,issues){
   return`Let me stay close to what your chart actually shows here. ${facts} ${transit} If you tell me which part matters most to you, I'll go deeper on that.`;
 }
 
-module.exports={verifyAnswer,buildVerifiedAnswer};
+// Keep the astrologer's own answer, dropping only the sentences whose planet claims do not match the calculation.
+function pruneAnswer(answer,payload){
+  const paragraphs=String(answer||'').split(/\n{2,}/),out=[];let kept=0,dropped=0,total=0,keptChars=0;
+  for(const para of paragraphs){
+    const sentences=splitSentences(para),good=[];
+    for(const sentence of sentences){total+=sentence.length;const local=[];checkPlanetClaims(sentence,payload,local);if(local.length)dropped++;else{good.push(sentence.trim());kept++;keptChars+=sentence.length}}
+    if(good.length)out.push(good.join(' '));
+  }
+  return{text:out.join('\n\n'),kept,dropped,ratio:total?keptChars/total:0};
+}
+module.exports={verifyAnswer,buildVerifiedAnswer,pruneAnswer};
