@@ -54,3 +54,8 @@ test('no booking cards under a plain greeting',async()=>{
 test('greetings get no cards even when the model asks a clarifying question',async()=>{
   for(const m of ['Hi','hello there','Namaste ji','Thank you!','good morning']){const g=await eng._withAstrologerSuggestions(plan('Namaste! What is on your mind?','general',{needsClarification:true}),{message:m});assert.equal(g.answer,'Namaste! What is on your mind?',m)}
 });
+test('feelings are not topics: stress about a job reads as career, not health',async()=>{
+  const t=[['Hi','Hello!'],["I'm stressed. I lost my job last month.",'I am sorry.'],['Rohit, 5 June 1990, 10:30 am, Lucknow','Your Kundli is ready.'],['When will I get a new job? Bank interview next week.','Good step.'],['Thanks','Welcome.']].flatMap(([u,a])=>[{role:'user',content:u},{role:'assistant',content:a}]);
+  const r=await eng._withAstrologerSuggestions(plan('Wait a few months.','finance'),{message:'My wife is worried about money. Should we delay buying a house?',history:t,chart:{ascendant:{sign:'Leo'}}});
+  assert.match(r.answer,/Since we've talked about your career and money/);
+});
