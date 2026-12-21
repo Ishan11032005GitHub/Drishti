@@ -35,3 +35,7 @@ test('direct requests get an explicit named human recommendation',async()=>{
   const p=await eng._withAstrologerSuggestions(plan('Yes, Jeevan Niti has human astrologers.','general'),{message:'Recommend a human astrologer'});
   assert.match(p.answer,/\*\*My human-astrologer recommendation:\*\* \[[^\]]+\]\(https:\/\/jeevaniti\.invalid\/pages\/astrologer-/);
 });
+test('no booking cards under a plain greeting',async()=>{
+  const g=await eng._withAstrologerSuggestions(plan('Namaste! Good to meet you.','general'),{message:'Hi'});
+  assert.equal(g.answer,'Namaste! Good to meet you.');
+});
