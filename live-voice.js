@@ -611,6 +611,8 @@
     session.generating = true; setState("thinking");
     say(session.ws, "(You have not yet named the human astrologers the caller requested. Briefly recommend these actual directory names and mention the links on screen: " + repair.names.join(", ") + ". Use the caller's language. Do not ask for birth details.)");
   }
+  // Phones play the voice through a loudspeaker right next to the mic.
+  function onPhone() { try { return !!((navigator.userAgentData && navigator.userAgentData.mobile) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "")); } catch (e) { return false; } }
   function playbackDrained() {
     if (!S.sources.size) {
       S.drainTimer = null;
@@ -753,7 +755,7 @@
       tools: [{ functionDeclarations: TOOLS[0].functionDeclarations.filter(function (f) { return f.name === "set_reply_language" || f.name === "show_astrologers" || (cfg.tools && cfg.tools[f.name]); }) }],
       inputAudioTranscription: {},
       outputAudioTranscription: {},
-      realtimeInputConfig: { automaticActivityDetection: { startOfSpeechSensitivity: "START_SENSITIVITY_HIGH", endOfSpeechSensitivity: "END_SENSITIVITY_LOW", prefixPaddingMs: 360, silenceDurationMs: 650 }, activityHandling: "START_OF_ACTIVITY_INTERRUPTS" },
+      realtimeInputConfig: { automaticActivityDetection: { startOfSpeechSensitivity: onPhone() ? "START_SENSITIVITY_LOW" : "START_SENSITIVITY_HIGH", endOfSpeechSensitivity: "END_SENSITIVITY_LOW", prefixPaddingMs: 360, silenceDurationMs: 650 }, activityHandling: "START_OF_ACTIVITY_INTERRUPTS" },
     };
     // Gemini 4 Live does not support enableAffectiveDialog (2.5-only).
     if (/gemini-2\.5/.test(token.model)) setup.enableAffectiveDialog = true;
@@ -832,7 +834,7 @@
       var hasAEC = !!(track && track.getSettings && track.getSettings().echoCancellation === true);
       // On a phone the loudspeaker sits next to the mic: echo of the astrologer's own "Namaste" can sound like the caller
       // interrupting, which cuts the voice off. Phones always get the echo gate; computers keep full duplex with AEC.
-      var phoneSpeaker = !!((navigator.userAgentData && navigator.userAgentData.mobile) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || ""));
+      var phoneSpeaker = onPhone();
       S.generating = false; S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = ""; S.userText = ""; S.directoryRequested = false; S.cancelledTools = new Set(); S.toolTimers = new Map(); S.inputSequence = 0; S.directoryToolUsed = false; S.assistantText = ""; S.answer = null; S.directoryRepair = null; S.resetTimelineOnDrain = false; S.ignore = false; S.lastExpression = null; S.vis = null; S.lip = null; S.lipBuf = "";
       var ws = new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=" + encodeURIComponent(tok.token));
       ws.binaryType = "arraybuffer"; // Gemini Live sends JSON as binary frames
@@ -846,8 +848,11 @@
         if (!sameConversation(session)) { end(); return; }
         // A scheduled source is not necessarily audible yet. Do not gate a caller
         // during initial buffering, inter-chunk gaps, or after the final sample.
-        var playing = audioOffsetAt(heardClock(ctx), S.audioTimeline) !== null;
-        var cleaned = gate.process(samples, ctx.sampleRate, playing && !hasAEC);
+        var audible = audioOffsetAt(heardClock(ctx), S.audioTimeline) !== null;
+        if (audible) S.lastAudible = Date.now();
+        // On a phone the whole reply counts as playing: gaps between audio chunks and the room's echo tail too.
+        var playing = audible || (phoneSpeaker && (S.generating || Date.now() - (S.lastAudible || 0) < 700));
+        var cleaned = gate.process(samples, ctx.sampleRate, playing && (!hasAEC || phoneSpeaker));
         var pcm = resample(cleaned);
         if (!pcm.length) return;
         if (S.muted) { pcm.fill(0); S.speechMs = 0; S.held = []; S.bargeIn = false; }
@@ -855,12 +860,12 @@
           S.analyser.getByteTimeDomainData(speakerData);
           var speakerSq = 0;
           for (var j = 0; j < speakerData.length; j++) { var v = (speakerData[j] - 128) / 128; speakerSq += v*v; }
-          var residualThreshold = Math.min(phoneSpeaker ? 0.05 : 0.032, Math.sqrt(speakerSq / speakerData.length) * (phoneSpeaker ? 0.3 : 0.13));
-          var strong = gate.rms > Math.max(Math.min(gate.floor, 0.012) * 2.2, phoneSpeaker ? 0.015 : 0.008, residualThreshold);
+          var residualThreshold = Math.min(phoneSpeaker ? 0.06 : 0.032, Math.sqrt(speakerSq / speakerData.length) * (phoneSpeaker ? 0.45 : 0.13));
+          var strong = gate.rms > Math.max(Math.min(gate.floor, 0.012) * 2.2, phoneSpeaker ? 0.02 : 0.008, residualThreshold);
           var chunkMs = samples.length / ctx.sampleRate * 1000;
           S.speechMs = strong ? S.speechMs + chunkMs : Math.max(0, S.speechMs - chunkMs);
-          S.held.push(pcm); if (S.held.length > Math.ceil(260 / chunkMs)) S.held.shift();
-          if (S.speechMs >= (phoneSpeaker ? 160 : 64)) { // on phones, ~0.16 s of real speech over the voice, not an echo blip
+          S.held.push(pcm); if (S.held.length > Math.ceil(320 / chunkMs)) S.held.shift();
+          if (S.speechMs >= (phoneSpeaker ? 240 : 64)) { // on phones, ~0.16 s of real speech over the voice, not an echo blip
             S.bargeIn = true; S.lastActivity = Date.now(); S.nudges = 0; S.directoryRepair = null; if (S.answer && S.answer.endedAt !== null) cancelAnswer(S);
             // Let actual speech interrupt immediately, while the server detects it
             // and sends interrupted. Duck rather than discard until confirmed.

@@ -428,3 +428,13 @@ test('on a phone speaker, the astrologer\'s own echo does not cut the voice off;
     assert.ok(micPackets(ws).slice(before).some(voiced),'clear caller speech still barges in');
   }finally{h.live.end()}
 });
+test('on a phone speaker, the echo tail in the gap between audio chunks of the same reply does not reach Gemini',async()=>{
+  const h=createHarness({worklet:true,aec:true,userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) Mobile/15E148'});try{
+    const ws=await openCall(h,false);output(ws,audioChunk(1));h.advance(1300); // first chunk finished, reply still generating
+    let before=micPackets(ws).length;sendMic(h,.012,8);
+    assert.ok(micPackets(ws).slice(before).every(p=>!voiced(p)),'echo between chunks must be gated');
+    ws.binary({serverContent:{turnComplete:true}});h.advance(900);
+    before=micPackets(ws).length;sendMic(h,.03,3);
+    assert.ok(micPackets(ws).slice(before).some(voiced),'after the reply the caller is heard normally');
+  }finally{h.live.end()}
+});
