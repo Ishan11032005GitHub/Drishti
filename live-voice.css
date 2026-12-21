@@ -124,7 +124,8 @@ html[data-theme="dark"] .vc-x{background:#2d2036;border-color:#4d3c53;color:#fff
 .lv-is-video .lv-video::before{display:none}
 .lv-is-video[data-state=speaking] .lv-video{box-shadow:0 18px 44px rgba(0,0,0,.45);outline-color:#3ecf7a} /* active-speaker outline, like Meet/Zoom */
 .lv-is-video .avp{animation:none}
-.lv-is-video .avp-canvas,.lv-is-video .avp img{filter:contrast(1.04) saturate(1.05) blur(.25px);animation:vcExposure 11s ease-in-out infinite;will-change:transform}
+.lv-is-video .avp-canvas,.lv-is-video .avp img{filter:contrast(1.04) saturate(1.05) blur(.25px);animation:vcExposure 11s ease-in-out infinite,vcBody 9.3s ease-in-out infinite;will-change:transform}
+@keyframes vcBody{0%,100%{transform:scale(1.03) translate(0,0) rotate(0)}22%{transform:scale(1.03) translate(-3px,1px) rotate(-.35deg)}48%{transform:scale(1.03) translate(2px,-2px) rotate(.25deg)}71%{transform:scale(1.03) translate(4px,1px) rotate(.4deg)}88%{transform:scale(1.03) translate(-1px,2px) rotate(-.15deg)}} /* a person shifting slightly in the chair */
 @keyframes vcExposure{0%,100%{filter:contrast(1.04) saturate(1.05) brightness(1) blur(.25px)}45%{filter:contrast(1.05) saturate(1.04) brightness(1.025) blur(.25px)}70%{filter:contrast(1.03) saturate(1.06) brightness(.99) blur(.25px)}}
 .lv-is-video .avp::before{content:"";position:absolute;inset:-50%;z-index:2;pointer-events:none;opacity:.10;mix-blend-mode:overlay;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");

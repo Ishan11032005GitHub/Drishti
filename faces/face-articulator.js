@@ -29,7 +29,7 @@
     tuck:    { w: 40, vmax: 8.0, amax: 340, lead: 40 },
     chin:    { w: 22, vmax: 4.5, amax: 140, lead: 40 }
   };
-  const LIMITS = { jaw: 0.92, upRaise: 0.9, lowDown: 0.9, spread: 0.85, round: 0.9, press: 1, tuck: 1, chin: 1 };
+  const LIMITS = { jaw: 1, upRaise: 1, lowDown: 1, spread: 0.95, round: 0.95, press: 1, tuck: 1, chin: 1 };
 
   class Follower {
     constructor(p) { this.p = p; this.pos = 0; this.vel = 0; }
@@ -114,8 +114,9 @@
     let blinkStart = 0, nextBlink = 1500 + rand() * 2500, doubleBlink = false, blinkDur = 190, blink = 0;
     let gx = 0, gy = 0, tgx = 0, tgy = 0, nextGaze = 1800;
     let started = false;
-    let still = 0;                                      // 0 idle .. 1 speaking: while talking only the mouth region moves
-    const STILL = { head: 0.45, brow: 0.15, gaze: 0.45, squint: 0.15, smile: 0.1 };
+    let still = 0;                                      // 0 idle .. 1 speaking: a real speaker moves head, brows and eyes MORE while talking
+    const STILL = { head: -0.9, brow: -0.8, gaze: -0.2, squint: -0.3, smile: 0.1 };
+    let gazeAwayUntil = 0, phraseSmileUntil = 0, wasSilentAt = 0, prosody = 0;
 
     brain.mood = function (m) {
       const t = brain.clock();
@@ -153,25 +154,35 @@
       else if (mood === "speaking" && emotion === "serious") { inner = -0.25; cheek = 0; squint = 0.18; }
       else if (mood === "speaking" && emotion === "curious") { inner = 0.35; squint = 0; }
       else if (mood === "thinking") { inner = -0.12; squint = 0.12; }
-      E.innerBrow += (inner - E.innerBrow) * (1 - Math.exp(-dt * 5));
+      E.innerBrow += (inner + (mood === "speaking" ? 0.35 * Math.max(0, -prosody) + 0.25 * Math.sin(t / 1300 + phase) : 0) - E.innerBrow) * (1 - Math.exp(-dt * 5));
       E.cheek += (cheek - E.cheek) * (1 - Math.exp(-dt * 4));
-      E.squint += (squint - E.squint) * (1 - Math.exp(-dt * 5));
+      E.squint += (squint + (mood === "speaking" ? 0.25 * Math.max(0, prosody) : 0) - E.squint) * (1 - Math.exp(-dt * 5));
       if (mood === "listening" && emotion !== "concerned" && emotion !== "serious" && t > nextSmile) { smileUntil = t + 1400 + rand() * 1200; nextSmile = t + 6000 + rand() * 7000; }
       // emphasis: a jump in voice raises the brows and nods slightly
       avg += (openNow - avg) * Math.min(1, dt * 2.5);
       if (mood === "speaking" && emotion !== "concerned" && emotion !== "serious" && openNow > 0.35 && openNow > avg * 1.7 && t > browCool) {
-        browKick = 0.45; browCool = t + 1400 + rand() * 700; if (rand() < 0.7) kickNod(t, 0.0055);
+        browKick = 0.8; browCool = t + 520 + rand() * 520; if (rand() < 0.85) kickNod(t, 0.008 + rand() * 0.005);
       }
+      if (mood === "speaking") {
+        // prosody: brows ride the stress of the voice, the way people lift them on important words
+        prosody += (clamp((openNow - avg) / 0.35, -0.6, 1) - prosody) * Math.min(1, dt * 8);
+        // a new phrase after a pause: glance away to think, then come back; small smile as a phrase settles
+        if (openNow < 0.05) { if (!wasSilentAt) wasSilentAt = t; }
+        else { if (wasSilentAt && t - wasSilentAt > 380) { gazeAwayUntil = t + 450 + rand() * 450; tgx = (rand() < 0.5 ? -1 : 1) * (0.45 + rand() * 0.35); tgy = -0.15 - rand() * 0.25; nextGaze = gazeAwayUntil; kickNod(t, 0.008); } wasSilentAt = 0; }
+        if (wasSilentAt && t - wasSilentAt > 250 && t > phraseSmileUntil + 2500 && emotion !== "concerned" && emotion !== "serious") phraseSmileUntil = t + 700 + rand() * 500;
+      } else prosody *= Math.exp(-dt * 4);
       browKick = Math.max(0, browKick - dt * 2.4);
       if (mood === "listening" && t > nextNod) { kickNod(t, 0.003); nextNod = t + 4200 + rand() * 4200; }
       if (mood === "listening" && t > nextLook) { browKick = 0.45; nextLook = t + 5000 + rand() * 6000; }
-      E.smile += (T.smile - E.smile) * (1 - Math.exp(-dt * (mood === "speaking" ? 7 : 3)));
-      E.brow += (clamp(T.brow + browKick * 0.65, -1, 1) - E.brow) * Math.min(1, dt * 9);
+      E.smile += ((t < phraseSmileUntil ? Math.max(T.smile, 0.42) : T.smile) - E.smile) * (1 - Math.exp(-dt * (mood === "speaking" ? 7 : 3)));
+      E.brow += (clamp(T.brow + browKick * 0.85 + 0.6 * prosody, -1, 1) - E.brow) * Math.min(1, dt * 10);
       E.tilt += (T.tilt - E.tilt) * Math.min(1, dt * 1.6);
-      E.sway = 0.0035 * Math.sin(t / 2300 + phase) + 0.0018 * Math.sin(t / 1100);
+      const talk = mood === "speaking" ? 1 : 0.45;
+      E.sway = talk * (0.009 * Math.sin(t / 2300 + phase) + 0.004 * Math.sin(t / 1100));
+      E.tilt += talk * 0.02 * Math.sin(t / 3100 + phase) * Math.min(1, dt * 1.6);
       let n = 0;
       nods = nods.filter(o => { const s = (t - o.t) / 1000; if (s > 1.4) return false; n -= o.a * Math.sin(s * 6.28 / 0.6) * Math.exp(-s / 0.35); return true; });
-      E.nod = clamp(n, -0.011, 0.011) + 0.0016 * Math.sin(t / 1700 + phase);
+      E.nod = clamp(n, -0.024, 0.024) + talk * 0.004 * Math.sin(t / 1700 + phase);
 
       // ---- blinking: independent of speech; fast close, slower open, occasional double blink
       if (!blinkStart && t >= nextBlink) { blinkStart = t; blinkDur = 150 + rand() * 70; }
@@ -180,11 +191,11 @@
         if (p >= 1) {
           blinkStart = 0; blink = 0;
           if (!doubleBlink && rand() < 0.12) { doubleBlink = true; nextBlink = t + 130 + rand() * 60; }
-          else { doubleBlink = false; nextBlink = t + 2300 + rand() * 4400; }
+          else { doubleBlink = false; nextBlink = t + (mood === "speaking" ? 1400 + rand() * 2600 : 2300 + rand() * 4400); }
         } else blink = p < 0.36 ? Math.sin((p / 0.36) * Math.PI / 2) : Math.pow(Math.cos(((p - 0.36) / 0.64) * Math.PI / 2), 1.4);
       }
       // ---- gaze: small saccades, smoothly followed
-      if (t >= nextGaze) { tgx = (rand() - 0.5) * 0.5; tgy = (rand() - 0.5) * 0.36; nextGaze = t + 900 + rand() * 2400; }
+      if (t >= nextGaze) { const k = mood === "speaking" ? 2.2 : 1; tgx = (rand() - 0.5) * 0.5 * k; tgy = (rand() - 0.5) * 0.36 * k; nextGaze = t + (mood === "speaking" ? 450 + rand() * 1000 : 900 + rand() * 2400); }
       gx += (tgx - gx) * (1 - Math.exp(-dtMs / 70)); gy += (tgy - gy) * (1 - Math.exp(-dtMs / 70));
     }
 
@@ -204,7 +215,7 @@
       // speech targets, each sampled at its own look-ahead lead
       const sJ = sample(t, CHANNELS.jaw.lead), sR = sample(t, CHANNELS.round.lead), sS = sample(t, CHANNELS.spread.lead);
       const sP = sample(t, CHANNELS.press.lead), sU = sample(t, CHANNELS.upRaise.lead);
-      const o = sJ.o, jawT = LIMITS.jaw * Math.pow(clamp(o * 1.06), 1.08);
+      const o = sJ.o, jawT = LIMITS.jaw * Math.pow(clamp(o * 1.22), 0.95);
       // lip posture is held through short dips between vowels (coarticulation) and relaxes only in real silence
       const wNow = sR.o > 0.06 ? sR.w : null, wNowS = sS.o > 0.06 ? sS.w : null;
       if (wNow !== null) { wHeld += (wNow - wHeld) * (1 - Math.exp(-dtMs / 28)); wHeldAt = t; }
@@ -214,8 +225,8 @@
       let roundT = clamp(-wPos) * LIMITS.round * posture, spreadT = clamp(wPos) * LIMITS.spread * posture;
       // fricatives (s, sh, f): teeth nearly together, lips slightly parted and drawn back
       const fric = clamp(sU.f);
-      const upT = Math.max(LIMITS.upRaise * (0.36 * Math.pow(clamp(sU.o), 1.1)), 0.62 * fric);
-      const lowT = LIMITS.lowDown * 0.30 * Math.pow(clamp(sJ.o), 1.2);
+      const upT = Math.max(LIMITS.upRaise * (0.46 * Math.pow(clamp(sU.o), 1.0)), 0.62 * fric);
+      const lowT = LIMITS.lowDown * 0.40 * Math.pow(clamp(sJ.o), 1.1);
       spreadT = Math.max(spreadT, 0.34 * fric);
 
       // closure: lips close for a dip to silence between two sounds (p, b), for a voiced nasal murmur (m) and for the
@@ -297,7 +308,7 @@
       c.press = clamp(press); c.tuck = clamp(tuck); c.chin = clamp(chin);
       // expression layer (slow), kept out of the way of speech: smile is reduced while the lips are rounded or pressed
       const calm = 1 - 0.7 * clamp(c.round + 0.6 * c.press);
-      c.smile = clamp(E.smile * (1 - STILL.smile * still) * calm * (1 - 0.5 * c.jaw)); c.cheek = clamp(E.cheek * calm + 0.25 * c.spread + 0.3 * c.jaw + 0.2 * c.round);
+      c.smile = clamp(E.smile * (1 - STILL.smile * still) * calm * (1 - 0.5 * c.jaw)); c.cheek = clamp(E.cheek * calm + 0.4 * c.spread + 0.45 * c.jaw + 0.25 * c.round + 0.35 * c.smile);
       // lopsidedness: a slow drift plus a push while speaking, so the two corners never move in perfect mirror
       c.asym = clamp((0.35 * Math.sin(t / 3100 + phase) + 0.25 * Math.sin(t / 970 + 2 * phase)) * (0.5 + 0.5 * still) + 0.35 * c.round * Math.sin(t / 2100 + phase), -1, 1);
       c.nasolabial = clamp(0.5 * c.spread + 0.45 * E.smile * calm + 0.4 * c.jaw + 0.15 * c.round);
