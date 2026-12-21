@@ -29,8 +29,8 @@
     "  float t=va.x,gap=max(va.y,1e-5),un=clamp(abs(va.z),0.,1.);",
     "  float d=t*gap,dl=(1.-t)*gap,px=.0046;",
     // mouth cavity: deep and dark, a little warmer toward the lower lip, with soft occlusion at the corners
-    "  vec3 col=mix(vec3(.035,.02,.018),vec3(.11,.058,.05),smoothstep(.3,1.,t));",
-    "  col*=1.-.5*smoothstep(.55,1.,un);",
+    "  vec3 col=mix(vec3(.07,.03,.028),vec3(.20,.085,.075),smoothstep(.25,1.,t));",
+    "  col*=1.-.62*smoothstep(.45,1.,un);",
     "  col*=1.-.55*(1.-smoothstep(0.,.9*uLipH,d));",
     // upper teeth: two large central incisors, smaller laterals, pointed canines and premolars, each a rounded tooth
     // with its own seam, highlight and biting edge; shadowed by the upper lip and hidden at small openings
@@ -43,13 +43,13 @@
     "  float lenK=ti<.5?1.:ti<1.5?.84:ti<2.5?.95:.78;",
     "  float arch=1.-.35*ax*ax;",
     "  float tooth=mix(min(gap*.42,uLipH*.8),gap*.985,uTuck)*arch*lenK*(1.-.16*pow(cm,3.));",
-    "  float hz=1.-smoothstep(.62,.80,ax);",
+    "  float hz=1.-smoothstep(.50,.72,ax);",
     "  float up2=(1.-smoothstep(tooth-px*.8,tooth+px*1.1,d))*hz*vis;",
     "  float k=clamp(d/max(tooth,1e-4),0.,1.);",
     "  float seam=1.-.28*(1.-smoothstep(0.,.05,min(cu,1.-cu)));",
-    "  float tshade=.62+.38*smoothstep(0.,.45,k);",                                  // upper-lip shadow on the root
-    "  float thl=1.+.10*(1.-cm)*(1.-k)+.05*(1.-cm);",                                 // soft highlight down the middle of each tooth
-    "  vec3 teeth=uTeeth*tshade*thl*seam*(1.-.18*smoothstep(.7,1.,k))*(1.-.4*smoothstep(.35,.85,ax));",
+    "  float tshade=.48+.52*smoothstep(0.,.6,k);",                                  // upper-lip shadow on the root
+    "  float thl=1.+.06*(1.-cm)*(1.-k)+.03*(1.-cm);",                                 // soft highlight down the middle of each tooth
+    "  vec3 teeth=uTeeth*tshade*thl*seam*(1.-.18*smoothstep(.7,1.,k))*(1.-.55*smoothstep(.28,.8,ax));",
     "  float big=smoothstep(.45*uLipH,1.3*uLipH,gap);",
     "  teeth=mix(teeth,vec3(.66,.34,.34),(1.-smoothstep(0.,.14,k))*.30*big);",       // gum line
     "  col=mix(col,teeth,up2*(1.-.2*smoothstep(0.,.1*uLipH,d)));",
@@ -58,7 +58,7 @@
     "  float lenL=ti<.5?.9:ti<1.5?.86:ti<2.5?.94:.8;",
     "  float lo2=(1.-smoothstep(lowT*lenL-px,lowT*lenL+px*1.6,dl))*(1.-smoothstep(.45,.66,ax))*wide*(1.-uTuck);",
     "  float kl=clamp(dl/max(lowT,1e-4),0.,1.);",
-    "  vec3 lteeth=uTeeth*(.5+.32*smoothstep(0.,.7,kl))*seam*(1.-.3*smoothstep(.3,.7,ax));",
+    "  vec3 lteeth=uTeeth*(.38+.26*smoothstep(0.,.7,kl))*seam*(1.-.4*smoothstep(.3,.7,ax));",
     "  col=mix(col,lteeth,lo2);",
     // wet inner lip: a reddish mucosal rim where the lips meet the cavity, with a faint highlight on the lower lip
     "  float rim=smoothstep(.22*uLipH,1.1*uLipH,gap)*(1.-smoothstep(.55,.98,un));",
@@ -138,7 +138,7 @@
         light: gl.getUniformLocation(progRib, "uLight"), lipH: gl.getUniformLocation(progRib, "uLipH"),
         tuck: gl.getUniformLocation(progRib, "uTuck"), teeth: gl.getUniformLocation(progRib, "uTeeth") }
     };
-    const teeth = [0.95, 0.90, 0.78];
+    const teeth = [0.80, 0.73, 0.62]; // ivory in the room's light, never bright white (that reads as a cartoon)
     let lost = false, repaired = 0, lastGap = 0;
     canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); lost = true; });
 
