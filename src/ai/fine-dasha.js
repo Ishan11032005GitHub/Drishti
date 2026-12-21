@@ -26,6 +26,8 @@ function appendFineDasha(plan,payload,at=new Date()){
  if(!plan?.answer||!isText(payload))return plan;
  // Show the line only for a substantive dated Dasha answer or a Dasha question, never unrelated chat.
  if(!UPPER_PATTERN.test(plan.answer)&&!UPPER_PATTERN.test(payload.message||'')&&!isFineDashaQuery(payload))return plan;
+ // In a long chat, show it once; again only when the person asks about the Dasha itself.
+ if(!UPPER_PATTERN.test(payload.message||'')&&!isFineDashaQuery(payload)&&(payload.history||[]).some(t=>t&&t.role==='assistant'&&String(t.content||'').includes(FINE_MARKER)))return plan;
  const line=getFineDashaLine(payload,at);
  if(!line)return plan;
  return {...plan,answer:stripFineDashaLine(plan.answer)+'\n\n'+line};
