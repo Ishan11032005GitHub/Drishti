@@ -11,7 +11,7 @@ test('text chat: answer unchanged, matching Jeevan Niti astrologers added under 
   assert.match(c.answer,/Suggested Jeevan Niti astrologers for this:\*\* \[Acharya Mahesh Joshi\]/);
 });
 test('clarifying questions still offer a human astrologer; no duplicates',async()=>{
-  const q=await eng._withAstrologerSuggestions(plan('Please share your birth time.','general',{needsClarification:true}),{message:'hi'});
+  const q=await eng._withAstrologerSuggestions(plan('Please share your birth time.','general',{needsClarification:true}),{message:'I want to know about my career'});
   assert.match(q.answer,/^Please share your birth time\.\n\n\*\*Suggested Jeevan Niti astrologers for this:/);
   const once=await eng._withAstrologerSuggestions(plan('x','career'),{message:'job'});
   const twice=await eng._withAstrologerSuggestions({...once},{message:'job'});
@@ -38,4 +38,7 @@ test('direct requests get an explicit named human recommendation',async()=>{
 test('no booking cards under a plain greeting',async()=>{
   const g=await eng._withAstrologerSuggestions(plan('Namaste! Good to meet you.','general'),{message:'Hi'});
   assert.equal(g.answer,'Namaste! Good to meet you.');
+});
+test('greetings get no cards even when the model asks a clarifying question',async()=>{
+  for(const m of ['Hi','hello there','Namaste ji','Thank you!','good morning']){const g=await eng._withAstrologerSuggestions(plan('Namaste! What is on your mind?','general',{needsClarification:true}),{message:m});assert.equal(g.answer,'Namaste! What is on your mind?',m)}
 });
