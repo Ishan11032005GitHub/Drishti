@@ -277,8 +277,8 @@
     el.innerHTML =
       '<div class="lv-top"><div class="lv-brand"><span class="lv-mark">D</span><div><strong>DRISHTI</strong><small>' + (cfg.mode === "western" ? "Western" : "Vedic") + ' · Live voice consultation</small></div></div>' +
       '<button type="button" class="lv-x" id="lvClose" aria-label="End voice call">✕</button></div>' +
-      '<div class="lv-stage" id="lvStage"><div class="lv-ring lv-r1"></div><div class="lv-ring lv-r2"></div><div class="lv-orb" id="lvOrb"></div></div>' +
-      '<div class="lv-video" id="lvVideo" hidden><div class="lv-frame" id="lvFace"></div><span class="lv-ai">AI</span><span class="lv-name" id="lvName"></span></div>' +
+      '<div class="lv-stage" id="lvStage"><div class="lv-ring lv-r1"></div><div class="lv-ring lv-r2"></div><div class="lv-orb" id="lvOrb"><svg class="lv-emblem" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="100" fill="#3b2160"/><circle cx="100" cy="100" r="84" fill="#4c2c7a"/><g class="lv-petals" fill="#e8892b"><path transform="rotate(0 100 100)" d="M100 26c13 16 17 30 0 46c-17-16-13-30 0-46z"/><path transform="rotate(45 100 100)" d="M100 26c13 16 17 30 0 46c-17-16-13-30 0-46z"/><path transform="rotate(90 100 100)" d="M100 26c13 16 17 30 0 46c-17-16-13-30 0-46z"/><path transform="rotate(135 100 100)" d="M100 26c13 16 17 30 0 46c-17-16-13-30 0-46z"/><path transform="rotate(180 100 100)" d="M100 26c13 16 17 30 0 46c-17-16-13-30 0-46z"/><path transform="rotate(225 100 100)" d="M100 26c13 16 17 30 0 46c-17-16-13-30 0-46z"/><path transform="rotate(270 100 100)" d="M100 26c13 16 17 30 0 46c-17-16-13-30 0-46z"/><path transform="rotate(315 100 100)" d="M100 26c13 16 17 30 0 46c-17-16-13-30 0-46z"/></g><path d="M44 100c16-24 36-36 56-36s40 12 56 36c-16 24-36 36-56 36s-40-12-56-36z" fill="#f6ead8"/><circle class="lv-iris" cx="100" cy="100" r="21" fill="#e8892b"/><circle cx="100" cy="100" r="10" fill="#3b2160"/><circle cx="106" cy="94" r="3.6" fill="#f6ead8"/></svg></div></div>' +
+      '<div class="lv-video" id="lvVideo" hidden><div class="lv-frame" id="lvFace"></div><span class="vc-hud" aria-hidden="true"><span class="vc-live"></span><span class="vc-time" id="lvCallTime">00:00</span><span class="vc-sig"><i></i><i></i><i></i><i></i></span><span class="vc-hd">HD</span></span><span class="lv-ai">AI</span><span class="lv-name" id="lvName"></span><span class="vc-self" id="lvSelf" aria-hidden="true"><span><b><svg viewBox="0 0 24 24" width="60%" height="60%"><circle cx="12" cy="8.5" r="4.2" fill="currentColor"/><path d="M3.8 21c.9-4.3 4.2-6.6 8.2-6.6s7.3 2.3 8.2 6.6z" fill="currentColor"/></svg></b>You</span></span></div>' +
       '<h2 class="lv-state" id="lvState">Connecting…</h2>' +
       '<p class="lv-sub" id="lvSub"></p>' +
       '<p class="lv-err" id="lvErr" hidden></p>' +
@@ -292,7 +292,7 @@
       '<p class="lv-hint">Bolte rahiye — beech me rokna ho to seedha bol dijiye. AI astrologer; sirf margdarshan, nischit bhavishyavani nahi.</p>';
     document.body.appendChild(el);
     ui = { root: el, picks: $("#lvPicks"), state: $("#lvState"), sub: $("#lvSub"), err: $("#lvErr"), mute: $("#lvMute"), mode: $("#lvMode"), amb: $("#lvAmb"),
-      stage: $("#lvStage"), video: $("#lvVideo"), face: $("#lvFace"), name: $("#lvName"), brandTitle: el.querySelector(".lv-brand strong"), brandSub: el.querySelector(".lv-brand small"), mark: el.querySelector(".lv-mark"), brandSubText: el.querySelector(".lv-brand small").textContent };
+      stage: $("#lvStage"), video: $("#lvVideo"), self: $("#lvSelf"), callTime: $("#lvCallTime"), face: $("#lvFace"), name: $("#lvName"), brandTitle: el.querySelector(".lv-brand strong"), brandSub: el.querySelector(".lv-brand small"), mark: el.querySelector(".lv-mark"), brandSubText: el.querySelector(".lv-brand small").textContent };
     $("#lvClose").addEventListener("click", end);
     $("#lvEnd").addEventListener("click", end);
     $("#lvStop").addEventListener("click", interrupt);
@@ -901,6 +901,8 @@
         var lv = Math.min(1, Math.sqrt(Math.max(a, S.muted ? 0 : m) / level.length) * 3.4);
         shown += (lv - shown) * 0.35;
         ui.root.style.setProperty("--lv", shown.toFixed(3));
+        if (ui.self) { var me = !S.muted && Math.sqrt(m / micData.length) * 3.4 > 0.1; if (ui.self.dataset.talking !== (me ? "1" : "0")) ui.self.dataset.talking = me ? "1" : "0"; }
+        if (ui.callTime && !ui.video.hidden) { if (!S.callStart && S.stateName && S.stateName !== "connecting" && S.stateName !== "error") S.callStart = Date.now(); var secs = S.callStart ? Math.floor((Date.now() - S.callStart) / 1000) : 0, txt = String(Math.floor(secs / 60)).padStart(2, "0") + ":" + String(secs % 60).padStart(2, "0"); if (ui.callTime.textContent !== txt) ui.callTime.textContent = txt; }
         if (S.video) { // the face's mouth follows only the astrologer's own voice, in sync with what is heard
           var heard = heardClock(ctx);
           var offset = audioOffsetAt(heard, S.audioTimeline);

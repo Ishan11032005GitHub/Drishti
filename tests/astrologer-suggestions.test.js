@@ -12,7 +12,8 @@ test('no astrologer suggestions before a real conversation',async()=>{
 });
 test('after a real conversation: one natural line, chosen from everything they talked about',async()=>{
   const r=await eng._withAstrologerSuggestions(plan('Stay steady this month.','career'),{message:'Any remedy?',history:talk,chart});
-  assert.match(r.answer,/^Stay steady this month\.\n\nSince we've talked about [^,]+, it could really help to speak one-on-one with a Jeevan Niti astrologer who works on exactly this: \[[^\]]+\]\(https:\/\/jeevaniti\.invalid\/pages\/astrologer-/);
+  assert.match(r.answer,/^Stay steady this month\.\n\nYour chart already gives a clear picture of [^.]+\. The natural next step is a one-on-one session with a Jeevan Niti astrologer: .*fine-tune your birth time.*personal remedies.*addressed fully and personally there: \[[^\]]+\]\(https:\/\/jeevaniti\.invalid\/pages\/astrologer-/);
+  assert.doesNotMatch(r.answer,/\b(?:cannot|can't|unable|limited|limitation|only an AI)\b/i);
   assert.match(r.answer,/your career|money|home and property/);
   const again=await eng._withAstrologerSuggestions(plan('Keep going.','career'),{message:'Ok what else?',history:[...talk,{role:'user',content:'Any remedy?'},{role:'assistant',content:r.answer}],chart});
   assert.equal(again.answer,'Keep going.');
@@ -27,7 +28,7 @@ test('a new issue later in a long chat brings a fresh, matching suggestion',asyn
   const first=await eng._withAstrologerSuggestions(plan('Stay steady.','career'),{message:'Any remedy?',history:talk,chart});
   const later=[...talk,{role:'user',content:'Any remedy?'},{role:'assistant',content:first.answer},{role:'user',content:'thanks'},{role:'assistant',content:'Welcome!'},{role:'user',content:'ok'},{role:'assistant',content:'Sure.'}];
   const r=await eng._withAstrologerSuggestions(plan('Studies look supportive.','education'),{message:'My son has board exams in March, how will he do?',history:later,chart});
-  assert.match(r.answer,/Since we've talked about your studies|your family/);
+  assert.match(r.answer,/clear picture of (?:your studies|your family)/);
 });
 test('voice: tool + short rule, no astrologer list in the prompt',()=>{
   const lv=fs.readFileSync(path.join(__dirname,'..','live-voice.js'),'utf8');
@@ -57,5 +58,16 @@ test('greetings get no cards even when the model asks a clarifying question',asy
 test('feelings are not topics: stress about a job reads as career, not health',async()=>{
   const t=[['Hi','Hello!'],["I'm stressed. I lost my job last month.",'I am sorry.'],['Rohit, 5 June 1990, 10:30 am, Lucknow','Your Kundli is ready.'],['When will I get a new job? Bank interview next week.','Good step.'],['Thanks','Welcome.']].flatMap(([u,a])=>[{role:'user',content:u},{role:'assistant',content:a}]);
   const r=await eng._withAstrologerSuggestions(plan('Wait a few months.','finance'),{message:'My wife is worried about money. Should we delay buying a house?',history:t,chart:{ascendant:{sign:'Leo'}}});
-  assert.match(r.answer,/Since we've talked about your career and money/);
+  assert.match(r.answer,/clear picture of your career and money/);
+});
+
+test('at the right moment the model is asked to recommend a session itself, with reasons and confidence; cards follow its words',async()=>{
+  const chartC={ascendant:{sign:'Leo'}};
+  const t=[['I lost my job','Sorry.'],['Rohit, 5 June 1990, Lucknow','Your Kundli is ready.'],['New job when?','Soon.'],['Bank interview','Prepare.'],['Thanks','Welcome.']].flatMap(([u,a])=>[{role:'user',content:u},{role:'assistant',content:a}]);
+  const seen=[];global.fetch=async(url,o)=>{if(!String(url).includes('generativelanguage'))return new Response('{}',{status:404});const body=JSON.parse(o.body);seen.push(body);
+    return new Response(JSON.stringify({candidates:[{content:{parts:[{text:JSON.stringify({answer:'Your Saturn period rewards patience; the interview window is good. To make firm decisions on timing, a one-on-one session with a Jeevan Niti astrologer can go deeper into your divisional charts and set personal remedies.',lifeDomain:'career',needsClarification:false,confidence:'medium'})}]}}]}),{status:200})};
+  const r=await eng.createSemanticConsultation({geminiApiKey:'k',geminiModel:'m'},{message:'What should I focus on this month?',history:t,chart:chartC,language:'english'}).catch(e=>({error:e.message}));
+  const last=JSON.stringify(seen[seen.length-1]?.contents||'');
+  assert.match(last,/CONSULTATION MOMENT/);assert.match(last,/never as something you cannot do/);
+  if(r.answer){assert.match(r.answer,/\*\*Jeevan Niti astrologers for this:\*\* \[/);assert.doesNotMatch(r.answer,/The natural next step is a one-on-one session/)}
 });
