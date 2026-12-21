@@ -830,6 +830,9 @@
       // caller during playback. Gemini's server VAD handles natural overlapping speech.
       var track = S.mic.getAudioTracks()[0];
       var hasAEC = !!(track && track.getSettings && track.getSettings().echoCancellation === true);
+      // On a phone the loudspeaker sits next to the mic: echo of the astrologer's own "Namaste" can sound like the caller
+      // interrupting, which cuts the voice off. Phones always get the echo gate; computers keep full duplex with AEC.
+      var phoneSpeaker = !!((navigator.userAgentData && navigator.userAgentData.mobile) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || ""));
       S.generating = false; S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = ""; S.userText = ""; S.directoryRequested = false; S.cancelledTools = new Set(); S.toolTimers = new Map(); S.inputSequence = 0; S.directoryToolUsed = false; S.assistantText = ""; S.answer = null; S.directoryRepair = null; S.resetTimelineOnDrain = false; S.ignore = false; S.lastExpression = null; S.vis = null; S.lip = null; S.lipBuf = "";
       var ws = new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=" + encodeURIComponent(tok.token));
       ws.binaryType = "arraybuffer"; // Gemini Live sends JSON as binary frames
@@ -848,16 +851,16 @@
         var pcm = resample(cleaned);
         if (!pcm.length) return;
         if (S.muted) { pcm.fill(0); S.speechMs = 0; S.held = []; S.bargeIn = false; }
-        else if (playing && !hasAEC && !S.bargeIn) {
+        else if (playing && (!hasAEC || phoneSpeaker) && !S.bargeIn) { // phone speakers leak the voice back into the mic even with echo cancellation
           S.analyser.getByteTimeDomainData(speakerData);
           var speakerSq = 0;
           for (var j = 0; j < speakerData.length; j++) { var v = (speakerData[j] - 128) / 128; speakerSq += v*v; }
-          var residualThreshold = Math.min(0.032, Math.sqrt(speakerSq / speakerData.length) * 0.13);
-          var strong = gate.rms > Math.max(Math.min(gate.floor, 0.012) * 2.2, 0.008, residualThreshold);
+          var residualThreshold = Math.min(phoneSpeaker ? 0.05 : 0.032, Math.sqrt(speakerSq / speakerData.length) * (phoneSpeaker ? 0.3 : 0.13));
+          var strong = gate.rms > Math.max(Math.min(gate.floor, 0.012) * 2.2, phoneSpeaker ? 0.015 : 0.008, residualThreshold);
           var chunkMs = samples.length / ctx.sampleRate * 1000;
           S.speechMs = strong ? S.speechMs + chunkMs : Math.max(0, S.speechMs - chunkMs);
-          S.held.push(pcm); if (S.held.length > Math.ceil(120 / chunkMs)) S.held.shift();
-          if (S.speechMs >= 64) {
+          S.held.push(pcm); if (S.held.length > Math.ceil(260 / chunkMs)) S.held.shift();
+          if (S.speechMs >= (phoneSpeaker ? 160 : 64)) { // on phones, ~0.16 s of real speech over the voice, not an echo blip
             S.bargeIn = true; S.lastActivity = Date.now(); S.nudges = 0; S.directoryRepair = null; if (S.answer && S.answer.endedAt !== null) cancelAnswer(S);
             // Let actual speech interrupt immediately, while the server detects it
             // and sends interrupted. Duck rather than discard until confirmed.

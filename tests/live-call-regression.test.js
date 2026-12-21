@@ -16,7 +16,7 @@ test('explicit human astrologer requests route without birth details, including 
   }
 });
 
-function createHarness({worklet=false,aec=false,latency=0,config={}}={}) {
+function createHarness({worklet=false,aec=false,latency=0,config={},userAgent=''}={}) {
   const dom = new Map(), sockets = [], buffers = [], frames = [], processors=[], worklets=[], requests=[];
   let clock=100000; class FakeDate extends Date {static now(){return clock}}
   function el() {
@@ -48,7 +48,7 @@ function createHarness({worklet=false,aec=false,latency=0,config={}}={}) {
   const context = {
     window:{AudioContext:function(){return fakeCtx},DrishtiAstrologerIntent:intent,DrishtiFace:face,...(worklet?{AudioWorkletNode:FakeWorklet}:{})},
     document:{querySelector:elem,createElement:el,body:{appendChild(){}},documentElement:el(),addEventListener(){}},
-    navigator:{mediaDevices:{getUserMedia:async()=>({getTracks:()=>tracks,getAudioTracks:()=>tracks})}},
+    navigator:{userAgent,mediaDevices:{getUserMedia:async()=>({getTracks:()=>tracks,getAudioTracks:()=>tracks})}},
     localStorage:{getItem(){return null},setItem(){},removeItem(){}},
     fetch:async(url,options)=>{requests.push({url,options});return {ok:true,json:async()=>String(url).includes('/token')?{token:'test',model:'models/gemini-4-live',setupPolicy:'token-bound-context-v1'}:{ok:true,source:'live',astrologers:[{name:'Test Directory Expert',url:'https://jeevaniti.com/pages/astrologer-test',specialities:['Career']}]}}},
     WebSocket:WS, URL, AbortSignal, performance, Date:FakeDate, console, setTimeout, clearTimeout, setInterval, clearInterval,
@@ -417,4 +417,14 @@ test('spoken birth tool reaches live voice and video through the same audio sess
    assert.equal(received.length,2);assert.ok(received[1].turn>received[0].turn);assert.ok(received.every(x=>x.active));
   }finally{h.live.end()}
  }
+});
+
+test('on a phone speaker, the astrologer\'s own echo does not cut the voice off; real speech still interrupts',async()=>{
+  const h=createHarness({worklet:true,aec:true,userAgent:'Mozilla/5.0 (Linux; Android 14) Mobile Safari/537.36'});try{
+    const ws=await openCall(h,false);output(ws,audioChunk(1));h.advance(230);
+    let before=micPackets(ws).length;sendMic(h,.006,6);
+    assert.ok(micPackets(ws).slice(before).every(p=>!voiced(p)),'echo-level sound during playback must not reach Gemini');
+    before=micPackets(ws).length;sendMic(h,.08,40);
+    assert.ok(micPackets(ws).slice(before).some(voiced),'clear caller speech still barges in');
+  }finally{h.live.end()}
 });
