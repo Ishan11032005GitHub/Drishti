@@ -1082,12 +1082,20 @@
       ws.onerror = function () { if (S.ws === ws) showError("Connection me dikkat aa rahi hai…"); };
       ws.onclose = function (closeEv) {
         if (S.ws !== ws) return;
+        // Say why the call stopped, so a failed test can be diagnosed from the screen.
+        var why = String((closeEv && closeEv.reason) || ""), code = closeEv && closeEv.code;
+        try { console.warn("[Drishti voice] closed", code, why); } catch (e) {}
+        if (/quota|exceed|resource.?exhausted|rate.?limit|billing/i.test(why)) {
+          S.ws = null; S.ready = false; cleanup(); setState("error");
+          showError("Google ka free voice limit abhi poora ho gaya hai (" + code + "). Thodi der baad try karein — paid plan par yeh nahi hoga.");
+          return;
+        }
         if (!S.ready && /affective|realtime_?input|activity|unknown name|invalid json payload|cannot find field/i.test((closeEv && closeEv.reason) || "") && retryWithoutOptional()) return;
         S.ws = null; S.ready = false;
         if (S.retries < 1 && S.active) {
           S.retries++; S.restore = true; finalT("user"); finalT("assistant"); cleanup(); setState("connecting", "Reconnecting…");
           S.retryTimer = setTimeout(function () { if (S.active) { try { S.ctx = new (window.AudioContext || window.webkitAudioContext)(); S.ctx.resume(); } catch (e) {} connect(S.id); } }, 1500);
-        } else { cleanup(); setState("error"); showError("Call disconnect ho gayi. Dobara try karein."); }
+        } else { cleanup(); setState("error"); showError("Call disconnect ho gayi. Dobara try karein." + (code || why ? " [" + (code || "") + (why ? " · " + why.slice(0, 140) : "") + "]" : "")); }
       };
       S.timer = setTimeout(function () {
         if (S.ws === ws && !S.ready) { if (retryWithoutOptional()) return; cleanup(); setState("error"); showError("Voice setup complete nahi hua. Network ya API key check karein."); }
