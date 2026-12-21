@@ -45,8 +45,9 @@ function createHarness({worklet=false,aec=false,latency=0,config={},userAgent=''
     binary(message){context.testBytes=Array.from(Buffer.from(JSON.stringify(message)));this.onmessage({data:vm.runInContext('Uint8Array.from(testBytes).buffer',context)})}
   }
   const tracks=[{enabled:true,stop(){},getSettings(){return {echoCancellation:aec}}}], face={moods:[],emotions:[],visemes:[],emotion(m){this.emotions.push(m)},viseme(...v){this.visemes.push(v)},mood(m){this.moods.push(m)},stop(){}};
+  const opened=[];
   const context = {
-    window:{AudioContext:function(){return fakeCtx},DrishtiAstrologerIntent:intent,DrishtiFace:face,...(worklet?{AudioWorkletNode:FakeWorklet}:{})},
+    window:{open(u){opened.push(u);return {}},AudioContext:function(){return fakeCtx},DrishtiAstrologerIntent:intent,DrishtiFace:face,...(worklet?{AudioWorkletNode:FakeWorklet}:{})},
     document:{querySelector:elem,createElement:el,body:{appendChild(){}},documentElement:el(),addEventListener(){}},
     navigator:{userAgent,mediaDevices:{getUserMedia:async()=>({getTracks:()=>tracks,getAudioTracks:()=>tracks})}},
     localStorage:{getItem(){return null},setItem(){},removeItem(){}},
@@ -58,7 +59,7 @@ function createHarness({worklet=false,aec=false,latency=0,config={},userAgent=''
   const live=context.window.DrishtiLive;
   live.init({mode:'vedic',tools:{},...config});
   const wait=()=>new Promise(resolve=>setImmediate(resolve));
-  return {live,dom,sockets,buffers,face,fakeCtx,wait,tracks,processors,worklets,requests,frame(){frames.shift()?.(performance.now())},advance(ms){clock+=ms;fakeCtx.currentTime+=ms/1000}};
+  return {live,dom,sockets,buffers,face,fakeCtx,wait,opened,tracks,processors,worklets,requests,frame(){frames.shift()?.(performance.now())},advance(ms){clock+=ms;fakeCtx.currentTime+=ms/1000}};
 }
 
 test('voice/video setup requests input and output transcripts and omits unsupported affective dialog', () => {
@@ -124,6 +125,29 @@ test('voice and video tool returns actual named directory entries and renders bo
       assert.equal(response.astrologers[0].name,'Test Directory Expert');
       assert.match(h.dom.get('#lvPicks').innerHTML,/Test Directory Expert/);
       assert.equal(h.dom.get('#lvPicks').hidden,false);
+    } finally {h.live.end()}
+  }
+});
+test('asking to connect opens the recommended astrologer booking page (tool and missed-tool fallback)', async()=>{
+  for(const viaTool of [true,false]){
+    const h=createHarness();
+    try{
+      h.live.start();for(let i=0;i<10&&!h.sockets.length;i++)await h.wait();
+      const ws=h.sockets[0];ws.onopen();ws.emit({setupComplete:{}});
+      ws.emit({toolCall:{functionCalls:[{id:'directory-1',name:'show_astrologers',args:{topic:'career'}}]}});
+      await h.wait();await h.wait();
+      if(viaTool){
+        ws.emit({toolCall:{functionCalls:[{id:'c1',name:'connect_astrologer',args:{name:'Test Expert ji'}}]}});
+        await h.wait();await h.wait();
+        const r=ws.sent.findLast(x=>x.toolResponse).toolResponse.functionResponses[0].response.result;
+        assert.equal(r.opening,'Test Directory Expert');
+      } else {
+        ws.emit({serverContent:{inputTranscription:{text:'Please connect me with him'}}});
+        ws.emit({serverContent:{outputTranscription:{text:'Sure.'},turnComplete:true}});
+        await new Promise(r=>setTimeout(r,1600));await h.wait();await h.wait();
+      }
+      assert.deepEqual(h.opened,['https://jeevaniti.com/pages/astrologer-test']);
+      assert.match(h.dom.get('#lvPicks').innerHTML,/Book your slot/);
     } finally {h.live.end()}
   }
 });

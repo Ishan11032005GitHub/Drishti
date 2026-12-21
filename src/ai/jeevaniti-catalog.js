@@ -161,4 +161,14 @@ async function promptBlock(withLinks = false, astrologersOnly = false) {
   return `JEEVANITI ASTROLOGERS (bookable on ${c.astrologersPage}):\n${a}\n\nJEEVANITI PRODUCTS (on ${c.shop}):\n${p}`;
 }
 
-module.exports = { getCatalog, recommend, promptBlock, SITE, ASTROLOGERS_PAGE };
+// Find one listed astrologer by a spoken name ("Manish ji", "Acharya Joshi"); null when nothing matches.
+async function findAstrologer(name) {
+  const norm = (t) => String(t || '').toLowerCase().normalize('NFKD').replace(/[^a-z\s]/g, ' ').replace(/\b(?:acharya|pandit|pt|dr|ji|shri|sri|astrologer|mr|mrs|ms)\b/g, ' ').split(/\s+/).filter(w => w.length > 1);
+  const want = norm(name); if (!want.length) return null;
+  const list = (await getAstrologers()).items || [];
+  let best = null, bestScore = 0;
+  for (const a of list) { const have = norm(a.name); const score = want.filter(w => have.includes(w)).length / want.length; if (score > bestScore) { best = a; bestScore = score; } }
+  return bestScore >= 0.5 ? best : null;
+}
+
+module.exports = { getCatalog, recommend, promptBlock, findAstrologer, SITE, ASTROLOGERS_PAGE };
