@@ -22,7 +22,7 @@
     jaw: [0, 1], upRaise: [0, 1], lowDown: [0, 1], spread: [0, 1], round: [0, 1], press: [0, 1], tuck: [0, 1],
     smile: [0, 1], asym: [-1, 1], cheek: [0, 1], nasolabial: [0, 1], chin: [0, 1],
     blink: [0, 1], squint: [0, 1], brow: [-1, 1], browInner: [-1, 1], gazeX: [-1, 1], gazeY: [-1, 1],
-    headRot: [-0.05, 0.05], headX: [-0.01, 0.01], headY: [-0.01, 0.01], headScale: [-0.02, 0.02]
+    headRot: [-0.08, 0.08], headX: [-0.026, 0.026], headY: [-0.026, 0.026], headScale: [-0.02, 0.02]
   };
   function neutralControls() { const c = {}; for (const k in CONTROL_RANGES) c[k] = 0; return c; }
 
@@ -117,8 +117,8 @@
       dy -= c.asym * sg * 0.16 * lipH * corner;                  // natural left/right difference in the corners
       const chx = (u - sg * 2.0 * W) / (2.1 * W), chy = (y - a.cheekY) / a.cheekR;
       const cheek = bump(chx * chx + chy * chy);
-      dy -= (c.cheek * 0.55 * lipH) * cheek * boneFade;
-      dx -= sg * (c.cheek * 0.12 * W) * cheek * boneFade;
+      dy -= (c.cheek * 1.1 * lipH) * cheek * boneFade;
+      dx -= sg * (c.cheek * 0.17 * W) * cheek * boneFade;
       const ny = (ly - a.noseY);
       const nlx = (u - sg * 1.05 * W) / (0.95 * W), nly = (v + 0.55 * ny) / (0.62 * ny);
       const nl = bump(nlx * nlx + nly * nly);
@@ -153,7 +153,7 @@
       if (open > 0 && (c.gazeX !== 0 || c.gazeY !== 0)) {
         const gy = (y - (E.top + E.bottom) / 2) / (1.15 * h + 0.004), gx = (x - E.cx) / (1.0 * E.hw);
         const gw = bump(gx * gx + gy * gy);
-        dx += open * c.gazeX * 0.30 * E.hw * gw; dy += open * c.gazeY * 0.35 * h * gw;
+        dx += open * c.gazeX * 0.42 * E.hw * gw; dy += open * c.gazeY * 0.45 * h * gw;
       }
     }
 
@@ -166,7 +166,7 @@
         if (bw <= 0) continue;
         const inner = (E.cx < cx ? 1 : -1) * ((x - E.cx) / E.hw);        // +1 toward the nose
         const innerW = 0.5 + 0.5 * clamp(inner, -1, 1);
-        dy -= bw * E.hw * (0.34 * c.brow + 0.22 * c.browInner * innerW);
+        dy -= bw * E.hw * (0.6 * c.brow + 0.34 * c.browInner * innerW);
       }
     }
 
