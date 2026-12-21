@@ -438,3 +438,19 @@ test('on a phone speaker, the echo tail in the gap between audio chunks of the s
     assert.ok(micPackets(ws).slice(before).some(voiced),'after the reply the caller is heard normally');
   }finally{h.live.end()}
 });
+test('interrupting like a person: the voice stops at once and listens; the rest of the old answer is dropped',async()=>{
+  for(const ua of ['Mozilla/5.0 (Linux; Android 14) Mobile','']){
+    const h=createHarness({worklet:true,aec:!ua,userAgent:ua});try{
+      const ws=await openCall(h,false);output(ws,audioChunk(1));h.advance(230);
+      assert.equal(h.dom.get('#lvState').textContent==='Listening…',false,'speaking before the caller cuts in');
+      const before=micPackets(ws).length;sendMic(h,.09,8);
+      assert.ok(micPackets(ws).slice(before).some(voiced),'caller words reach Gemini');
+      if(ua){ // the phone path yields on the client at once
+        assert.equal(h.dom.get('#lvState').textContent,'Listening…','stops talking and listens');
+        output(ws,audioChunk(1));assert.equal(h.dom.get('#lvState').textContent,'Listening…','rest of the old answer is dropped');
+      }
+      ws.binary({serverContent:{interrupted:true}});assert.equal(h.dom.get('#lvState').textContent,'Listening…');
+      output(ws,audioChunk(1));assert.notEqual(h.dom.get('#lvState').textContent,'Listening…','answers the caller after Gemini confirms');
+    }finally{h.live.end()}
+  }
+});

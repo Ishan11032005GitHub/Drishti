@@ -336,6 +336,22 @@
     if (S.out && S.ctx) S.out.gain.setTargetAtTime(1, S.ctx.currentTime, 0.02);
     if (S.amb) S.amb.speaking(false);
   }
+  // The caller started talking over the voice: fade out in ~60 ms, drop the rest of that answer, and listen.
+  function yieldToCaller(ctx) {
+    var session = S;
+    if (S.out && ctx) { try { S.out.gain.cancelScheduledValues(ctx.currentTime); S.out.gain.setTargetAtTime(0, ctx.currentTime, 0.02); } catch (e) {} }
+    clearTimeout(S.duckTimer);
+    S.duckTimer = setTimeout(function () {
+      if (S !== session) return;
+      stopPlayback(); S.bargeIn = true;
+      if (S.out && S.ctx) S.out.gain.setTargetAtTime(1, S.ctx.currentTime, 0.02);
+    }, 70);
+    S.ignore = true; S.generating = false; S.bargeIn = true;
+    finalT("assistant"); setState("listening");
+    // Gemini normally confirms with "interrupted" (which clears this); never stay deaf if it does not.
+    clearTimeout(S.ignoreTimer);
+    S.ignoreTimer = setTimeout(function () { if (S === session) S.ignore = false; }, 6000);
+  }
   function interrupt() { S.ignore = true; cancelAnswer(S); S.directoryRepair = null; S.generating = false; stopPlayback(); finalT("assistant"); setState("listening"); }
   function setTextOnly(on) {
     S.textOnly = on; setSub(""); if (on) stopPlayback();
@@ -755,7 +771,7 @@
       tools: [{ functionDeclarations: TOOLS[0].functionDeclarations.filter(function (f) { return f.name === "set_reply_language" || f.name === "show_astrologers" || (cfg.tools && cfg.tools[f.name]); }) }],
       inputAudioTranscription: {},
       outputAudioTranscription: {},
-      realtimeInputConfig: { automaticActivityDetection: { startOfSpeechSensitivity: onPhone() ? "START_SENSITIVITY_LOW" : "START_SENSITIVITY_HIGH", endOfSpeechSensitivity: "END_SENSITIVITY_LOW", prefixPaddingMs: 360, silenceDurationMs: 650 }, activityHandling: "START_OF_ACTIVITY_INTERRUPTS" },
+      realtimeInputConfig: { automaticActivityDetection: { startOfSpeechSensitivity: "START_SENSITIVITY_HIGH", endOfSpeechSensitivity: "END_SENSITIVITY_LOW", prefixPaddingMs: 360, silenceDurationMs: 650 }, activityHandling: "START_OF_ACTIVITY_INTERRUPTS" },
     };
     // Gemini 4 Live does not support enableAffectiveDialog (2.5-only).
     if (/gemini-2\.5/.test(token.model)) setup.enableAffectiveDialog = true;
@@ -851,7 +867,7 @@
         var audible = audioOffsetAt(heardClock(ctx), S.audioTimeline) !== null;
         if (audible) S.lastAudible = Date.now();
         // On a phone the whole reply counts as playing: gaps between audio chunks and the room's echo tail too.
-        var playing = audible || (phoneSpeaker && (S.generating || Date.now() - (S.lastAudible || 0) < 700));
+        var playing = !S.ignore && (audible || (phoneSpeaker && (S.generating || Date.now() - (S.lastAudible || 0) < 700))); // after the caller cuts in, nothing is playing: hear them fully
         var cleaned = gate.process(samples, ctx.sampleRate, playing && (!hasAEC || phoneSpeaker));
         var pcm = resample(cleaned);
         if (!pcm.length) return;
@@ -860,20 +876,19 @@
           S.analyser.getByteTimeDomainData(speakerData);
           var speakerSq = 0;
           for (var j = 0; j < speakerData.length; j++) { var v = (speakerData[j] - 128) / 128; speakerSq += v*v; }
-          var residualThreshold = Math.min(phoneSpeaker ? 0.06 : 0.032, Math.sqrt(speakerSq / speakerData.length) * (phoneSpeaker ? 0.45 : 0.13));
-          var strong = gate.rms > Math.max(Math.min(gate.floor, 0.012) * 2.2, phoneSpeaker ? 0.02 : 0.008, residualThreshold);
+          var residualThreshold = Math.min(phoneSpeaker ? 0.05 : 0.032, Math.sqrt(speakerSq / speakerData.length) * (phoneSpeaker ? 0.35 : 0.13));
+          var strong = gate.rms > Math.max(Math.min(gate.floor, 0.012) * 2.2, phoneSpeaker ? 0.015 : 0.008, residualThreshold);
           var chunkMs = samples.length / ctx.sampleRate * 1000;
           S.speechMs = strong ? S.speechMs + chunkMs : Math.max(0, S.speechMs - chunkMs);
           S.held.push(pcm); if (S.held.length > Math.ceil(320 / chunkMs)) S.held.shift();
-          if (S.speechMs >= (phoneSpeaker ? 240 : 64)) { // on phones, ~0.16 s of real speech over the voice, not an echo blip
-            S.bargeIn = true; S.lastActivity = Date.now(); S.nudges = 0; S.directoryRepair = null; if (S.answer && S.answer.endedAt !== null) cancelAnswer(S);
-            // Let actual speech interrupt immediately, while the server detects it
-            // and sends interrupted. Duck rather than discard until confirmed.
-            if (S.out) S.out.gain.setTargetAtTime(0.18, ctx.currentTime, 0.015);
-            clearTimeout(S.duckTimer);
-            S.duckTimer = setTimeout(function() { if (S === session && S.out && S.ctx) S.out.gain.setTargetAtTime(1, S.ctx.currentTime, 0.1); }, 800);
+          if (S.speechMs >= (phoneSpeaker ? 150 : 96)) { // a short burst of real speech over the voice, not an echo blip
+            S.lastActivity = Date.now(); S.nudges = 0; S.directoryRepair = null; if (S.answer && S.answer.endedAt !== null) cancelAnswer(S);
+            // Like a person: the moment the caller starts talking, stop and listen. Their words go to Gemini at once
+            // (it interrupts its turn on hearing them); the rest of the old answer is dropped.
             S.held.forEach(function(chunk) { send(ws, { realtimeInput: { audio: { data: b64(chunk), mimeType: "audio/pcm;rate=" + IN_RATE } } }); });
-            S.held = []; return;
+            S.held = [];
+            yieldToCaller(ctx);
+            return;
           }
           pcm = new Int16Array(pcm.length);
         } else {
