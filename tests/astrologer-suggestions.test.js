@@ -2,20 +2,32 @@ const test=require('node:test'),assert=require('node:assert'),fs=require('fs'),p
 process.env.JEEVANITI_SITE='https://jeevaniti.invalid';
 const eng=require('../src/ai/consultation-engine');
 const plan=(answer,lifeDomain,extra={})=>({answer,lifeDomain,needsClarification:false,...extra});
-test('text chat: answer unchanged, matching Jeevan Niti astrologers added under it',async()=>{
-  const ans='Your 7th house lord Jupiter is strong; marriage looks likely in 2027-28.';
-  const p=await eng._withAstrologerSuggestions(plan(ans,'marriage'),{message:'Meri shaadi kab hogi?'});
-  assert.ok(p.answer.startsWith(ans));
-  assert.match(p.answer,/Is vishay ke liye suggested Jeevan Niti astrologer:\*\* \[[^\]]+\]\(https:\/\/jeevaniti\.invalid\/pages\/astrologer-[a-z0-9-]+\)/);
-  const c=await eng._withAstrologerSuggestions(plan('Career answer.','career'),{message:'Should I change my job?'});
-  assert.match(c.answer,/Suggested Jeevan Niti astrologers for this:\*\* \[Acharya Mahesh Joshi\]/);
+const chart={ascendant:{sign:'Leo'},placements:{Sun:{sign:'Taurus'}}};
+const convo=(pairs)=>pairs.flatMap(([u,a])=>[{role:'user',content:u},{role:'assistant',content:a}]);
+const talk=convo([['I lost my job last month','I am sorry, that is heavy.'],['Rohit, 5 June 1990, 10:30 am, Lucknow','Your Kundli is ready, Rohit.'],['When will I get a new job?','Your Saturn period supports steady work.'],['I have a bank interview next week','That is promising; prepare well.'],['My wife is worried about money','It makes sense she worries.'],['Should we delay buying a house?','Waiting a few months is wiser.']]);
+test('no astrologer suggestions before a real conversation',async()=>{
+  for(const [msg,pl,hist,ch] of [['I lost my job and I am stressed',plan('I am sorry.','career'),[],null],['When will I get a job?',plan('Your 10th house…','career'),convo([['hi','Hello!']]),chart],['Hi',plan('Hello!','general'),talk,chart]]){
+    const r=await eng._withAstrologerSuggestions(pl,{message:msg,history:hist,chart:ch});assert.equal(r.answer,pl.answer,msg);
+  }
 });
-test('clarifying questions still offer a human astrologer; no duplicates',async()=>{
-  const q=await eng._withAstrologerSuggestions(plan('Please share your birth time.','general',{needsClarification:true}),{message:'I want to know about my career'});
-  assert.match(q.answer,/^Please share your birth time\.\n\n\*\*Suggested Jeevan Niti astrologers for this:/);
-  const once=await eng._withAstrologerSuggestions(plan('x','career'),{message:'job'});
-  const twice=await eng._withAstrologerSuggestions({...once},{message:'job'});
-  assert.equal(once.answer,twice.answer);
+test('after a real conversation: one natural line, chosen from everything they talked about',async()=>{
+  const r=await eng._withAstrologerSuggestions(plan('Stay steady this month.','career'),{message:'Any remedy?',history:talk,chart});
+  assert.match(r.answer,/^Stay steady this month\.\n\nSince we've talked about [^,]+, it could really help to speak one-on-one with a Jeevan Niti astrologer who works on exactly this: \[[^\]]+\]\(https:\/\/jeevaniti\.invalid\/pages\/astrologer-/);
+  assert.match(r.answer,/your career|money|home and property/);
+  const again=await eng._withAstrologerSuggestions(plan('Keep going.','career'),{message:'Ok what else?',history:[...talk,{role:'user',content:'Any remedy?'},{role:'assistant',content:r.answer}],chart});
+  assert.equal(again.answer,'Keep going.');
+});
+test('asking for an astrologer gets one straight away; no duplicates',async()=>{
+  const r=await eng._withAstrologerSuggestions(plan('Yes, we have human astrologers.','general'),{message:'Can you recommend a human astrologer?',history:[],chart:null});
+  assert.match(r.answer,/My human-astrologer recommendation:\*\* \[/);
+  const twice=await eng._withAstrologerSuggestions({...r},{message:'Can you recommend a human astrologer?'});
+  assert.equal(r.answer,twice.answer);
+});
+test('a new issue later in a long chat brings a fresh, matching suggestion',async()=>{
+  const first=await eng._withAstrologerSuggestions(plan('Stay steady.','career'),{message:'Any remedy?',history:talk,chart});
+  const later=[...talk,{role:'user',content:'Any remedy?'},{role:'assistant',content:first.answer},{role:'user',content:'thanks'},{role:'assistant',content:'Welcome!'},{role:'user',content:'ok'},{role:'assistant',content:'Sure.'}];
+  const r=await eng._withAstrologerSuggestions(plan('Studies look supportive.','education'),{message:'My son has board exams in March, how will he do?',history:later,chart});
+  assert.match(r.answer,/Since we've talked about your studies|your family/);
 });
 test('voice: tool + short rule, no astrologer list in the prompt',()=>{
   const lv=fs.readFileSync(path.join(__dirname,'..','live-voice.js'),'utf8');
