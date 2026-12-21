@@ -1,5 +1,5 @@
 const ALLOWED_DOMAINS=['career','marriage','finance','business','foreign','education','family','children','wellbeing','spirituality','general'];
-const {verifyAnswer,buildVerifiedAnswer}=require('./answer-grounding');
+const {verifyAnswer,buildVerifiedAnswer,pruneAnswer}=require('./answer-grounding');
 const prediction=require('../../prediction-evidence');
 const fineDasha=require('./fine-dasha');
 const {calculateVimshottari}=require('../astrology/vimshottari');
@@ -142,6 +142,16 @@ function personalizationIssues(answer,payload){
   if(!/house|bhava|bhav|भाव|घर/i.test(text))problems.push('personal forecast omits natal house activation');
   return problems;
 }
+// When a draft still has problems, keep the astrologer-style answer if most of it is verified: drop only wrong planet
+// sentences and name the running periods; use the data-only answer just when too little survives.
+function salvage(parsed,payload){
+  const pruned=pruneAnswer(parsed.answer,payload);
+  if(pruned.kept<2||pruned.ratio<0.6||verifyAnswer(pruned.text,payload).some(issue=>!/omits|lacks/i.test(issue)))return null;
+  let text=pruned.text;const levels=payload.predictionEvidence?.dashaLevels||[];
+  const md=levels.find(l=>l.level==='mahadasha'),ad=levels.find(l=>l.level==='antardasha');
+  if(md&&!new RegExp(md.lord,'i').test(text))text+=`\n\nYour running period is ${md.lord} Mahadasha${ad?` with ${ad.lord} Antardasha (until ${ad.end})`:''}, which colours how this unfolds.`;
+  return{...parsed,answer:text,confidence:'medium'};
+}
 async function createSemanticConsultation(config,payload){
   if(!config.geminiApiKey)return null;
   payload=preparePrediction(payload);
@@ -164,9 +174,9 @@ async function createSemanticConsultation(config,payload){
     try{if(left()<6000)throw new Error('No time left to regenerate');let regen=null,regenError=null;
       for(const model of [usedModel,...models.filter(item=>item!==usedModel)]){if(left()<6000)break;try{regen=await attempt(config,payload,model,issues,left());break}catch(error){regenError=error}}
       if(!regen)throw regenError||new Error('No time left to regenerate');parsed=regen;issues=[...verifyAnswer(parsed.answer,payload),...personalizationIssues(parsed.answer,payload)]}
-    catch(error){console.error('Regeneration failed after grounding validation',error.message);parsed.answer=withConsultInvite(buildVerifiedAnswer(payload,issues),payload);parsed.confidence='low';parsed.safetyNotes=[...(parsed.safetyNotes||[]),'A draft contained chart claims that could not be verified; this response uses only the supplied calculation data.'];return parsed}
+    catch(error){console.error('Regeneration failed after grounding validation',error.message);const kept=salvage(parsed,payload);if(kept){console.error('Kept the verified part of the draft:',issues.join(' | '));return kept}parsed.answer=withConsultInvite(buildVerifiedAnswer(payload,issues),payload);parsed.confidence='low';parsed.safetyNotes=[...(parsed.safetyNotes||[]),'A draft contained chart claims that could not be verified; this response uses only the supplied calculation data.'];return parsed}
   }
-  if(issues.length){parsed.answer=withConsultInvite(buildVerifiedAnswer(payload,issues),payload);parsed.confidence='low';parsed.safetyNotes=[...(parsed.safetyNotes||[]),'Some chart-specific claims could not be validated against the calculation output.']}
+  if(issues.length){console.error('Grounding issues after regeneration:',issues.join(' | '));const kept=salvage(parsed,payload);if(kept)return kept.answer.includes('**Traditional references:**')||!payload.predictionEvidence||payload.conversation?.channel==='voice'?kept:{...kept,answer:kept.answer+'\n\n'+prediction.sourceLinks(payload.predictionEvidence)};parsed.answer=withConsultInvite(buildVerifiedAnswer(payload,issues),payload);parsed.confidence='low';parsed.safetyNotes=[...(parsed.safetyNotes||[]),'Some chart-specific claims could not be validated against the calculation output.']}
   if(payload.predictionEvidence&&payload.conversation?.channel!=='voice'&&!parsed.answer.includes('**Traditional references:**'))parsed.answer+='\n\n'+prediction.sourceLinks(payload.predictionEvidence);
   return parsed;
 }
