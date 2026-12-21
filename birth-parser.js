@@ -29,8 +29,8 @@ function findTime(text){
   if((m=/\b(\d{1,2})\s*(?:o'?clock)\b/i.exec(text))){let h=applyPeriod(+m[1],'',text);if(h<24)return{hhmm:`${pad(h)}:00`,start:m.index,end:m.index+m[0].length}}
   return null;
 }
-const FILLER=/\b(?:my|i|was|am|is|are|the|a|an|of|on|at|in|around|about|approximately|approx|exactly|time|date|birth|born|dob|tob|pob|details|detail|kundli|kundali|chart|horoscope|generate|make|create|calculate|prepare|show|please|pls|for|me|name|place|city|location|and|it|here|are|these|hi|hello|hey|namaste|from|were|day|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|am|pm)\b/gi;
-const NOT_NAME=/\b(?:born|birth|dob|date|time|place|name|hi|hello|hey|namaste|please|kundli|kundali|chart|horoscope|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|am|pm|on|at|in)\b/i;
+const FILLER=/\b(?:banao|banaiye|bana|ko|mein|hua|hui|mera|meri|janam|janm|career|job|marriage|shaadi|shadi|health|love|money|business|finance|education|my|i|was|am|is|are|the|a|an|of|on|at|in|around|about|approximately|approx|exactly|time|date|birth|born|dob|tob|pob|details|detail|kundli|kundali|chart|horoscope|generate|make|create|calculate|prepare|show|please|pls|for|me|name|place|city|location|and|it|here|are|these|hi|hello|hey|namaste|from|were|day|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|am|pm)\b/gi;
+const NOT_NAME=/\b(?:mera|meri|mere|janam|janm|kundli|born|birth|dob|date|time|place|name|hi|hello|hey|namaste|please|kundli|kundali|chart|horoscope|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|am|pm|on|at|in)\b/i;
 const FILLER_WORD=/^(?:my|i|was|the|a|an|of|is|are|for|me|and)$/i;
 function cleanPlace(value){
   let p=String(value||'').replace(/\s+/g,' ').trim();
@@ -66,8 +66,12 @@ function parse(text,options={}){
   }
   const labeled=/(?:birth\s*place|place\s*of\s*birth|pob|place|city|location|born\s+(?:in|at)|birth\s*city)\s*(?:is|=|:|-|–)?\s*([^\n;|]+)/i.exec(work);
   if(labeled){const place=cleanPlace(labeled[1]);if(place)out.place=place}
+  if(!out.place&&(out.dob||out.time||out.latitude!==undefined)){ // "… at 7:20 pm in Raipur, Chhattisgarh." → the words after in/from
+    const at=/\b(?:in|from)\s+((?:\p{Lu}[\p{L}'.-]*)(?:[ \t]*,?[ \t]*\p{Lu}[\p{L}'.-]*){0,4})/u.exec(work.replace(/(?:^|[.!?\n])\s*(?:when|what|how|will|why|which|where|who|kab|kya|kaise|kaisa|kaisi|should|can|could|would|is|are|do|does|tell|batao|bataiye)\b[^.?!\n]*\?/gi,' '));
+    if(at){const place=cleanPlace(at[1]);if(place&&!NOT_NAME.test(place))out.place=place}
+  }
   if(!out.place&&(out.dob||out.time||out.latitude!==undefined)){
-    const leftover=work.replace(/\b(?:give|tell|show|can|could|would|what|whats|how|why|need|want|let|explain|predict|check|also|overall|full|complete|reading|read)\b.*$/i,' ').replace(/[0-9]+/g,' ').replace(/[;:|()\/\\\-–—_.!?'"]+/g,' ').replace(FILLER,' ').replace(/\s*,\s*/g,', ').replace(/(?:,\s*)+/g,', ').replace(/^[,\s]+|[,\s]+$/g,'').replace(/[ \t]+/g,' ').trim();
+    const leftover=work.replace(/(?:^|[.!?\n])\s*(?:when|what|how|will|why|which|where|who|kab|kya|kaise|kaisa|kaisi|should|can|could|would|is|are|do|does|tell|batao|bataiye)\b[^.?!\n]*\?/gi,' ').replace(/\b(?:give|tell|show|can|could|would|what|whats|how|why|need|want|let|explain|predict|check|also|overall|full|complete|reading|read)\b.*$/i,' ').replace(/[0-9]+/g,' ').replace(/[;:|()\/\\\-–—_.!?'"]+/g,' ').replace(FILLER,' ').replace(/\s*,\s*/g,', ').replace(/(?:,\s*)+/g,', ').replace(/^[,\s]+|[,\s]+$/g,'').replace(/[ \t]+/g,' ').trim();
     const place=cleanPlace(leftover);if(place&&/^[\p{L}\s,]+$/u.test(place)&&place.split(/[\s,]+/).filter(Boolean).length<=6)out.place=place;
   }
   if(out.latitude!==undefined&&!out.place)out.place=`${out.latitude}, ${out.longitude}`;
