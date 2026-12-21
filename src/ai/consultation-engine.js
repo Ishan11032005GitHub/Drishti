@@ -157,7 +157,8 @@ function salvage(parsed,payload){
   if(pruned.kept<2||pruned.ratio<0.6||verifyAnswer(pruned.text,payload).some(issue=>!/omits|lacks/i.test(issue)))return null;
   let text=pruned.text;const levels=payload.predictionEvidence?.dashaLevels||[];
   const md=levels.find(l=>l.level==='mahadasha'),ad=levels.find(l=>l.level==='antardasha');
-  if(md&&!new RegExp(md.lord,'i').test(text))text+=`\n\nYour running period is ${md.lord} Mahadasha${ad?` with ${ad.lord} Antardasha (until ${ad.end})`:''}, which colours how this unfolds.`;
+  const toldBefore=(payload.history||[]).some(t=>t&&t.role==='assistant'&&/dasha|dasa|दशा/i.test(String(t.content||''))); // said once is enough in a conversation
+  if(md&&!toldBefore&&!new RegExp(md.lord,'i').test(text))text+=`\n\nYour running period is ${md.lord} Mahadasha${ad?` with ${ad.lord} Antardasha (until ${ad.end})`:''}, which colours how this unfolds.`;
   return{...parsed,answer:text,confidence:'medium'};
 }
 async function createSemanticConsultation(config,payload){
