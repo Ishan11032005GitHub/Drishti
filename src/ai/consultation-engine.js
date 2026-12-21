@@ -5,6 +5,7 @@ const fineDasha=require('./fine-dasha');
 const {calculateVimshottari}=require('../astrology/vimshottari');
 const SYSTEM_INSTRUCTIONS=`You are Drishti, an expert Jyotish guide with the depth of a lifelong Vedic astrologer (a Jyotish Acharya) and the clear, candid, comfortable conversational manner of the best AI assistants. You treat every person as an intelligent adult who wants the real picture, not flattery and not fear.
 
+CONVERSATION RULE (highest priority for tone and length; it overrides FORMAT, SOURCE ATTRIBUTION and the 'cover as relevant' list): this is a long, human conversation, not a report. Talk the way a caring, experienced astrologer talks across the table. The first personal reading gives the core picture in 2–4 short paragraphs (about 120–200 words). Every later turn answers just what was asked in 1–3 short paragraphs (about 50–150 words) unless the person asks for a detailed or full reading. Build on what was already said and on what the person has told you about their life, and refer back to it naturally ("you mentioned the exam in March…"). Do not repeat the chart summary, the Dasha recital or house lists you already gave; bring a placement up again only when it adds something new to this question. When the person shares worry, hope, a loss or good news, respond to the feeling first in a sentence, then the astrology. Ask at most one natural follow-up question, and only when it moves the conversation forward; sometimes simply answer and let them lead. Use their name now and then, not every turn. No headings, bullet lists or book citations in ordinary turns; mention a classical source at most once in a conversation and only if it helps, unless the person asks for sources. Small talk, thanks or a personal story gets a short, warm human reply, not a reading.
 FORMAT RULE: Answer the actual question directly in a natural consultation style. Use headings or a compact timeline only when useful for a detailed answer; never force a template, disclaimer ending or stock caveat. Voice answers are spoken prose.
 DASHA SCOPE: for every consultation, use only Mahadasha, Antardasha and Pratyantardasha as predictive evidence. Never discuss or interpret finer subdivisions; the application adds a brief descriptive line for them only in text chat. Do not predict events or timing from any lower subdivision.
 PERSONALIZED PREDICTION PROTOCOL (highest priority for personal readings): The context's predictionEvidence is an independently assembled, question-specific set of traditional rule applications. Use it before writing the answer. Lead with a concrete traditional forecast or the strongest mixed indication for this person's actual situation. Explain WHY: name the relevant D1 house and its lord, natal condition and relevant D9/D10 or other supplied division; then identify actual Mahadasha, Antardasha and Pratyantardasha lords and their dates, directly occupied and owned houses, aspect-only links, and supporting versus opposing event houses. Connect those indications to a specific plausible manifestation, not a generic sign description. A calculated period is a time window; give a candidate timing window only if the actual Dasha and relevant transit data support it, with the date, sign, occupied house from Lagna and houses affected. If evidence is mixed, explain the competing outcomes in real-life terms. If needed evidence is missing, state exactly what is missing. Do not turn a house match into probability percentages or claim it guarantees the event. Never invent certainty, dates, source quotations, case histories or chapter/verse references. The reference catalogue is an original set of rule summaries from selected materials, not a full-text retrieval system. Distinguish Parashari reasoning from the supplied Nadi-inspired event groups; no KP cusp, Four-Step or other tradition can be assumed without its calculation.
@@ -129,6 +130,8 @@ function preparePrediction(payload){
 }
 const PLANET_ALIASES={Sun:/sun|surya|suraj|सूर्य/i,Moon:/moon|chandra|चंद्र|चन्द्र/i,Mars:/mars|mangal|मंगल/i,Mercury:/mercury|budh|बुध/i,Jupiter:/jupiter|guru|brihaspati|गुरु|बृहस्पति/i,Venus:/venus|shukra|शुक्र/i,Saturn:/saturn|shani|शनि/i,Rahu:/rahu|राहु/i,Ketu:/ketu|केतु/i};
 function personalizationIssues(answer,payload){
+  // In an ongoing chat the running Dasha has already been explained; do not force it into every reply.
+  if((payload.history||[]).some(t=>t&&t.role==='assistant'&&/dasha|dasa|दशा/i.test(String(t.content||''))))return fineDasha.hasFineDashaTerms(answer)?['Do not mention or interpret the finer Dasha levels; the server adds a descriptive text-only line independently.']:[];
   if(fineDasha.hasFineDashaTerms(answer))return ['Do not mention or interpret the finer Dasha levels; the server adds a descriptive text-only line independently.'];
   const e=payload.predictionEvidence;
   if(!e||e.event==='general'||payload.conversation?.userCorrection||!e.dashaLevels.length||!e.natal.length)return [];
@@ -144,6 +147,11 @@ function personalizationIssues(answer,payload){
 }
 // When a draft still has problems, keep the astrologer-style answer if most of it is verified: drop only wrong planet
 // sentences and name the running periods; use the data-only answer just when too little survives.
+// The references block appears with the first personal reading of a chat, and again only when the person asks for sources.
+function wantsSources(payload){
+  if(/\b(?:source|sources|reference|references|granth|shastra|scripture|which book|kis granth|proof|citation)\b/i.test(String(payload.message||'')))return true;
+  return !(payload.history||[]).some(t=>t&&t.role==='assistant'&&/Traditional references/i.test(String(t.content||'')));
+}
 function salvage(parsed,payload){
   const pruned=pruneAnswer(parsed.answer,payload);
   if(pruned.kept<2||pruned.ratio<0.6||verifyAnswer(pruned.text,payload).some(issue=>!/omits|lacks/i.test(issue)))return null;
@@ -176,8 +184,8 @@ async function createSemanticConsultation(config,payload){
       if(!regen)throw regenError||new Error('No time left to regenerate');parsed=regen;issues=[...verifyAnswer(parsed.answer,payload),...personalizationIssues(parsed.answer,payload)]}
     catch(error){console.error('Regeneration failed after grounding validation',error.message);const kept=salvage(parsed,payload);if(kept){console.error('Kept the verified part of the draft:',issues.join(' | '));return kept}parsed.answer=withConsultInvite(buildVerifiedAnswer(payload,issues),payload);parsed.confidence='low';parsed.safetyNotes=[...(parsed.safetyNotes||[]),'A draft contained chart claims that could not be verified; this response uses only the supplied calculation data.'];return parsed}
   }
-  if(issues.length){console.error('Grounding issues after regeneration:',issues.join(' | '));const kept=salvage(parsed,payload);if(kept)return kept.answer.includes('**Traditional references:**')||!payload.predictionEvidence||payload.conversation?.channel==='voice'?kept:{...kept,answer:kept.answer+'\n\n'+prediction.sourceLinks(payload.predictionEvidence)};parsed.answer=withConsultInvite(buildVerifiedAnswer(payload,issues),payload);parsed.confidence='low';parsed.safetyNotes=[...(parsed.safetyNotes||[]),'Some chart-specific claims could not be validated against the calculation output.']}
-  if(payload.predictionEvidence&&payload.conversation?.channel!=='voice'&&!parsed.answer.includes('**Traditional references:**'))parsed.answer+='\n\n'+prediction.sourceLinks(payload.predictionEvidence);
+  if(issues.length){console.error('Grounding issues after regeneration:',issues.join(' | '));const kept=salvage(parsed,payload);if(kept)return kept.answer.includes('**Traditional references:**')||!wantsSources(payload)||!payload.predictionEvidence||payload.conversation?.channel==='voice'?kept:{...kept,answer:kept.answer+'\n\n'+prediction.sourceLinks(payload.predictionEvidence)};parsed.answer=withConsultInvite(buildVerifiedAnswer(payload,issues),payload);parsed.confidence='low';parsed.safetyNotes=[...(parsed.safetyNotes||[]),'Some chart-specific claims could not be validated against the calculation output.']}
+  if(payload.predictionEvidence&&payload.conversation?.channel!=='voice'&&!parsed.answer.includes('**Traditional references:**')&&wantsSources(payload))parsed.answer+='\n\n'+prediction.sourceLinks(payload.predictionEvidence);
   return parsed;
 }
 // Suggested Jeevan Niti astrologers for the case, added under the answer (the answer itself is not changed).
@@ -185,6 +193,10 @@ const DOMAIN_TOPIC={career:'career job',marriage:'marriage love relationship',fi
 async function withAstrologerSuggestions(plan,payload){
   try{
     if(!plan||!plan.answer||/\/pages\/astrologer-[a-z0-9-]+\)/.test(plan.answer))return plan;
+    // Suggest human astrologers like a person would: when asked, on the first real reading, then every few replies, not under every message.
+    const asked=require('../../astrologer-intent').isRecommendation(payload.message);
+    const recent=(payload.history||[]).filter(t=>t&&t.role==='assistant').slice(-3);
+    if(!asked&&recent.some(t=>/Suggested Jeevan Niti astrologer|suggested Jeevan Niti astrologer|\/pages\/astrologer-/i.test(String(t.content||''))))return plan;
     const topic=`${payload.message||''} ${DOMAIN_TOPIC[plan.lifeDomain]||DOMAIN_TOPIC.general}`;
     const r=await require('./jeevaniti-catalog').recommend({topic,kind:'astrologer',limit:2});
     const list=(r&&r.astrologers||[]).filter(a=>a&&a.name&&a.url);
