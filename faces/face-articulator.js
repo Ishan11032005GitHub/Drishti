@@ -20,16 +20,16 @@
 
   /* w: approach rate (1/s), vmax: units/s, amax: units/s^2, lead: ms of look-ahead used for this articulator */
   const CHANNELS = {
-    jaw:     { w: 40, vmax: 7.0, amax: 320, lead: 55 },
-    upRaise: { w: 38, vmax: 7.5, amax: 340, lead: 60 },
-    lowDown: { w: 36, vmax: 7.0, amax: 320, lead: 55 },
-    spread:  { w: 30, vmax: 6.0, amax: 230, lead: 90 },
-    round:   { w: 26, vmax: 5.2, amax: 190, lead: 110 },
+    jaw:     { w: 20, vmax: 3.4, amax: 140, lead: 70 },
+    upRaise: { w: 20, vmax: 3.6, amax: 150, lead: 70 },
+    lowDown: { w: 20, vmax: 3.4, amax: 140, lead: 70 },
+    spread:  { w: 14, vmax: 2.6, amax: 90, lead: 110 },
+    round:   { w: 12, vmax: 2.4, amax: 80, lead: 130 },
     press:   { w: 64, vmax: 14.0, amax: 900, lead: 12 },
     tuck:    { w: 40, vmax: 8.0, amax: 340, lead: 40 },
     chin:    { w: 22, vmax: 4.5, amax: 140, lead: 40 }
   };
-  const LIMITS = { jaw: 0.6, upRaise: 0.9, lowDown: 0.65, spread: 0.85, round: 0.9, press: 1, tuck: 1, chin: 1 };
+  const LIMITS = { jaw: 0.42, upRaise: 0.6, lowDown: 0.5, spread: 0.45, round: 0.5, press: 1, tuck: 1, chin: 1 };
 
   class Follower {
     constructor(p) { this.p = p; this.pos = 0; this.vel = 0; }
@@ -277,7 +277,9 @@
         }
       } else if (sP.o < 0.015 && t - lastSpeechAt < 220 && t - lastSpeechAt > 0) { pressT = 0.6; chinT = 0.4; }
       if (!lookahead) { const pre = sample(t, 150); if (pre.o > 0.06 && raw.o < 0.02) jawFloor = Math.max(jawFloor, 0.09); }
-      const jawEff = Math.max(jawT * (1 - 0.92 * pressT), jawFloor);
+      // keep lips softly parted between syllables while talking instead of clapping shut on every one
+      if (t - lastSpeechAt < 260 && !(pressT >= 1)) jawFloor = Math.max(jawFloor, 0.07);
+      const jawEff = Math.max(jawT * (1 - 0.75 * pressT), jawFloor);
       chinT = Math.max(chinT, 0.28 * roundT);
 
       const jaw = ch.jaw.step(jawEff, dt);

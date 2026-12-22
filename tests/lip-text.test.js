@@ -69,7 +69,7 @@ test("articulator: a B hint closes the lips, an F hint tucks the lip, no hint le
     if (i >= 50 && i < 75) maxPress = Math.max(maxPress, c.press);
     if (i >= 80) maxTuck = Math.max(maxTuck, c.tuck);
   }
-  assert.ok(openJaw > 0.3, "vowel without hints keeps the jaw open");
+  assert.ok(openJaw > 0.2, "vowel without hints keeps the jaw open");
   assert.ok(maxPress > 0.8, `B hint press ${maxPress}`);
   assert.ok(maxTuck > 0.5, `F hint tuck ${maxTuck}`);
   press.length = 0; void runBrain;
