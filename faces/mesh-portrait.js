@@ -29,9 +29,9 @@
     "  float t=va.x,gap=max(va.y,1e-5),un=clamp(abs(va.z),0.,1.);",
     "  float d=t*gap,dl=(1.-t)*gap,px=.0046;",
     // mouth cavity: deep and dark, a little warmer toward the lower lip, with soft occlusion at the corners
-    "  vec3 col=mix(vec3(.07,.03,.028),vec3(.20,.085,.075),smoothstep(.25,1.,t));",
-    "  col*=1.-.62*smoothstep(.45,1.,un);",
-    "  col*=1.-.55*(1.-smoothstep(0.,.9*uLipH,d));",
+    "  vec3 col=mix(vec3(.17,.065,.06),vec3(.36,.14,.13),smoothstep(.2,1.,t));",
+    "  col*=1.-.4*smoothstep(.5,1.,un);",
+    "  col*=1.-.3*(1.-smoothstep(0.,.9*uLipH,d));",
     // upper teeth: two large central incisors, smaller laterals, pointed canines and premolars, each a rounded tooth
     // with its own seam, highlight and biting edge; shadowed by the upper lip and hidden at small openings
     "  float vis=smoothstep(.14*uLipH,.5*uLipH,gap);",
@@ -63,14 +63,14 @@
     // wet inner lip: a reddish mucosal rim where the lips meet the cavity, with a faint highlight on the lower lip
     "  float rim=smoothstep(.22*uLipH,1.1*uLipH,gap)*(1.-smoothstep(.55,.98,un));",
     "  float rU=(1.-smoothstep(0.,.13*uLipH,d)),rL=(1.-smoothstep(0.,.2*uLipH,dl));",
-    "  vec3 mucosa=vec3(.22,.10,.09);",
-    "  col=mix(col,mucosa,rU*rim*.2*(1.-up2*.8));",
-    "  col=mix(col,mucosa*1.15,rL*rim*.16);",
+    "  vec3 mucosa=vec3(.42,.19,.18);",
+    "  col=mix(col,mucosa,rU*rim*.35*(1.-up2*.8));",
+    "  col=mix(col,mucosa*1.1,rL*rim*.45);",
     "  float hl=exp(-pow((dl-.11*uLipH)/(.045*uLipH),2.))*rim*(1.-un*un);",
     "  col+=vec3(.07,.05,.045)*hl;",
     // tongue: low and soft, only for a wide open mouth
-    "  float tg=smoothstep(.55,.95,t)*smoothstep(1.1*uLipH,2.2*uLipH,gap)*(1.-smoothstep(.1,.65,un))*(1.-up2)*(1.-lo2);",
-    "  col=mix(col,vec3(.46,.17,.20)*(.8+.2*t),tg*.8);",
+    "  float tg=smoothstep(.4,.9,t)*smoothstep(.7*uLipH,1.6*uLipH,gap)*(1.-smoothstep(.15,.7,un))*(1.-up2)*(1.-lo2);",
+    "  col=mix(col,vec3(.58,.25,.27)*(.85+.15*t),tg*.85);",
     "  gl_FragColor=vec4(cam(col*uLight,gl_FragCoord.xy),1.);}"
   ].join("\n");
 
