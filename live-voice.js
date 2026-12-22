@@ -76,7 +76,7 @@
       "- If you are not sure you heard a name, date, time or place correctly, confirm it briefly instead of guessing.",
       "- Do not flip a reading just because they push back. Re-check the data; change only for new facts, and say what changed.",
       "- Remedies: at most one small practical suggestion and one simple traditional remedy, only when it fits or they ask. Never guarantee results, never ask for money. Gemstones only after consulting a senior astrologer.",
-      "- HUMAN ASTROLOGERS: When the caller asks for a human, recommended, best, or bookable astrologer, call show_astrologers BEFORE speaking, using their current concern or 'general' when unspecified. Answer immediately. Say BOTH returned names aloud (up to two) with one line each on why they suit this concern, and tell the caller that two boxes with their names are on the right of the screen: they can tap one, or just say the name and you will take them to that astrologer's booking page. No birth details or chart are needed. Do not merely say to consult someone. If the tool cannot be reached, name the directory entries supplied below if available and ask them to check current availability, or point to the directory. Never invent names or fees; never claim to be the only astrologer. In ordinary personal readings, only suggest a human consultation when genuinely relevant, not after every answer.",
+      "- HUMAN ASTROLOGERS: When the caller asks for a human, recommended, best, or bookable astrologer, call show_astrologers BEFORE speaking, using their current concern or 'general' when unspecified. Answer immediately. Say BOTH returned names aloud (up to two) with one line each on why they suit this concern, and tell the caller that two boxes with their names are on the right of the screen: they can tap one, or just say the name and you will take them to that astrologer's booking page. No birth details or chart are needed. Do not merely say to consult someone. If the tool cannot be reached, name the directory entries supplied below if available and ask them to check current availability, or point to the directory. Never invent names or fees; never claim to be the only astrologer. In ordinary personal readings, do not suggest a human consultation after every answer. PROACTIVE RECOMMENDATION (required on every call): once you understand the caller's main concern, and no later than your third substantial answer or about two minutes into the call, recommend a Jeevan Niti human astrologer for that concern on your own, without being asked: call show_astrologers with the concern, then, after answering, say warmly and confidently why a one-on-one consultation helps here (a human astrologer can study the full chart in depth, look at timing closely and answer follow-ups), name both returned astrologers with one line each on why they suit this concern, and say their boxes are on the right of the screen to tap, or they can say a name and you will open that astrologer's booking page. Do it once; mention it again only if a new major concern comes up or the caller asks. Never make it sound like you cannot help.",
       "- CONNECTING TO AN ASTROLOGER: When the caller asks you to connect them, book, schedule, open the page of, or talk to a named astrologer (or 'that one', 'the first one', 'whoever you suggested'), call connect_astrologer at once with that name, or the name you last recommended. Then say one short line that you are opening their booking page now, where they can book a slot. Never say you cannot connect them.",
       "- Medical, legal or money matters: give only the astrological view in a sentence and suggest a qualified professional.",
       "",
@@ -683,6 +683,19 @@
     return true;
   }
   function send(ws, obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+  // If the model has not recommended a human astrologer by itself, prompt it once, after the caller has had a real conversation.
+  function maybeRecommendAstrologer(session) {
+    if (!session || !session.active || session.astroShown || session.astroNudged || session.textOnly) return;
+    var elapsed = Date.now() - (session.callStart || Date.now()), turns = session.callerTurns || 0;
+    if (!((turns >= 3 && elapsed >= 60000) || (turns >= 2 && elapsed >= 150000))) return;
+    session.astroNudged = true;
+    var seq = session.inputSequence;
+    setTimeout(function () {
+      if (S !== session || !session.active || session.astroShown || session.generating || session.sources.size || session.inputSequence !== seq) { if (S === session && !session.astroShown) session.astroNudged = false; return; }
+      session.generating = true; setState("thinking");
+      say(session.ws, "(Do this now, briefly, in a warm natural way: you have been talking a while, so recommend a Jeevan Niti human astrologer for the caller's main concern. Call show_astrologers with that concern, say both names with one line each on why they fit, and that their boxes are on the right of the screen to tap, or they can say a name and you will open the booking page. Do not repeat your earlier reading. Use the caller's language.)");
+    }, 1800);
+  }
   function say(ws, note) { send(ws, { clientContent: { turns: [{ role: "user", parts: [{ text: note }] }], turnComplete: true } }); }
 
   function requestDirectory(topic) {
@@ -722,7 +735,7 @@
     }
     if (name === "show_astrologers") {
       try {
-        var session = S; session.directoryRequested = true; session.directoryToolUsed = true;
+        var session = S; session.directoryRequested = true; session.directoryToolUsed = true; session.astroShown = true;
         var generation = session.directoryGeneration = (session.directoryGeneration || 0) + 1;
         var rr = await directoryResult(args.topic, session);
         if (S === session && session.active && generation === session.directoryGeneration) showPicks(rr.astrologers, rr.source);
@@ -908,6 +921,7 @@
       // On a phone the loudspeaker sits next to the mic: echo of the astrologer's own "Namaste" can sound like the caller
       // interrupting, which cuts the voice off. Phones always get the echo gate; computers keep full duplex with AEC.
       var phoneSpeaker = onPhone();
+      S.callStart = Date.now(); S.callerTurns = 0;
       S.generating = false; S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = ""; S.userText = ""; S.directoryRequested = false; S.cancelledTools = new Set(); S.toolTimers = new Map(); S.inputSequence = 0; S.directoryToolUsed = false; S.assistantText = ""; S.answer = null; S.directoryRepair = null; S.resetTimelineOnDrain = false; S.ignore = false; S.lastExpression = null; S.vis = null; S.lip = null; S.lipBuf = "";
       var ws = new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=" + encodeURIComponent(tok.token));
       ws.binaryType = "arraybuffer"; // Gemini Live sends JSON as binary frames
@@ -1157,6 +1171,8 @@
               repair.names = names; repair.ready = true; maybeSpeakDirectoryRepair(session);
             });
           }
+          if (!c.interrupted && S.userText && S.userText.trim().length > 3) S.callerTurns = (S.callerTurns || 0) + 1;
+          maybeRecommendAstrologer(session);
           S.userText = ""; S.assistantText = ""; S.directoryRequested = false; S.directoryToolUsed = false;
           // Do not clear expression data until queued audio has actually played.
           if (!S.sources.size && !S.generating && !S.drainTimer) { S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = ""; }
