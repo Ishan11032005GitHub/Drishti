@@ -479,3 +479,30 @@ test('interrupting like a person: the voice stops at once and listens; the rest 
     }finally{h.live.end()}
   }
 });
+test('voice call recommends a human astrologer on its own after a real conversation, once, and not if already shown', async()=>{
+  const talk=async(h,ws,text)=>{ws.emit({serverContent:{inputTranscription:{text}}});ws.emit({serverContent:{outputTranscription:{text:'I see.'},turnComplete:true}});await h.wait();};
+  const nudges=ws=>ws.sent.filter(x=>JSON.stringify(x).includes('recommend a Jeevan Niti human astrologer for the caller')).length;
+  {
+    const h=createHarness();
+    try{
+      const ws=await openCall(h,false);
+      await talk(h,ws,'I lost my job last month');h.advance(30000);
+      await talk(h,ws,'Will I find a new one soon?');h.advance(40000);
+      await talk(h,ws,'What should I focus on?');
+      await new Promise(r=>setTimeout(r,2000));await h.wait();
+      assert.equal(nudges(ws),1);
+      h.advance(60000);await talk(h,ws,'Thanks, anything else?');await new Promise(r=>setTimeout(r,2000));
+      assert.equal(nudges(ws),1,'only once per call');
+    }finally{h.live.end()}
+  }
+  {
+    const h=createHarness();
+    try{
+      const ws=await openCall(h,false);
+      ws.emit({toolCall:{functionCalls:[{id:'d1',name:'show_astrologers',args:{topic:'career'}}]}});await h.wait();await h.wait();
+      await talk(h,ws,'I lost my job');h.advance(40000);await talk(h,ws,'When will it improve?');h.advance(40000);await talk(h,ws,'Okay');
+      await new Promise(r=>setTimeout(r,2000));
+      assert.equal(nudges(ws),0);
+    }finally{h.live.end()}
+  }
+});
