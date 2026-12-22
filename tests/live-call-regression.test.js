@@ -293,6 +293,7 @@ test('both voice and video sessions receive active birth details and read fresh 
       const tokenBody=JSON.parse(h.requests.find(x=>String(x.url).includes('/api/realtime/token')).options.body);
       assert.equal(tokenBody.setup.systemInstruction.parts[0].text,sys);
       assert.equal(JSON.stringify(tokenBody.setup.tools),JSON.stringify(setup.tools));
+      assert.doesNotThrow(()=>require('../src/ai/live-token').sessionSetup(tokenBody.setup),'token server must accept the exact setup the call sends');
       assert.ok(tokenBody.setup.inputAudioTranscription);
       assert.equal(tokenBody.setup.model,undefined);
       assert.match(sys,/CURRENT BIRTH CONTEXT/);
