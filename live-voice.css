@@ -164,3 +164,7 @@ html[data-theme="dark"] .vc-x{background:#2d2036;border-color:#4d3c53;color:#fff
   .lv-pick em,.lv-pick .lv-badge{display:none}
   .lv-pick .lv-cta{min-height:32px;font-size:.8rem}
 }
+/* Neural avatar (faces/avatar-stream.js): real video over the still portrait; the mesh face stays underneath as fallback */
+.avp .avs{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .35s ease;pointer-events:none;background:transparent}
+.avp.avs-on .avs{opacity:1}
+.avp.avs-on>canvas,.avp.avs-on>img{visibility:hidden}

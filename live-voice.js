@@ -328,7 +328,27 @@
   function finalT() {}
 
   /* ---------------- Playback and controls ---------------- */
+  function activateAvatar(session) {
+    if (!session || S !== session || !session.avatarReady || session.avatarOn || session.avatarFailed || session.sources.size) return;
+    session.avatarOn = true;
+    if (session.mute && session.ctx) session.mute.gain.setTargetAtTime(0, session.ctx.currentTime, 0.01);
+  }
+  function avatarFailed(session) {
+    if (!session || session.avatarFailed) return;
+    session.avatarFailed = true; session.avatarReady = false;
+    if (session.avatarOn) { session.avatarOn = false; if (session.mute && session.ctx) session.mute.gain.setTargetAtTime(1, session.ctx.currentTime, 0.01); }
+  }
+  function startAvatar(session) {
+    var host = ui.face && ui.face.querySelector(".avp");
+    if (!session.video || !session.persona || !window.DrishtiAvatar || !host) return;
+    window.DrishtiAvatar.start(session.persona.id, host, { timeoutMs: 6000, onFail: function () { avatarFailed(session); } }).then(function (ok) {
+      if (S !== session || !session.active) { if (ok) window.DrishtiAvatar.close(); return; }
+      if (!ok) { session.avatarFailed = true; return; }
+      session.avatarReady = true; activateAvatar(session);
+    });
+  }
   function stopPlayback() {
+    if (S.avatarOn && window.DrishtiAvatar) window.DrishtiAvatar.skip();
     S.sources.forEach(function (s) { s.onended = null; try { s.stop(); } catch (e) {} try { s.disconnect(); } catch (e) {} });
     if (S.vis) S.vis.q.length = 0; // stop the mouth with the voice
     if (S.lip) { S.lip.reset(); S.lipBuf = ""; S.lipKey = ""; }
@@ -638,6 +658,7 @@
   function onPhone() { try { return !!((navigator.userAgentData && navigator.userAgentData.mobile) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "")); } catch (e) { return false; } }
   function playbackDrained() {
     if (!S.sources.size) {
+      activateAvatar(S);
       S.drainTimer = null;
       if (S.amb) S.amb.speaking(false);
       // A temporary audio gap is not the end of the assistant's turn.
@@ -656,6 +677,7 @@
     if (!samples.length) return false;
     clearTimeout(S.drainTimer); S.drainTimer = null;
     var session = S, ctx = S.ctx;
+    if (S.avatarOn && window.DrishtiAvatar) window.DrishtiAvatar.send(samples, rate);
     var buf = ctx.createBuffer(1, samples.length, rate); buf.getChannelData(0).set(samples);
     var src = ctx.createBufferSource(); src.buffer = buf; src.connect(S.analyser);
     src.onended = function () {
@@ -911,7 +933,7 @@
       await directoryPromise;
       if (S !== session || S.id !== attempt || !session.active) return;
       S.analyser = ctx.createAnalyser(); S.analyser.fftSize = 256; S.analyser.smoothingTimeConstant = 0.8;
-      S.out = ctx.createGain(); S.analyser.connect(S.out); S.out.connect(ctx.destination);
+      S.out = ctx.createGain(); S.analyser.connect(S.out); S.mute = ctx.createGain(); S.mute.gain.value = S.avatarOn ? 0 : 1; S.out.connect(S.mute); S.mute.connect(ctx.destination);
       S.amb = makeAmbience(ctx); S.amb.enabled(read(AMBIENCE_KEY, "on") !== "off" && !S.textOnly);
       S.nextAt = 0; S.playbackClock = makePlaybackClock(); S.lastActivity = Date.now(); S.nudges = 0; S.speechMs = 0; S.held = []; S.bargeIn = false; S.drainTimer = null; S.faceMood = null;
       // When the browser confirms hardware/WebRTC echo cancellation, do not silence the
@@ -938,7 +960,7 @@
         var audible = audioOffsetAt(heardClock(ctx), S.audioTimeline) !== null;
         if (audible) S.lastAudible = Date.now();
         // On a phone the whole reply counts as playing: gaps between audio chunks and the room's echo tail too.
-        var playing = !S.ignore && (audible || (phoneSpeaker && (S.generating || Date.now() - (S.lastAudible || 0) < 700))); // after the caller cuts in, nothing is playing: hear them fully
+        var playing = !S.ignore && (audible || (S.avatarOn && window.DrishtiAvatar && window.DrishtiAvatar.speaking) || (phoneSpeaker && (S.generating || Date.now() - (S.lastAudible || 0) < 700))); // after the caller cuts in, nothing is playing: hear them fully
         var cleaned = gate.process(samples, ctx.sampleRate, playing && (!hasAEC || phoneSpeaker));
         var pcm = resample(cleaned);
         if (!pcm.length) return;
@@ -1228,11 +1250,13 @@
     // Create the audio engine inside the tap so phones allow playback.
     try { S.ctx = new (window.AudioContext || window.webkitAudioContext)(); S.ctx.resume(); } catch (e) { S.ctx = null; }
     connect(S.id);
+    startAvatar(S);
   }
   function end() {
     if (!S || !S.active) return;
     finalT("user"); finalT("assistant");
     S.active = false; S.id++; cleanup();
+    if (window.DrishtiAvatar) window.DrishtiAvatar.close();
     if (window.DrishtiFace) window.DrishtiFace.stop();
     ui.root.hidden = true; document.documentElement.classList.remove("lv-open");
     try { cfg.onEnd && cfg.onEnd(); } catch (e) {}
@@ -1245,7 +1269,7 @@
       if (existing) existing.addEventListener("click", function (e) { e.preventDefault(); e.stopImmediatePropagation(); start(); }, true);
     },
     start: start, end: end,
-    _test: { isStop: isStop, joinText: joinText, makeResampler: makeResampler, makeGate: makeGate, durationSeconds: durationSeconds, audioOffsetAt: audioOffsetAt, expressionAt: expressionAt, scheduleStart: scheduleStart, makePlaybackClock: makePlaybackClock, heardClock: heardClock, mouthFrames: mouthFrames, mouthAt: mouthAt, pcmRate: pcmRate, expressionCueOffset: expressionCueOffset, expressionFromText: expressionFromText, placeholderOnly: placeholderOnly, compactToolResult: compactToolResult, explicitSpokenBirth:explicitSpokenBirth, checkAnswer: function(){ if(S) followThrough(S); }, config: function () { return cfg; }, setup: function () { var keep = S; S = S || { transcript: [] }; try { return setupMessage({ model: "models/test" }); } finally { S = keep; } } }
+    _test: { isStop: isStop, joinText: joinText, makeResampler: makeResampler, makeGate: makeGate, durationSeconds: durationSeconds, audioOffsetAt: audioOffsetAt, expressionAt: expressionAt, scheduleStart: scheduleStart, makePlaybackClock: makePlaybackClock, heardClock: heardClock, mouthFrames: mouthFrames, mouthAt: mouthAt, pcmRate: pcmRate, expressionCueOffset: expressionCueOffset, expressionFromText: expressionFromText, placeholderOnly: placeholderOnly, compactToolResult: compactToolResult, explicitSpokenBirth:explicitSpokenBirth, checkAnswer: function(){ if(S) followThrough(S); }, config: function () { return cfg; }, state: function () { return S; }, stop: function () { stopPlayback(); }, setup: function () { var keep = S; S = S || { transcript: [] }; try { return setupMessage({ model: "models/test" }); } finally { S = keep; } } }
   };
 })();
 

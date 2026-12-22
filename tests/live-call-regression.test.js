@@ -16,7 +16,7 @@ test('explicit human astrologer requests route without birth details, including 
   }
 });
 
-function createHarness({worklet=false,aec=false,latency=0,config={},userAgent=''}={}) {
+function createHarness({worklet=false,aec=false,latency=0,config={},userAgent='',avatar=null}={}) {
   const dom = new Map(), sockets = [], buffers = [], frames = [], processors=[], worklets=[], requests=[];
   let clock=100000; class FakeDate extends Date {static now(){return clock}}
   function el() {
@@ -47,7 +47,7 @@ function createHarness({worklet=false,aec=false,latency=0,config={},userAgent=''
   const tracks=[{enabled:true,stop(){},getSettings(){return {echoCancellation:aec}}}], face={moods:[],emotions:[],visemes:[],emotion(m){this.emotions.push(m)},viseme(...v){this.visemes.push(v)},mood(m){this.moods.push(m)},stop(){}};
   const opened=[];
   const context = {
-    window:{open(u){opened.push(u);return {}},AudioContext:function(){return fakeCtx},DrishtiAstrologerIntent:intent,DrishtiFace:face,...(worklet?{AudioWorkletNode:FakeWorklet}:{})},
+    window:{open(u){opened.push(u);return {}},AudioContext:function(){return fakeCtx},DrishtiAstrologerIntent:intent,DrishtiFace:face,...(avatar?{DrishtiAvatar:avatar}:{}),...(worklet?{AudioWorkletNode:FakeWorklet}:{})},
     document:{querySelector:elem,createElement:el,body:{appendChild(){}},documentElement:el(),addEventListener(){}},
     navigator:{userAgent,mediaDevices:{getUserMedia:async()=>({getTracks:()=>tracks,getAudioTracks:()=>tracks})}},
     localStorage:{getItem(){return null},setItem(){},removeItem(){}},
@@ -505,4 +505,48 @@ test('voice call recommends a human astrologer on its own after a real conversat
       assert.equal(nudges(ws),0);
     }finally{h.live.end()}
   }
+});
+
+function fakeAvatar(){
+  const a={starts:[],sent:0,skips:0,closes:0,speaking:false,ready:null,onFail:null,
+    start(persona,host,opts){this.starts.push(persona);this.onFail=opts.onFail;return new Promise(r=>{this.ready=r})},
+    send(samples){this.sent+=samples.length},skip(){this.skips++},close(){this.closes++}};
+  return a;
+}
+const pcmChunk=()=>Buffer.from(new Int16Array(2400).fill(1200).buffer).toString('base64');
+test('neural avatar: one voice at a time, switch only at a silence, interrupt stops it, failure falls back, hang-up closes', async()=>{
+  const av=fakeAvatar();const h=createHarness({avatar:av});
+  try{
+    h.live.start({video:true,persona:{id:'gauri',name:'Gauri',voice:'Gacrux',gender:'female'},faceHtml:'<div class="avp"></div>'});
+    for(let i=0;i<10&&!h.sockets.length;i++) await h.wait();
+    const ws=h.sockets[0];ws.onopen();ws.binary({setupComplete:{}});
+    assert.deepEqual(av.starts,['gauri'],'avatar starts in parallel with Gemini');
+    // greeting is playing on the built-in face when the avatar becomes ready: no switch mid-sentence
+    ws.emit({serverContent:{modelTurn:{parts:[{inlineData:{mimeType:'audio/pcm;rate=24000',data:pcmChunk()}}]}}});
+    av.ready(true);await h.wait();
+    const mute=h.live._test.state().mute;
+    assert.equal(mute.gain.value,1,'local voice stays audible until the greeting finishes');
+    assert.equal(av.sent,0,'no audio forwarded before the switch');
+    h.live._test.state().sources.forEach(s=>s.onended&&s.onended());h.advance(1000);await h.wait();
+    assert.equal(mute.gain.value,0,'after a silence the local voice goes silent and the avatar speaks');
+    ws.emit({serverContent:{modelTurn:{parts:[{inlineData:{mimeType:'audio/pcm;rate=24000',data:pcmChunk()}}]}}});
+    assert.ok(av.sent>0,'Gemini audio is forwarded to the avatar');
+    h.live._test.stop();
+    assert.ok(av.skips>=1,'interruption stops the avatar');
+    av.onFail('socket closed');
+    assert.equal(mute.gain.value,1,'avatar failure: local voice comes back, call continues');
+    assert.equal(h.live._test.state().active,true);
+  }finally{h.live.end()}
+  assert.ok(av.closes>=1,'hang-up closes the avatar session');
+});
+test('neural avatar off or unavailable: call behaves exactly as before', async()=>{
+  const av=fakeAvatar();const h=createHarness({avatar:av});
+  try{
+    h.live.start({video:true,persona:{id:'dev',name:'Acharya Dev',voice:'Algenib',gender:'male'},faceHtml:'<div class="avp"></div>'});
+    for(let i=0;i<10&&!h.sockets.length;i++) await h.wait();
+    const ws=h.sockets[0];ws.onopen();ws.binary({setupComplete:{}});
+    av.ready(false);await h.wait();
+    ws.emit({serverContent:{modelTurn:{parts:[{inlineData:{mimeType:'audio/pcm;rate=24000',data:pcmChunk()}}]}}});
+    assert.equal(h.live._test.state().mute.gain.value,1);assert.equal(av.sent,0);
+  }finally{h.live.end()}
 });

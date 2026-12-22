@@ -28,6 +28,14 @@ services:
         generateValue: true
       - key: GEMINI_API_KEY
         sync: false
+      - key: AVATAR_PROVIDER
+        value: "off"
+      - key: AVATAR_API_KEY
+        sync: false
+      - key: AVATAR_MAX_MINUTES
+        value: "10"
+      - key: AVATAR_DAILY_MINUTES
+        value: "60"
       - key: GEMINI_MODEL
         value: gemini-2.5-flash
       - key: S3_ENDPOINT

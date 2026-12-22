@@ -216,7 +216,7 @@ function send(res, status, type, body, portraitWorker = false) {
     "Permissions-Policy": "camera=(), microphone=(self), geolocation=()",
     "Content-Security-Policy": portraitWorker ?
       "default-src 'none'; script-src https://cdn.jsdelivr.net 'wasm-unsafe-eval' blob:; connect-src https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co blob:; worker-src 'none'; base-uri 'none'" :
-      "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; script-src 'self'; connect-src 'self' wss://generativelanguage.googleapis.com",
+      "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; script-src 'self'; connect-src 'self' wss://generativelanguage.googleapis.com https://api.simli.ai wss://api.simli.ai",
   });
   res.end(body);
 }
@@ -261,6 +261,7 @@ function readJson(req) {
   });
 }
 let deviceVault = null;
+let avatarApi = null;
 async function handleApi(req, res, url) {
   if (url.pathname.startsWith("/api/vault/")) {
     deviceVault = deviceVault || require("./src/platform/device-vault").createDeviceVault({ db, readJson, json });
@@ -273,6 +274,11 @@ async function handleApi(req, res, url) {
   if (req.method === "GET" && url.pathname === "/api/jeevaniti/recommend") {
     try { const result = await require("./src/ai/jeevaniti-catalog").recommend({ topic: String(url.searchParams.get("topic") || "").slice(0, 200), kind: "astrologer", limit: 2 }); return json(res, 200, { ok: true, astrologers: result.astrologers, source: result.source, astrologersPage: result.astrologersPage }); }
     catch { return json(res, 502, { ok: false, error: "List unavailable." }); }
+  }
+  if (url.pathname.startsWith("/api/avatar/")) {
+    avatarApi = avatarApi || require("./src/ai/avatar").createAvatar({ db, readJson, json });
+    const handled = await avatarApi(req, res, url);
+    if (handled !== false) return true;
   }
   if (req.method === "POST" && url.pathname === "/api/realtime/token") {
     const body = await readJson(req).catch(() => ({}));
