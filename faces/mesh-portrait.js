@@ -42,7 +42,7 @@
     "  float cu=clamp((ax-lo)/(hi-lo),0.,1.),cm=abs(cu*2.-1.);",
     "  float lenK=ti<.5?1.:ti<1.5?.84:ti<2.5?.95:.78;",
     "  float arch=1.-.35*ax*ax;",
-    "  float tooth=mix(min(gap*.42,uLipH*.8),gap*.985,uTuck)*arch*lenK*(1.-.16*pow(cm,3.));",
+    "  float tooth=mix(uLipH*.5,gap*.985,uTuck)*arch*lenK*(1.-.16*pow(cm,3.));",
     "  float hz=1.-smoothstep(.50,.72,ax);",
     "  float up2=(1.-smoothstep(tooth-px*.8,tooth+px*1.1,d))*hz*vis;",
     "  float k=clamp(d/max(tooth,1e-4),0.,1.);",

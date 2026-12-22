@@ -29,7 +29,7 @@
     tuck:    { w: 40, vmax: 8.0, amax: 340, lead: 40 },
     chin:    { w: 22, vmax: 4.5, amax: 140, lead: 40 }
   };
-  const LIMITS = { jaw: 0.42, upRaise: 0.6, lowDown: 0.5, spread: 0.45, round: 0.5, press: 1, tuck: 1, chin: 1 };
+  const LIMITS = { jaw: 0.42, upRaise: 0.22, lowDown: 0.5, spread: 0.45, round: 0.5, press: 1, tuck: 1, chin: 1 };
 
   class Follower {
     constructor(p) { this.p = p; this.pos = 0; this.vel = 0; }
@@ -214,7 +214,7 @@
       let roundT = clamp(-wPos) * LIMITS.round * posture, spreadT = clamp(wPos) * LIMITS.spread * posture;
       // fricatives (s, sh, f): teeth nearly together, lips slightly parted and drawn back
       const fric = clamp(sU.f);
-      const upT = Math.max(LIMITS.upRaise * (0.36 * Math.pow(clamp(sU.o), 1.1)), 0.62 * fric);
+      const upT = Math.max(LIMITS.upRaise * (0.36 * Math.pow(clamp(sU.o), 1.1)), 0.22 * fric);
       const lowT = LIMITS.lowDown * 0.30 * Math.pow(clamp(sJ.o), 1.2);
       spreadT = Math.max(spreadT, 0.34 * fric);
 
@@ -249,7 +249,7 @@
       // with a transcript event close by, the text decides; the audio heuristics only act where the text says nothing
       const nearEv = textEv.some((e) => e.at - t > -60 && e.at - t < 200);
       if (hintB) { pressT = 1; chinT = 0.7; }
-      if (hintF && !hintB) { tuckT = 1; jawFloor = 0.2; upFloor = 0.38; }
+      if (hintF && !hintB) { tuckT = 1; jawFloor = 0.2; upFloor = 0.15; }
       if (lookahead) {
         const xNow = t - aheadAt;
         for (let i = 0; i < ahead.length && !hintB && !hintN && !nearEv; i++) {
@@ -301,7 +301,7 @@
       const calm = 1 - 0.7 * clamp(c.round + 0.6 * c.press);
       c.smile = clamp(E.smile * (1 - STILL.smile * still) * calm * (1 - 0.5 * c.jaw)); c.cheek = clamp(E.cheek * calm + 0.25 * c.spread + 0.3 * c.jaw + 0.2 * c.round);
       // lopsidedness: a slow drift plus a push while speaking, so the two corners never move in perfect mirror
-      c.asym = clamp((0.35 * Math.sin(t / 3100 + phase) + 0.25 * Math.sin(t / 970 + 2 * phase)) * (0.5 + 0.5 * still) + 0.35 * c.round * Math.sin(t / 2100 + phase), -1, 1);
+      c.asym = clamp(0.06 * Math.sin(t / 3100 + phase), -1, 1);   // lips stay level and even on both sides
       c.nasolabial = clamp(0.5 * c.spread + 0.45 * E.smile * calm + 0.4 * c.jaw + 0.15 * c.round);
       const blinkV = Math.max(blink, 0);
       c.blink = blinkV; c.squint = clamp(E.squint * (1 - STILL.squint * still) + 0.1 * c.jaw);
