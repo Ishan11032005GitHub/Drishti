@@ -801,7 +801,7 @@
     var w = null;
     try { w = window.open(url, "_blank"); if (w) w.opener = null; } catch (e) { w = null; }
     if (w) return;
-    setTimeout(function () { if (S === session) end(); window.location.assign(url); }, 3200);
+    setTimeout(function () { if (S === session) end(); if (window.top !== window) { try { window.parent.postMessage({ type: "drishti-open", url: url }, "*"); } catch (e) {} } else window.location.assign(url); }, 3200);
   }
   function showPicks(list, source) {
     if (!ui || !ui.picks) return;

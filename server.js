@@ -211,12 +211,11 @@ function send(res, status, type, body, portraitWorker = false) {
     "Content-Type": type,
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
-    "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
     "Permissions-Policy": "camera=(), microphone=(self), geolocation=()",
     "Content-Security-Policy": portraitWorker ?
       "default-src 'none'; script-src https://cdn.jsdelivr.net 'wasm-unsafe-eval' blob:; connect-src https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co blob:; worker-src 'none'; base-uri 'none'" :
-      "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; script-src 'self'; connect-src 'self' wss://generativelanguage.googleapis.com",
+      "default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; script-src 'self'; connect-src 'self' wss://generativelanguage.googleapis.com; frame-ancestors 'self' https://jeevaniti.com https://www.jeevaniti.com https://*.myshopify.com https://*.shopifypreview.com",
   });
   res.end(body);
 }
