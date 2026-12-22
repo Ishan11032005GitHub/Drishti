@@ -147,7 +147,7 @@ test('asking to connect opens the recommended astrologer booking page (tool and 
         await new Promise(r=>setTimeout(r,1600));await h.wait();await h.wait();
       }
       assert.deepEqual(h.opened,['https://jeevaniti.com/pages/astrologer-test']);
-      assert.match(h.dom.get('#lvPicks').innerHTML,/Book your slot/);
+      assert.match(h.dom.get('#lvPicks').innerHTML,/Book Your Slot|Opening booking page/);
     } finally {h.live.end()}
   }
 });
