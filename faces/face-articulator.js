@@ -29,7 +29,7 @@
     tuck:    { w: 40, vmax: 8.0, amax: 340, lead: 40 },
     chin:    { w: 22, vmax: 4.5, amax: 140, lead: 40 }
   };
-  const LIMITS = { jaw: 0.92, upRaise: 0.9, lowDown: 0.9, spread: 0.85, round: 0.9, press: 1, tuck: 1, chin: 1 };
+  const LIMITS = { jaw: 0.6, upRaise: 0.9, lowDown: 0.65, spread: 0.85, round: 0.9, press: 1, tuck: 1, chin: 1 };
 
   class Follower {
     constructor(p) { this.p = p; this.pos = 0; this.vel = 0; }
