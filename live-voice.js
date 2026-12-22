@@ -76,7 +76,7 @@
       "- If you are not sure you heard a name, date, time or place correctly, confirm it briefly instead of guessing.",
       "- Do not flip a reading just because they push back. Re-check the data; change only for new facts, and say what changed.",
       "- Remedies: at most one small practical suggestion and one simple traditional remedy, only when it fits or they ask. Never guarantee results, never ask for money. Gemstones only after consulting a senior astrologer.",
-      "- HUMAN ASTROLOGERS: When the caller asks for a human, recommended, best, or bookable astrologer, call show_astrologers BEFORE speaking, using their current concern or 'general' when unspecified. Answer immediately with one or two returned names, their listed relevant expertise and that booking links appear on screen. No birth details or chart are needed. Do not merely say to consult someone. If the tool cannot be reached, name the directory entries supplied below if available and ask them to check current availability, or point to the directory. Never invent names or fees; never claim to be the only astrologer. In ordinary personal readings, only suggest a human consultation when genuinely relevant, not after every answer.",
+      "- HUMAN ASTROLOGERS: When the caller asks for a human, recommended, best, or bookable astrologer, call show_astrologers BEFORE speaking, using their current concern or 'general' when unspecified. Answer immediately. Say BOTH returned names aloud (up to two) with one line each on why they suit this concern, and tell the caller that two boxes with their names are on the right of the screen: they can tap one, or just say the name and you will take them to that astrologer's booking page. No birth details or chart are needed. Do not merely say to consult someone. If the tool cannot be reached, name the directory entries supplied below if available and ask them to check current availability, or point to the directory. Never invent names or fees; never claim to be the only astrologer. In ordinary personal readings, only suggest a human consultation when genuinely relevant, not after every answer.",
       "- CONNECTING TO AN ASTROLOGER: When the caller asks you to connect them, book, schedule, open the page of, or talk to a named astrologer (or 'that one', 'the first one', 'whoever you suggested'), call connect_astrologer at once with that name, or the name you last recommended. Then say one short line that you are opening their booking page now, where they can book a slot. Never say you cannot connect them.",
       "- Medical, legal or money matters: give only the astrological view in a sentence and suggest a qualified professional.",
       "",
@@ -632,7 +632,7 @@
       session.answer.retried = true; session.answer.endedAt = null; session.answer.lastProgress = Date.now(); session.answer.text = ""; session.answer.postToolText = ""; session.answer.audio = false;
     }
     session.generating = true; setState("thinking");
-    say(session.ws, "(You have not yet named the human astrologers the caller requested. Briefly recommend these actual directory names and mention the links on screen: " + repair.names.join(", ") + ". Use the caller's language. Do not ask for birth details.)");
+    say(session.ws, "(You have not yet named the human astrologers the caller requested. Briefly recommend both of these actual directory names and say their boxes are on the right of the screen to tap, or they can say a name to be taken to the booking page: " + repair.names.join(", ") + ". Use the caller's language. Do not ask for birth details.)");
   }
   // Phones play the voice through a loudspeaker right next to the mic.
   function onPhone() { try { return !!((navigator.userAgentData && navigator.userAgentData.mobile) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "")); } catch (e) { return false; } }
@@ -726,7 +726,7 @@
         var generation = session.directoryGeneration = (session.directoryGeneration || 0) + 1;
         var rr = await directoryResult(args.topic, session);
         if (S === session && session.active && generation === session.directoryGeneration) showPicks(rr.astrologers, rr.source);
-        return { astrologers: (rr.astrologers || []).map(function (a) { return { name: a.name, specialities: a.specialities, years: a.years }; }), source: rr.source, note: rr.astrologers.length ? "Say one or two returned names aloud now. Their booking links are on the caller's screen; check current availability." : "No names available; browse the Jeevan Niti astrologer directory on screen." };
+        return { astrologers: (rr.astrologers || []).map(function (a) { return { name: a.name, specialities: a.specialities, years: a.years }; }), source: rr.source, note: rr.astrologers.length ? "Say both returned names aloud now, one line each. Two boxes with their names are on the right of the caller's screen; they can tap one or say the name to be taken to that astrologer's booking page." : "No names available; browse the Jeevan Niti astrologer directory on screen." };
       } catch (e) { return { error: "List unavailable; say they can see all astrologers on jeevaniti.com." }; }
     }
     if (name === "connect_astrologer") {
@@ -779,8 +779,10 @@
     if (!session || session.bookingOpened) return;
     session.bookingOpened = true;
     var url = (who && siteUrl(who.url)) || "https://jeevaniti.com/pages/astrologers";
-    if (ui && ui.picks) {
-      ui.picks.innerHTML = '<a class="lv-book" href="' + url.replace(/"/g, "&quot;") + '"><b>Opening ' + String(who ? who.name : "Jeevan Niti astrologers").replace(/[&<>"]/g, "") + "</b><small>Book your slot →</small></a>";
+    var chosen = null; try { chosen = Array.prototype.find.call(ui.picks.querySelectorAll("a.lv-pick"), function (x) { return x.href === url; }) || null; } catch (e) {}
+    if (chosen) { chosen.classList.add("is-opening"); var cta = chosen.querySelector(".lv-cta"); if (cta) cta.textContent = "Opening booking page…"; ui.picks.hidden = false; }
+    else if (ui && ui.picks) {
+      ui.picks.innerHTML = '<a class="lv-pick is-opening" href="' + url.replace(/"/g, "&quot;") + '"><span class="lv-av" aria-hidden="true">✦</span><b>' + String(who ? who.name : "Jeevan Niti astrologers").replace(/[&<>"]/g, "") + '</b><span class="lv-badge">✓ Verified by Jeevaniti</span><span class="lv-cta">Opening booking page…</span></a>';
       ui.picks.hidden = false;
     }
     var w = null;
@@ -794,7 +796,9 @@
     if (S && list.length) S.lastPicks = list.slice();
     var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
     var safe = function (u) { try { var url = new URL(u); if (url.protocol === "https:" && /^(www\.)?jeevaniti\.com$/.test(url.hostname)) return esc(url.href); } catch(e) {} return "https://jeevaniti.com/pages/astrologers"; };
-    ui.picks.innerHTML = "<p>Suggested Jeevan Niti astrologers" + (source === "cached" || source === "snapshot" ? " · verify availability" : "") + "</p>" + list.map(function (a) { return '<a href="' + safe(a.url) + '" target="_blank" rel="noopener noreferrer"><b>' + esc(a.name) + "</b><small>" + esc((a.specialities || []).slice(0, 2).join(" · ") || "Astrologer") + " · View profile</small></a>"; }).join("") + '<a href="https://jeevaniti.com/pages/astrologers" target="_blank" rel="noopener noreferrer"><b>Browse all human astrologers</b></a>';
+    var two = list.slice(0, 2);
+    var ini = function (n) { var w = String(n).split(/\s+/).filter(function (x) { return x && !/^(acharya|dr\.?|pt\.?|pandit|shri|sri|mr\.?|ms\.?)$/i.test(x); }); return ((w[0] || n || "?").charAt(0) + (w[1] ? w[1].charAt(0) : "")).toUpperCase(); };
+    ui.picks.innerHTML = "<p>Jeevan Niti astrologers · tap or say a name</p>" + two.map(function (a) { return '<a class="lv-pick" href="' + safe(a.url) + '" target="_blank" rel="noopener noreferrer" aria-label="Book a slot with ' + esc(a.name) + '"><span class="lv-av" aria-hidden="true">' + esc(ini(a.name)) + "</span><b>" + esc(a.name) + '</b><span class="lv-badge">✓ Verified by Jeevaniti</span><em>' + esc((a.specialities || []).slice(0, 2).join(" · ") || "Astrologer") + '</em><span class="lv-cta">Book Your Slot</span></a>'; }).join("");
     ui.picks.hidden = false;
   }
 

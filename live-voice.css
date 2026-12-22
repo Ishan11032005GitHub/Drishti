@@ -146,3 +146,22 @@ html[data-theme="dark"] .vc-x{background:#2d2036;border-color:#4d3c53;color:#fff
 .lv-is-video .lv-name{left:12px;translate:none;bottom:12px;border-radius:8px;font-size:.82rem}
 .lv-is-video .lv-ai{top:12px;right:12px}
 @media(prefers-reduced-motion:reduce){.lv-is-video .avp::before,.lv-is-video .avp-canvas,.lv-is-video .avp img{animation:none}}
+
+/* Suggested astrologers: two boxes on the right during voice/video calls (same look as the text-chat cards) */
+.lv-picks{position:fixed;right:22px;top:50%;transform:translateY(-50%);width:min(280px,calc(100vw - 44px));margin:0;gap:12px;z-index:6}
+.lv-picks p{text-align:left}
+.lv-picks a.lv-pick{display:grid;grid-template-columns:44px 1fr;column-gap:12px;row-gap:4px;align-items:center;justify-content:stretch;padding:14px;border-radius:16px;background:rgba(28,16,48,.82);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid rgba(232,184,74,.45);box-shadow:0 10px 30px rgba(0,0,0,.35);color:#fff;text-decoration:none;transition:transform .15s,box-shadow .15s}
+.lv-picks a.lv-pick:hover{transform:translateY(-2px);box-shadow:0 14px 34px rgba(0,0,0,.45);background:rgba(40,24,66,.9)}
+.lv-pick .lv-av{grid-row:span 2;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#2E1A5C,#D9692A);color:#fff;font-weight:700;font-size:.95rem}
+.lv-pick b{font-size:1rem;line-height:1.2}
+.lv-pick .lv-badge{justify-self:start;font-size:.68rem;font-weight:600;color:#7be0a4;background:rgba(31,157,85,.16);padding:3px 8px;border-radius:999px;white-space:nowrap}
+.lv-pick em{grid-column:1/-1;font-style:normal;font-size:.78rem;opacity:.8}
+.lv-pick .lv-cta{grid-column:1/-1;display:flex;justify-content:center;align-items:center;min-height:38px;margin-top:4px;border-radius:999px;background:#D9692A;color:#fff;font-weight:600;font-size:.88rem}
+.lv-pick.is-opening{outline:2px solid #e8b84a;outline-offset:2px}
+@media (max-width:760px){
+  .lv-picks{top:auto;bottom:calc(150px + env(safe-area-inset-bottom));right:12px;left:auto;transform:none;width:min(230px,calc(100vw - 24px));gap:8px}
+  .lv-picks a.lv-pick{grid-template-columns:36px 1fr;padding:10px;row-gap:2px}
+  .lv-pick .lv-av{width:36px;height:36px;font-size:.8rem}
+  .lv-pick em,.lv-pick .lv-badge{display:none}
+  .lv-pick .lv-cta{min-height:32px;font-size:.8rem}
+}
