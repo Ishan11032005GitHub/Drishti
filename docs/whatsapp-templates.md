@@ -11,6 +11,7 @@ Use the exact **names** below. Each body is sent with the numbered values shown.
 | `jv_cart_reminder` | Marketing | Namaste {{1}}, you left something in your cart at Jeevan Niti. Your items are saved — complete your order whenever you're ready. | URL button "Complete order": `https://jeevaniti.com/{{1}}` (dynamic) |
 | `jv_booking_confirmed` | Utility | Namaste {{1}}, your consultation with {{2}} on {{3}} is confirmed. We'll remind you an hour before it starts. | — |
 | `jv_booking_reminder` | Utility | Namaste {{1}}, your consultation with {{2}} starts at {{3}} — in about an hour. Please keep your birth details handy. | — |
+| `jv_daily_report` | Utility | Jeevan Niti daily report for {{1}}. Orders: {{2}}. Sales: {{3}}. Average order: {{4}}. Top product: {{5}}. Low stock: {{6}}. Consultations today: {{7}}. | — |
 | `jv_booking_cancelled` | Utility | Namaste {{1}}, your consultation with {{2}} on {{3}} has been cancelled. Reply here if you'd like to book another time. | — |
 
 Example values (Meta asks for them): {{1}} = Asha, {{2}} = #1246 / Acharya Mahesh Joshi, {{3}} = ₹1,299 / 24 Dec, 6:00 pm.

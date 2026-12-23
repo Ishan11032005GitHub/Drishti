@@ -23,7 +23,7 @@ function readBody(req) {
     req.on('end', () => resolve(Buffer.concat(parts))); req.on('error', reject); });
 }
 
-function createJourneys({ db = null, env = process.env, fetchImpl = globalThis.fetch, now = () => Date.now(), wa = null } = {}) {
+function createJourneys({ db = null, env = process.env, fetchImpl = globalThis.fetch, now = () => Date.now(), wa = null, extraTick = null } = {}) {
   wa = wa || createWaApi({ env, fetchImpl });
   const mem = { jobs: new Map(), sent: new Set(), optout: new Set() };
   const salt = () => String(env.WHATSAPP_APP_SECRET || env.AUTOMATION_SECRET || 'jeevaniti');
@@ -148,6 +148,7 @@ function createJourneys({ db = null, env = process.env, fetchImpl = globalThis.f
         try { const r = await runJob(job); await finish(job, r === 'sent' ? 'sent' : 'skipped'); if (r === 'sent') out.sent += 1; }
         catch (error) { out.failed += 1; if (error.status >= 400 && error.status < 500 && error.status !== 429) await finish(job, 'failed'); else await retryLater(job); }
       }
+      if (extraTick) { try { out.extra = await extraTick(); } catch (error) { out.extraError = error.message; } }
       if (db) await db.query(`DELETE FROM automation_jobs WHERE status IN ('sent','skipped','failed','cancelled') AND updated_at < now() - interval '30 days'`).catch(() => {});
     } finally { ticking = false; }
     return out;

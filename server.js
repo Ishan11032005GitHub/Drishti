@@ -260,15 +260,20 @@ function readJson(req) {
   });
 }
 let deviceVault = null;
-let whatsapp = null, kundliPhoto = null, journeys = null;
+let whatsapp = null, kundliPhoto = null, journeys = null, ops = null;
+function getOps() {
+  ops = ops || require("./src/ops").createOps({ config, db });
+  return ops;
+}
 function getJourneys() {
   if (!journeys) {
-    journeys = require("./src/automation/journeys").createJourneys({ db });
+    journeys = require("./src/automation/journeys").createJourneys({ db, extraTick: () => getOps().reportIfDue() });
     setInterval(() => journeys.tick().catch((e) => console.warn("[journeys] tick", e.message)), 60000).unref();
   }
   return journeys;
 }
 async function handleApi(req, res, url) {
+  if (url.pathname === "/ops" || url.pathname.startsWith("/ops/")) return getOps().handle(req, res, url);
   if (url.pathname.startsWith("/api/automation/")) return getJourneys().handle(req, res, url);
   if (url.pathname === "/api/kundli-photo") {
     kundliPhoto = kundliPhoto || require("./src/channels/kundli-photo").createKundliPhoto({ config });
@@ -532,7 +537,7 @@ if (require.main === module) {
             `Drishti server (${config.production ? "production" : "local"}): http://localhost:${PORT}`,
           );
           // Delayed WhatsApp messages (cart reminders, follow-ups) run while the server is awake.
-          if (process.env.WHATSAPP_TOKEN) getJourneys();
+          if (process.env.WHATSAPP_TOKEN || process.env.OPS_REPORT_WHATSAPP) getJourneys();
           // Warm the offline city index well after startup so it never blocks the DB connection.
           setTimeout(() => {
             try {

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Jeevan Niti · Team assistant</title>
+  <link rel="stylesheet" href="/ops/ops.css">
+</head>
+<body>
+  <main class="wrap">
+    <header class="top">
+      <div><h1>Team assistant</h1><p class="sub">Jeevan Niti · orders, stock, bookings, replies</p></div>
+      <button id="logout" class="ghost" hidden>Sign out</button>
+    </header>
+
+    <form id="login" class="card" hidden>
+      <label for="pw">Team password</label>
+      <input id="pw" type="password" autocomplete="current-password" required>
+      <button type="submit">Sign in</button>
+      <p id="loginError" class="error" role="alert"></p>
+    </form>
+
+    <section id="app" hidden>
+      <p id="status" class="status"></p>
+      <div class="chips">
+        <button class="chip" data-q="How are today's orders and sales so far?">Today's sales</button>
+        <button class="chip" data-q="Give me yesterday's sales report.">Yesterday's report</button>
+        <button class="chip" data-q="Give me this week's sales report with top products.">This week</button>
+        <button class="chip" data-q="Which products are low on stock (5 or fewer)?">Low stock</button>
+        <button class="chip" data-q="Which consultations are booked for the next 7 days?">Upcoming bookings</button>
+        <button class="chip" data-q="Which orders are still unfulfilled?">Unfulfilled orders</button>
+        <button class="chip" data-draft="1">Draft a customer reply</button>
+      </div>
+      <div id="log" class="log" aria-live="polite"></div>
+      <form id="ask" class="ask">
+        <textarea id="q" rows="2" placeholder="Ask about orders, stock, bookings… or paste a customer message to draft a reply" required></textarea>
+        <button type="submit">Ask</button>
+      </form>
+      <div class="report card">
+        <strong>Daily report</strong>
+        <p class="sub">Sent on WhatsApp at 9 am to the numbers in OPS_REPORT_WHATSAPP.</p>
+        <button id="preview" class="ghost">Preview yesterday's</button>
+        <button id="sendReport" class="ghost">Send it now</button>
+        <pre id="reportOut"></pre>
+      </div>
+    </section>
+  </main>
+  <script src="/ops/ops.js"></script>
+</body>
+</html>
