@@ -260,7 +260,16 @@ function readJson(req) {
   });
 }
 let deviceVault = null;
+let whatsapp = null;
 async function handleApi(req, res, url) {
+  if (url.pathname === "/api/whatsapp/webhook") {
+    if (!whatsapp) {
+      const { createConversationEngine } = require("./src/channels/conversation");
+      const engine = createConversationEngine({ config, searchLocations, calculateChart, calculateTransit, calculateTransitTimeline, createSemanticConsultation, isFineDashaQuery, rootDir: ROOT });
+      whatsapp = require("./src/channels/whatsapp").createWhatsApp({ engine, db });
+    }
+    return whatsapp(req, res, url);
+  }
   if (url.pathname.startsWith("/api/vault/")) {
     deviceVault = deviceVault || require("./src/platform/device-vault").createDeviceVault({ db, readJson, json });
     return deviceVault(req, res, url);
