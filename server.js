@@ -260,8 +260,12 @@ function readJson(req) {
   });
 }
 let deviceVault = null;
-let whatsapp = null;
+let whatsapp = null, kundliPhoto = null;
 async function handleApi(req, res, url) {
+  if (url.pathname === "/api/kundli-photo") {
+    kundliPhoto = kundliPhoto || require("./src/channels/kundli-photo").createKundliPhoto({ config });
+    return kundliPhoto(req, res, url);
+  }
   if (url.pathname === "/api/whatsapp/webhook") {
     if (!whatsapp) {
       const { createConversationEngine } = require("./src/channels/conversation");

@@ -481,3 +481,6 @@ document.addEventListener('pointerdown',event=>{
   if(!window.matchMedia('(max-width:820px), (pointer:coarse)').matches)return;
   panel.open=false;panel.querySelectorAll('details[open]').forEach(item=>{item.open=false});
 },true);
+
+// A link can start the chat with a message (e.g. the homepage Kundli-photo reader): ?q=… is sent once through the normal send().
+try{const params=new URLSearchParams(window.location.search),starter=String(params.get('q')||'').trim().slice(0,600);if(starter){params.delete('q');history.replaceState(null,'',window.location.pathname+(params.toString()?'?'+params:'')+window.location.hash);setTimeout(()=>send(starter),400)}}catch{}
