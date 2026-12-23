@@ -7,7 +7,9 @@ const crypto = require('crypto');
 const MAX_BODY = 1024 * 1024, MAX_TEXT = 3900, PER_USER_LIMIT = 20, WINDOW_MS = 10 * 60 * 1000, RETENTION_DAYS = 90;
 const RESET = /^\s*(?:reset|restart|new chat|start over|naya|nayi baat)\s*[.!]?\s*$/i;
 const FORGET = /^\s*(?:delete my data|forget me|delete my details|mera data delete karo)\s*[.!]?\s*$/i;
-const NOT_TEXT = 'Please type your question as a message. I can read text messages here.';
+const NOT_TEXT = 'Please type your question or send it as a voice note. I can’t read images, videos or files here.';
+const NOT_HEARD = 'I couldn’t make out that voice note. Please send it again, or type your question.';
+const MAX_AUDIO = 15 * 1024 * 1024;
 const BUSY = 'You are sending messages faster than I can answer. Please wait a few minutes and try again.';
 
 function readConfig(env = process.env) {
@@ -40,7 +42,7 @@ function chunks(text) {
   return out;
 }
 
-function createWhatsApp({ engine, db, env = process.env, fetchImpl = globalThis.fetch }) {
+function createWhatsApp({ engine, db, env = process.env, fetchImpl = globalThis.fetch, transcribe = null }) {
   const memory = new Map(), seen = new Map(), queues = new Map(), hits = new Map();
   const salt = () => readConfig(env).appSecret;
   const keyFor = wa => crypto.createHash('sha256').update(`${salt()}|${wa}`).digest('hex');
@@ -67,6 +69,30 @@ function createWhatsApp({ engine, db, env = process.env, fetchImpl = globalThis.
     if (!res.ok) { const detail = await res.text().catch(() => ''); throw new Error(`WhatsApp send ${res.status} ${detail.slice(0, 200)}`); }
     return res.json().catch(() => ({}));
   }
+  async function downloadMedia(mediaId) {
+    const cfg = readConfig(env), auth = { Authorization: `Bearer ${cfg.token}` };
+    const meta = await fetchImpl(`https://graph.facebook.com/${cfg.version}/${encodeURIComponent(mediaId)}`, { headers: auth, signal: AbortSignal.timeout(15000) });
+    if (!meta.ok) throw new Error(`WhatsApp media ${meta.status}`);
+    const info = await meta.json();
+    if (!info.url || !/^https:\/\//.test(info.url)) throw new Error('WhatsApp media has no URL');
+    if (Number(info.file_size) > MAX_AUDIO) throw new Error('Voice note too large');
+    const file = await fetchImpl(info.url, { headers: auth, signal: AbortSignal.timeout(30000) });
+    if (!file.ok) throw new Error(`WhatsApp media download ${file.status}`);
+    const data = Buffer.from(await file.arrayBuffer());
+    if (data.length > MAX_AUDIO) throw new Error('Voice note too large');
+    return { data, mimeType: info.mime_type || file.headers?.get?.('content-type') || 'audio/ogg' };
+  }
+  // A voice note becomes text, then follows exactly the same path as a typed message.
+  async function messageText(m) {
+    if (m.type === 'text') return String(m.text?.body || '');
+    if (m.type === 'audio' && m.audio?.id && transcribe) {
+      typing(m.id);
+      try { const { data, mimeType } = await downloadMedia(m.audio.id); return await transcribe(data, mimeType); }
+      catch (error) { console.warn('[whatsapp] voice note failed:', error.message); return ''; }
+    }
+    if ((m.type === 'image' || m.type === 'video' || m.type === 'document') && m[m.type]?.caption) return String(m[m.type].caption);
+    return null;
+  }
   const typing = id => graph({ status: 'read', message_id: id, typing_indicator: { type: 'text' } }).catch(() => {});
   async function reply(to, text) { for (const part of chunks(toWhatsApp(text))) await graph({ recipient_type: 'individual', to, type: 'text', text: { preview_url: false, body: part } }); }
 
@@ -79,8 +105,10 @@ function createWhatsApp({ engine, db, env = process.env, fetchImpl = globalThis.
     const from = String(m.from || ''), key = keyFor(from);
     if (!/^\d{6,16}$/.test(from)) return;
     if (limited(key)) { if ((hits.get(key) || []).length === PER_USER_LIMIT + 1) await reply(from, BUSY); return; }
-    if (m.type !== 'text' || !m.text?.body) { await reply(from, NOT_TEXT); return; }
-    const text = String(m.text.body).slice(0, 2000);
+    const raw = await messageText(m);
+    if (raw === null) { await reply(from, NOT_TEXT); return; }
+    if (!raw.trim()) { await reply(from, m.type === 'audio' ? NOT_HEARD : NOT_TEXT); return; }
+    const text = raw.slice(0, 2000);
     if (FORGET.test(text)) { await forget(key); await reply(from, 'Done. I have deleted your birth details and this conversation from Drishti. Send a message any time to start again.'); return; }
     let c = (!RESET.test(text) && await load(key)) || engine.newConversation();
     if (RESET.test(text)) { await save(key, c); await reply(from, 'Started a fresh conversation. Tell me what is on your mind, or send your name, date, time and place of birth for a Kundli.'); return; }

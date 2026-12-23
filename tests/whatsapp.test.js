@@ -110,3 +110,47 @@ test('webhook is off until all WhatsApp settings are present', async () => {
   await handle(fakeReq('GET'), res, new URL('http://x/api/whatsapp/webhook'));
   assert.strictEqual(res.status, 404);
 });
+
+test('when Gemini is unavailable, WhatsApp gives the website chat’s own local reply', async () => {
+  const down = async () => { throw Object.assign(new Error('billing'), { code: 'GEMINI_BILLING_REQUIRED' }); };
+  const engine = createConversationEngine({ config: { geminiApiKey: 'x' }, rootDir: ROOT, searchLocations: async () => [], calculateChart, calculateTransit, calculateTransitTimeline, createSemanticConsultation: down });
+  const c = engine.newConversation();
+  c.state = { language: 'english', name: 'A', dob: '2005-03-11', time: '10:30', place: 'Raipur', latitude: 21.25, longitude: 81.63, utcOffset: 5.5 };
+  c.state.chart = await calculateChart(c.state, { rootDir: ROOT });
+  const out = await engine.respond(c, 'How will my career go?');
+  assert.strictEqual(out.length, 1);
+  assert.ok(out[0].length > 40 && !/send your question again/i.test(out[0]), out[0]);
+  assert.match(out[0], /Mahadasha|Lagna/);
+  const noChart = await engine.respond(engine.newConversation(), 'When will I die?');
+  assert.match(noChart.join(' '), /can’t predict death or longevity/);
+});
+
+test('voice notes are downloaded, transcribed and answered like typed messages; images ask for text', async () => {
+  const sent = [], heard = [];
+  const fetchImpl = async (url, opts = {}) => {
+    if (/\/v26\.0\/media-1$/.test(url)) return { ok: true, json: async () => ({ url: 'https://lookaside.fbsbx.com/media-1', mime_type: 'audio/ogg; codecs=opus', file_size: 4 }) };
+    if (url === 'https://lookaside.fbsbx.com/media-1') { assert.strictEqual(opts.headers.Authorization, 'Bearer t'); return { ok: true, arrayBuffer: async () => new Uint8Array([1, 2, 3, 4]).buffer }; }
+    sent.push(JSON.parse(opts.body)); return { ok: true, json: async () => ({}) };
+  };
+  const engine = { newConversation: () => ({ state: {}, session: { turns: [] } }), respond: async (c, text) => { heard.push(text); return [`answer to ${text}`]; } };
+  const transcribe = async (audio, mime) => { assert.strictEqual(audio.length, 4); assert.match(mime, /^audio\/ogg/); return 'meri shaadi kab hogi?'; };
+  const handle = createWhatsApp({ engine, db: null, env: ENV, fetchImpl, transcribe });
+  const post = async messages => { const raw = JSON.stringify({ entry: [{ changes: [{ value: { messages } }] }] }); await handle(fakeReq('POST', raw, { 'x-hub-signature-256': sign(raw) }), fakeRes(), new URL('http://x/api/whatsapp/webhook')); };
+  await post([{ id: 'v1', from: '918888888888', type: 'audio', audio: { id: 'media-1', voice: true } }]);
+  await post([{ id: 'i1', from: '917777777777', type: 'image', image: { id: 'img' } }]);
+  await post([{ id: 'i2', from: '916666666666', type: 'image', image: { id: 'img', caption: 'Is this a good gemstone for me?' } }]);
+  await new Promise(r => setTimeout(r, 80));
+  const texts = sent.filter(s => s.type === 'text');
+  assert.deepStrictEqual(heard, ['meri shaadi kab hogi?', 'Is this a good gemstone for me?']);
+  assert.ok(texts.some(t => t.to === '918888888888' && t.text.body === 'answer to meri shaadi kab hogi?'));
+  assert.ok(texts.some(t => t.to === '917777777777' && /voice note/.test(t.text.body)));
+});
+
+test('transcription calls Gemini with the audio inline', async () => {
+  const { transcribe } = require('../src/channels/transcribe');
+  let body;
+  const text = await transcribe({ geminiApiKey: 'k', geminiModel: 'm1' }, Buffer.from('abc'), 'audio/ogg; codecs=opus', async (url, opts) => { body = JSON.parse(opts.body); assert.match(url, /models\/m1:generateContent$/); return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: 'DOB 11 March 2005' }] } }] }) }; });
+  assert.strictEqual(text, 'DOB 11 March 2005');
+  assert.strictEqual(body.contents[0].parts[1].inline_data.mime_type, 'audio/ogg');
+  assert.strictEqual(body.contents[0].parts[1].inline_data.data, Buffer.from('abc').toString('base64'));
+});

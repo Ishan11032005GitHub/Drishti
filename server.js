@@ -266,7 +266,8 @@ async function handleApi(req, res, url) {
     if (!whatsapp) {
       const { createConversationEngine } = require("./src/channels/conversation");
       const engine = createConversationEngine({ config, searchLocations, calculateChart, calculateTransit, calculateTransitTimeline, createSemanticConsultation, isFineDashaQuery, rootDir: ROOT });
-      whatsapp = require("./src/channels/whatsapp").createWhatsApp({ engine, db });
+      const { transcribe } = require("./src/channels/transcribe");
+      whatsapp = require("./src/channels/whatsapp").createWhatsApp({ engine, db, transcribe: (audio, mimeType) => transcribe(config, audio, mimeType) });
     }
     return whatsapp(req, res, url);
   }

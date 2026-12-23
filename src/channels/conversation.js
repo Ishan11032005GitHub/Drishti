@@ -11,11 +11,10 @@ const JEEVANITI = { productsUrl: 'https://jeevaniti.com/collections/all', servic
   { name: 'Acharya Mahesh Joshi', url: 'https://jeevaniti.com/pages/astrologer-acharya-mahesh-joshi' },
   { name: 'Acharya Dhanush Mishra', url: 'https://jeevaniti.com/pages/astrologer-dhanush-mishra' },
   { name: 'Manish Mishra', url: 'https://jeevaniti.com/pages/astrologer-manish-mishra' }] };
-const UNAVAILABLE_ANSWER = 'I could not reach my reasoning engine just now, so I will not guess. Please send your question again in a minute.';
 const CALCULATION_FAILED = 'I could not re-verify the requested chart or transit calculation through the ephemeris service, so I will not repeat the disputed position or timing. Please try again when calculation is available.';
 const TRANSIT_LIMITATION = 'I could not retrieve the requested sidereal transit calculations from the ephemeris service, so I cannot verify the positions or timing. I will not estimate them from memory; please try again when calculation is available.';
 
-const newConversation = () => ({ state: { language: 'english' }, session: { id: `wa-${Date.now().toString(36)}`, turns: [], voiceTurns: [], active: null }, awaitingBirth: false, pendingBirth: null, heldQuestion: '' });
+const newConversation = () => ({ state: { language: 'english' }, session: { id: `wa-${Date.now().toString(36)}`, turns: [], voiceTurns: [], topics: {}, active: null, facts: {}, memory: { statements: [] }, transitQuery: null }, awaitingBirth: false, pendingBirth: null, heldQuestion: '' });
 const stamp = () => new Date().toISOString();
 
 function createConversationEngine({ config, searchLocations, calculateChart, calculateTransit, calculateTransitTimeline, createSemanticConsultation, isFineDashaQuery = () => false, rootDir }) {
@@ -29,10 +28,10 @@ function createConversationEngine({ config, searchLocations, calculateChart, cal
       transit: state.lastTransit ? { targetUtc: state.lastTransit.targetUtc, conventions: state.lastTransit.conventions, ascendant: state.lastTransit.ascendant, moonSign: state.lastTransit.moonSign, placements: state.lastTransit.placements, derived: state.lastTransit.derived } : null,
       requestedTransits, jeevaniti: JEEVANITI };
     const directory = Intent.isRecommendation(text);
-    if (!config.geminiApiKey && !directory && !isFineDashaQuery(payload)) return { unavailable: true, answer: UNAVAILABLE_ANSWER };
+    if (!config.geminiApiKey && !directory && !isFineDashaQuery(payload)) return { unavailable: true, answer: L.coherentLocalResponse(text) };
     let plan;
     try { plan = await createSemanticConsultation(config, payload); }
-    catch (error) { if (error.code === 'GEMINI_BILLING_REQUIRED' || error.code === 'SEMANTIC_REASONING_NOT_CONFIGURED') return { unavailable: true, answer: UNAVAILABLE_ANSWER }; throw error; }
+    catch (error) { if (error.code === 'GEMINI_BILLING_REQUIRED' || error.code === 'SEMANTIC_REASONING_NOT_CONFIGURED') return { unavailable: true, answer: L.coherentLocalResponse(text) }; throw error; }
     if (plan?.lifeDomain && plan.lifeDomain !== 'general') session.active = plan.lifeDomain;
     return plan;
   }
@@ -64,7 +63,7 @@ function createConversationEngine({ config, searchLocations, calculateChart, cal
   async function computeChart(c, say, next) {
     const L = bind(c);
     const nextProfile = next || { ...c.state };
-    if (L.nativeIdentityChanged(c.state, nextProfile)) { c.state = { ...nextProfile }; c.session = { id: `wa-${Date.now().toString(36)}`, turns: [], voiceTurns: [], active: null }; }
+    if (L.nativeIdentityChanged(c.state, nextProfile)) { c.state = { ...nextProfile }; c.session = newConversation().session; }
     else Object.assign(c.state, nextProfile);
     delete c.state.lastTransit;
     if (!c.state.dob || !c.state.time || !c.state.place) return;
@@ -146,10 +145,10 @@ function createConversationEngine({ config, searchLocations, calculateChart, cal
       const requested = c.state.chart ? await ensureQuestionTransits(c, L, clean) : null;
       if (requested?.status === 'unavailable' && (L.requiresTransitVerification(clean) || requested.correction)) { say(TRANSIT_LIMITATION); return; }
       const plan = await semanticConsultation(c, L, clean, 'chat', requested).catch(() => sleep(1200).then(() => semanticConsultation(c, bind(c), clean, 'chat', requested)));
-      say(plan?.answer || UNAVAILABLE_ANSWER);
+      say(plan?.answer || bind(c).coherentLocalResponse(clean));
     } catch (error) {
       console.error('Drishti WhatsApp semantic response error', error.message);
-      say(error.code === 'ASTROLOGY_CALCULATION_FAILED' ? CALCULATION_FAILED : UNAVAILABLE_ANSWER);
+      say(error.code === 'ASTROLOGY_CALCULATION_FAILED' ? CALCULATION_FAILED : bind(c).coherentLocalResponse(clean));
     }
   }
 
