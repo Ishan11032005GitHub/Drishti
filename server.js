@@ -260,8 +260,16 @@ function readJson(req) {
   });
 }
 let deviceVault = null;
-let whatsapp = null, kundliPhoto = null;
+let whatsapp = null, kundliPhoto = null, journeys = null;
+function getJourneys() {
+  if (!journeys) {
+    journeys = require("./src/automation/journeys").createJourneys({ db });
+    setInterval(() => journeys.tick().catch((e) => console.warn("[journeys] tick", e.message)), 60000).unref();
+  }
+  return journeys;
+}
 async function handleApi(req, res, url) {
+  if (url.pathname.startsWith("/api/automation/")) return getJourneys().handle(req, res, url);
   if (url.pathname === "/api/kundli-photo") {
     kundliPhoto = kundliPhoto || require("./src/channels/kundli-photo").createKundliPhoto({ config });
     return kundliPhoto(req, res, url);
@@ -271,7 +279,7 @@ async function handleApi(req, res, url) {
       const { createConversationEngine } = require("./src/channels/conversation");
       const engine = createConversationEngine({ config, searchLocations, calculateChart, calculateTransit, calculateTransitTimeline, createSemanticConsultation, isFineDashaQuery, rootDir: ROOT });
       const { transcribe } = require("./src/channels/transcribe");
-      whatsapp = require("./src/channels/whatsapp").createWhatsApp({ engine, db, transcribe: (audio, mimeType) => transcribe(config, audio, mimeType) });
+      whatsapp = require("./src/channels/whatsapp").createWhatsApp({ engine, db, journeys: getJourneys(), transcribe: (audio, mimeType) => transcribe(config, audio, mimeType) });
     }
     return whatsapp(req, res, url);
   }
@@ -523,6 +531,8 @@ if (require.main === module) {
           console.log(
             `Drishti server (${config.production ? "production" : "local"}): http://localhost:${PORT}`,
           );
+          // Delayed WhatsApp messages (cart reminders, follow-ups) run while the server is awake.
+          if (process.env.WHATSAPP_TOKEN) getJourneys();
           // Warm the offline city index well after startup so it never blocks the DB connection.
           setTimeout(() => {
             try {

@@ -1,0 +1,21 @@
+# Wakes the Drishti server every 10 minutes so delayed WhatsApp messages (cart reminders, follow-ups)
+# go out even when the free Render service is asleep. Needs the repo secret AUTOMATION_SECRET
+# (same value as on Render). Does nothing until that secret exists.
+name: automation-tick
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Run due jobs
+        env:
+          AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
+        run: |
+          if [ -z "$AUTOMATION_SECRET" ]; then echo "AUTOMATION_SECRET not set; skipping"; exit 0; fi
+          curl -fsS --retry 3 --retry-delay 20 --max-time 150 -X POST \
+            -H "Authorization: Bearer $AUTOMATION_SECRET" \
+            https://drishti-2oe9.onrender.com/api/automation/tick

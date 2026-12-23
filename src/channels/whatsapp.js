@@ -6,6 +6,7 @@ const crypto = require('crypto');
 
 const MAX_BODY = 1024 * 1024, MAX_TEXT = 3900, PER_USER_LIMIT = 20, WINDOW_MS = 10 * 60 * 1000, RETENTION_DAYS = 90;
 const RESET = /^\s*(?:reset|restart|new chat|start over|naya|nayi baat)\s*[.!]?\s*$/i;
+const STOP = /^\s*(?:stop|unsubscribe|band karo)\s*[.!]?\s*$/i, START = /^\s*(?:start|subscribe)\s*[.!]?\s*$/i;
 const FORGET = /^\s*(?:delete my data|forget me|delete my details|mera data delete karo)\s*[.!]?\s*$/i;
 const NOT_TEXT = 'Please type your question or send it as a voice note. I can’t read images, videos or files here.';
 const NOT_HEARD = 'I couldn’t make out that voice note. Please send it again, or type your question.';
@@ -42,7 +43,7 @@ function chunks(text) {
   return out;
 }
 
-function createWhatsApp({ engine, db, env = process.env, fetchImpl = globalThis.fetch, transcribe = null }) {
+function createWhatsApp({ engine, db, env = process.env, fetchImpl = globalThis.fetch, transcribe = null, journeys = null }) {
   const memory = new Map(), seen = new Map(), queues = new Map(), hits = new Map();
   const salt = () => readConfig(env).appSecret;
   const keyFor = wa => crypto.createHash('sha256').update(`${salt()}|${wa}`).digest('hex');
@@ -109,6 +110,8 @@ function createWhatsApp({ engine, db, env = process.env, fetchImpl = globalThis.
     if (raw === null) { await reply(from, NOT_TEXT); return; }
     if (!raw.trim()) { await reply(from, m.type === 'audio' ? NOT_HEARD : NOT_TEXT); return; }
     const text = raw.slice(0, 2000);
+    if (journeys && STOP.test(text)) { await journeys.setOptOut(from, true); await reply(from, 'You won’t get reminder or offer messages from Jeevan Niti any more. Order and booking updates still arrive. Send START to turn reminders back on.'); return; }
+    if (journeys && START.test(text)) { await journeys.setOptOut(from, false); await reply(from, 'Reminders are back on. You can ask Drishti anything here.'); return; }
     if (FORGET.test(text)) { await forget(key); await reply(from, 'Done. I have deleted your birth details and this conversation from Drishti. Send a message any time to start again.'); return; }
     let c = (!RESET.test(text) && await load(key)) || engine.newConversation();
     if (RESET.test(text)) { await save(key, c); await reply(from, 'Started a fresh conversation. Tell me what is on your mind, or send your name, date, time and place of birth for a Kundli.'); return; }
@@ -118,6 +121,8 @@ function createWhatsApp({ engine, db, env = process.env, fetchImpl = globalThis.
       const replies = await engine.respond(c, text);
       await save(key, c);
       for (const r of replies) await reply(from, r);
+      if (journeys) journeys.onDrishtiTurn({ phone: from, conversationKey: key.slice(0, 32), userTurns: (c.session?.turns || []).filter(t => t.role === 'user').length,
+        recommended: (c.session?.turns || []).some(t => t.role === 'guide' && /jeevaniti\.com\/pages\/astrologer/i.test(t.text || '')), name: c.state?.name }).catch(e => console.warn('[whatsapp] follow-up:', e.message));
     } finally { clearInterval(keepTyping); }
   }
 
