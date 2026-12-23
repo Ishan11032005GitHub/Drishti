@@ -13,3 +13,8 @@ button.ghost{background:#fff;color:#8a3b12;border:1px solid #d9c9b3}#login butto
 .msg.assistant ul{margin:4px 0;padding-left:20px}.copy{margin-top:6px;padding:4px 10px;font-size:12px}
 .ask{display:flex;gap:8px;margin-top:14px;align-items:flex-end}.ask textarea{resize:vertical}
 .report pre{white-space:pre-wrap;background:#fbf7f1;border-radius:8px;padding:10px;margin:10px 0 0;font:13px/1.5 ui-monospace,monospace}.report pre:empty{display:none}.report button{margin:8px 8px 0 0}
+.social-grid{display:grid;grid-template-columns:minmax(0,260px) 1fr;gap:16px;margin-top:10px}.social-grid img{width:100%;border-radius:10px;border:1px solid #eadfce}
+.captions label{margin:8px 0 4px;font-size:13px}.captions input,.captions textarea{font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}.link{text-decoration:none;padding:9px 16px;border-radius:10px;font-weight:600;color:#8a3b12;border:1px solid #d9c9b3}
+.social pre{white-space:pre-wrap;background:#fbf7f1;border-radius:8px;padding:10px;margin:10px 0 0;font:13px/1.5 ui-monospace,monospace}.social pre:empty{display:none}
+@media (max-width:640px){.social-grid{grid-template-columns:1fr}}

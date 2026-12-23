@@ -14,7 +14,7 @@ const SESSION_HOURS = 12, REPORT_HOUR_IST = 9;
 const safeEqual = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffer.from(String(b || '')); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 const inr = n => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
 
-function createOps({ config, db = null, env = process.env, fetchImpl = globalThis.fetch, now = () => Date.now(), wa = null }) {
+function createOps({ config, db = null, env = process.env, fetchImpl = globalThis.fetch, now = () => Date.now(), wa = null, social = null }) {
   const tools = createTools({ env, fetchImpl, now });
   const agent = createAgent({ config, tools, fetchImpl, now });
   wa = wa || createWaApi({ env, fetchImpl });
@@ -72,7 +72,7 @@ function createOps({ config, db = null, env = process.env, fetchImpl = globalThi
 
   async function handle(req, res, url) {
     if (url.pathname !== '/ops' && !url.pathname.startsWith('/ops/')) return false;
-    const headers = { 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" };
+    const headers = { 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" };
     const json = (status, body, extra = {}) => { res.writeHead(status, { ...headers, 'Content-Type': 'application/json', ...extra }); res.end(JSON.stringify(body)); return true; };
     if (!env.OPS_PASSWORD) { res.writeHead(404, headers); res.end('Not found'); return true; }
     if (req.method === 'GET' && FILES[url.pathname]) {
@@ -103,6 +103,17 @@ function createOps({ config, db = null, env = process.env, fetchImpl = globalThi
       if (!history.length || history[history.length - 1].role !== 'user') return json(400, { ok: false });
       try { return json(200, { ok: true, ...(await agent.ask(history)) }); }
       catch (error) { return json(502, { ok: false, error: error.code === 'NOT_CONFIGURED' ? error.message : 'The assistant could not answer right now. Please try again.' }); }
+    }
+    if (url.pathname.startsWith('/ops/api/social/')) {
+      if (!social) return json(404, { ok: false });
+      const day = /^\d{4}-\d{2}-\d{2}$/.test(body.day || '') ? body.day : social.istDay();
+      try {
+        if (url.pathname === '/ops/api/social/get') return json(200, { ok: true, day, connected: social.connected(), mode: env.SOCIAL_MODE === 'auto' ? 'auto' : 'review', post: await social.load(day) });
+        if (url.pathname === '/ops/api/social/draft') return json(200, { ok: true, post: await social.draft(day, { force: Boolean(body.force) }) });
+        if (url.pathname === '/ops/api/social/save') return json(200, { ok: true, post: await social.editCopy(day, body.copy || {}) });
+        if (url.pathname === '/ops/api/social/publish') return json(200, { ok: true, post: await social.publish(day, Array.isArray(body.platforms) ? body.platforms : null) });
+      } catch (error) { return json(error.status || 502, { ok: false, error: error.message }); }
+      return json(404, { ok: false });
     }
     if (url.pathname === '/ops/api/report') {
       const day = /^\d{4}-\d{2}-\d{2}$/.test(body.day || '') ? body.day : tools.istDate(now() - 86400000);

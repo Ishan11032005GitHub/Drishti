@@ -260,20 +260,30 @@ function readJson(req) {
   });
 }
 let deviceVault = null;
-let whatsapp = null, kundliPhoto = null, journeys = null, ops = null;
+let whatsapp = null, kundliPhoto = null, journeys = null, ops = null, social = null;
+function getSocial() {
+  social = social || require("./src/social").createSocial({ config, db, calculateTransit, rootDir: ROOT });
+  return social;
+}
 function getOps() {
-  ops = ops || require("./src/ops").createOps({ config, db });
+  ops = ops || require("./src/ops").createOps({ config, db, social: getSocial() });
   return ops;
 }
 function getJourneys() {
   if (!journeys) {
-    journeys = require("./src/automation/journeys").createJourneys({ db, extraTick: () => getOps().reportIfDue() });
+    journeys = require("./src/automation/journeys").createJourneys({ db, extraTick: async () => {
+      const out = {};
+      try { out.report = await getOps().reportIfDue(); } catch (e) { out.reportError = e.message; }
+      try { out.social = await getSocial().tickIfDue(); } catch (e) { out.socialError = e.message; }
+      return out;
+    } });
     setInterval(() => journeys.tick().catch((e) => console.warn("[journeys] tick", e.message)), 60000).unref();
   }
   return journeys;
 }
 async function handleApi(req, res, url) {
   if (url.pathname === "/ops" || url.pathname.startsWith("/ops/")) return getOps().handle(req, res, url);
+  if (req.method === "GET" && url.pathname.startsWith("/social/media/")) return getSocial().media(req, res, url);
   if (url.pathname.startsWith("/api/automation/")) return getJourneys().handle(req, res, url);
   if (url.pathname === "/api/kundli-photo") {
     kundliPhoto = kundliPhoto || require("./src/channels/kundli-photo").createKundliPhoto({ config });
@@ -537,7 +547,7 @@ if (require.main === module) {
             `Drishti server (${config.production ? "production" : "local"}): http://localhost:${PORT}`,
           );
           // Delayed WhatsApp messages (cart reminders, follow-ups) run while the server is awake.
-          if (process.env.WHATSAPP_TOKEN || process.env.OPS_REPORT_WHATSAPP) getJourneys();
+          if (process.env.WHATSAPP_TOKEN || process.env.OPS_REPORT_WHATSAPP || process.env.SOCIAL_ENABLED === "true" || process.env.IG_USER_ID || process.env.X_API_KEY || process.env.LINKEDIN_ACCESS_TOKEN || process.env.YOUTUBE_REFRESH_TOKEN) getJourneys();
           // Warm the offline city index well after startup so it never blocks the DB connection.
           setTimeout(() => {
             try {

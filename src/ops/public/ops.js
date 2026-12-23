@@ -50,6 +50,7 @@
     const me = await fetch('/ops/api/me', { credentials: 'same-origin' }).then((r) => r.json()).catch(() => ({}));
     $('#login').hidden = !!me.signedIn; $('#app').hidden = !me.signedIn; $('#logout').hidden = !me.signedIn;
     if (me.signedIn) {
+      post('/ops/api/social/get', {}).then(({ body }) => body.ok && showSocial(body));
       const missing = [!me.shopify && 'Shopify data', !me.bookings && 'app bookings', !me.ai && 'AI'].filter(Boolean);
       $('#status').textContent = missing.length ? 'Not connected yet: ' + missing.join(', ') + '.' : 'Connected to Shopify, app bookings and AI.';
     } else $('#pw').focus();
@@ -72,6 +73,39 @@
     const r = body.report;
     $('#reportOut').textContent = r ? `${r.day}\nOrders: ${r.orders}\nSales: ${r.sales}\nAverage order: ${r.average}\nTop product: ${r.top}\nLow stock: ${r.lowStock}\nConsultations today: ${r.bookingsToday}` + (send ? `\n\n${body.ok ? 'Sent to ' + body.sent + ' number(s).' : 'Not sent: ' + body.error}` : '') : (body.error || 'Could not prepare the report.');
   }
+  // ---- social ----
+  let socialDay = null, anyConnected = false;
+  const NAMES = { instagram: 'Instagram', x: 'X', linkedin: 'LinkedIn', youtube: 'YouTube' };
+  function showSocial(data) {
+    const post = data.post;
+    if (data.connected) {
+      const on = Object.entries(data.connected).filter(([, v]) => v).map(([k]) => NAMES[k]);
+      anyConnected = on.length > 0;
+      $('#socialInfo').textContent = (on.length ? 'Connected: ' + on.join(', ') : 'No platform connected yet; drafts still work.') + (data.mode === 'auto' ? ' · Publishes by itself each morning.' : ' · You review and publish.');
+    }
+    $('#socialBody').hidden = !post; $('#socialSave').hidden = !post || post.status === 'published'; $('#socialPublish').hidden = !post || post.status === 'published' || !anyConnected; $('#socialVideo').hidden = !post;
+    $('#socialDraft').textContent = post ? 'Rewrite draft' : "Make today's draft";
+    if (!post) return;
+    socialDay = post.day;
+    $('#socialImg').src = '/social/media/' + post.day + '.jpg?t=' + Date.now();
+    $('#socialVideo').href = '/social/media/' + post.day + '.mp4';
+    document.querySelectorAll('[data-k]').forEach((el) => { el.value = post.copy?.[el.dataset.k] || ''; });
+    $('#xCount').textContent = '(' + $('#cap-x').value.length + '/280)';
+    const res = Object.entries(post.results || {}).map(([k, r]) => NAMES[k] + ': ' + (r.ok ? 'posted' + (r.privacy && r.privacy !== 'public' ? ' (' + r.privacy + ')' : '') : 'failed – ' + r.error));
+    $('#socialOut').textContent = 'Status: ' + post.status + (res.length ? '\n' + res.join('\n') : '');
+  }
+  async function social(path, body, label) {
+    $('#socialOut').textContent = label || 'Working…';
+    const { status, body: out } = await post('/ops/api/social/' + path, { day: socialDay, ...body });
+    if (status === 401) return boot();
+    if (!out.ok) { $('#socialOut').textContent = out.error || 'Something went wrong.'; return; }
+    const fresh = await post('/ops/api/social/get', { day: socialDay });
+    showSocial(fresh.body);
+  }
+  $('#cap-x').addEventListener('input', () => { $('#xCount').textContent = '(' + $('#cap-x').value.length + '/280)'; });
+  $('#socialDraft').addEventListener('click', () => social('draft', { force: !$('#socialBody').hidden }, 'Calculating today\'s sky and writing the post… (about 30 seconds)'));
+  $('#socialSave').addEventListener('click', () => { const copy = {}; document.querySelectorAll('[data-k]').forEach((el) => { copy[el.dataset.k] = el.value; }); social('save', { copy }, 'Saving and redrawing the image…'); });
+  $('#socialPublish').addEventListener('click', () => { if (confirm('Publish today\'s post to every connected platform?')) social('publish', {}, 'Publishing…'); });
   $('#preview').addEventListener('click', () => report(false));
   $('#sendReport').addEventListener('click', () => report(true));
   boot();

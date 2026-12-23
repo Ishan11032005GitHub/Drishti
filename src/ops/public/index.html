@@ -37,6 +37,29 @@
         <textarea id="q" rows="2" placeholder="Ask about orders, stock, bookings… or paste a customer message to draft a reply" required></textarea>
         <button type="submit">Ask</button>
       </form>
+      <div class="social card" id="social">
+        <strong>Today's social post</strong>
+        <p class="sub" id="socialInfo">Loading…</p>
+        <div class="social-grid" hidden id="socialBody">
+          <img id="socialImg" alt="Today's post image">
+          <div class="captions">
+            <label for="cap-headline">Image headline</label><input id="cap-headline" data-k="headline">
+            <label for="cap-insight">Image line</label><input id="cap-insight" data-k="insight">
+            <label for="cap-instagram">Instagram</label><textarea id="cap-instagram" data-k="instagram" rows="5"></textarea>
+            <label for="cap-x">X <span id="xCount" class="sub"></span></label><textarea id="cap-x" data-k="x" rows="3"></textarea>
+            <label for="cap-linkedin">LinkedIn</label><textarea id="cap-linkedin" data-k="linkedin" rows="4"></textarea>
+            <label for="cap-youtubeTitle">YouTube Short title</label><input id="cap-youtubeTitle" data-k="youtubeTitle">
+            <label for="cap-youtubeDescription">YouTube description</label><textarea id="cap-youtubeDescription" data-k="youtubeDescription" rows="3"></textarea>
+          </div>
+        </div>
+        <div class="row">
+          <button id="socialDraft" class="ghost">Make today's draft</button>
+          <button id="socialSave" class="ghost" hidden>Save edits</button>
+          <button id="socialPublish" hidden>Publish to connected platforms</button>
+          <a id="socialVideo" class="ghost link" target="_blank" rel="noopener" hidden>Open Short video</a>
+        </div>
+        <pre id="socialOut"></pre>
+      </div>
       <div class="report card">
         <strong>Daily report</strong>
         <p class="sub">Sent on WhatsApp at 9 am to the numbers in OPS_REPORT_WHATSAPP.</p>
