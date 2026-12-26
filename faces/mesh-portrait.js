@@ -9,6 +9,19 @@
  * frames from live-voice.js (DrishtiFace.visemeAhead). face-articulator.js turns those into physically limited,
  * coarticulated lip/jaw motion; the same module drives blinking, gaze, head movement and mood.
  *
+ * REALISM PIPELINE (added): the mouth + mesh are rendered into an offscreen framebuffer, then a post chain gives the
+ * face cinematic dimension and atmosphere:
+ *   - PBR-principle relighting: a normal is derived in screen space from the portrait's own luminance gradient, and a
+ *     key/fill + specular + cool rim term shapes the flat photo so it responds to light like a surface.
+ *   - Procedural instancing: GPU-instanced drifting motes add depth/atmosphere (ANGLE_instanced_arrays).
+ *   - Emissive bloom: half-res bright-pass + separable Gaussian blur, so highlights (eyes, skin, teeth) glow.
+ *   - Volumetric light: a radial march over the bloom buffer casts soft god-rays from an overhead source.
+ *   - Planar reflection: a mirrored, blurred sample adds an implied reflective glow at the base.
+ *   - Color grading: ACES filmic tonemap + teal/orange grade + saturation, temperature and vignette.
+ * The whole chain is wrapped: if framebuffers or instancing are unavailable, or any setup throws, the renderer falls
+ * back to the ORIGINAL direct-to-screen two-pass draw, so the default face can never break from these effects.
+ * Append ?fx=off to disable the post chain (direct draw); the talking logic is byte-for-byte identical either way.
+ *
  * Failure policy: retry the mesh renderer with back-off first. Only after repeated failures is the previously
  * installed renderer (atlas / legacy shader / still photo) used, so the fallback stays the very last resort. */
 (function (root) {
@@ -20,7 +33,29 @@
   // webcam feel: faint sensor grain (refreshed ~12x/s) and a slow exposure drift, applied identically to skin and mouth interior
   const CAM_GLSL = "uniform vec2 uCam;vec3 cam(vec3 c,vec2 fc){float g=fract(sin(dot(fc+uCam.x,vec2(12.9898,78.233)))*43758.5453);return c*uCam.y*(1.+.02*(g-.5));}";
   const VS_MESH = "attribute vec2 p;attribute vec2 t;varying vec2 vt;void main(){vt=t;gl_Position=vec4(p.x*2.-1.,1.-p.y*2.,0.,1.);}";
-  const FS_MESH = PREC + CAM_GLSL + "uniform sampler2D T;varying vec2 vt;void main(){gl_FragColor=vec4(cam(texture2D(T,vt).rgb,gl_FragCoord.xy),1.);}";
+  // Mesh fragment: the ORIGINAL textured sample, plus a tunable PBR-principle relight (uRelit=0 reproduces the original
+  // exactly). A normal is estimated from the portrait's own luminance gradient (a slightly wide epsilon suppresses photo
+  // noise), then shaped by a fixed key/fill light with a soft specular on brighter skin and a cool rim on silhouettes.
+  const FS_MESH = PREC + CAM_GLSL + [
+    "uniform sampler2D T;uniform float uRelit;uniform vec3 uLightDir;varying vec2 vt;",
+    "float lum(vec2 u){vec3 c=texture2D(T,u).rgb;return dot(c,vec3(.299,.587,.114));}",
+    "void main(){",
+    "  vec3 base=texture2D(T,vt).rgb;",
+    "  if(uRelit<=0.001){gl_FragColor=vec4(cam(base,gl_FragCoord.xy),1.);return;}",
+    "  float e=.0042;",
+    "  float lx=lum(vt+vec2(e,0.))-lum(vt-vec2(e,0.));",
+    "  float ly=lum(vt+vec2(0.,e))-lum(vt-vec2(0.,e));",
+    "  vec3 n=normalize(vec3(-lx*4.5,-ly*4.5,1.));",
+    "  vec3 ld=normalize(uLightDir);",
+    "  float dif=max(dot(n,ld),0.);",
+    "  vec3 hv=normalize(ld+vec3(0.,0.,1.));",
+    "  float sp=pow(max(dot(n,hv),0.),16.)*smoothstep(.28,.72,dot(base,vec3(.3333)));",
+    "  float rim=pow(1.-max(n.z,0.),2.6);",
+    "  vec3 col=base*(1.+uRelit*(.30*dif-.14*(1.-dif)));",      // key brightens, fill gently darkens the turned-away side
+    "  col+=uRelit*sp*vec3(.11,.10,.09);",                      // soft skin/teeth specular
+    "  col+=uRelit*rim*vec3(.09,.11,.17)*.55;",                 // cool rim light on edges
+    "  gl_FragColor=vec4(cam(col,gl_FragCoord.xy),1.);}"
+  ].join("\n");
   const VS_RIB = "attribute vec2 p;attribute vec3 a;varying vec3 va;void main(){va=a;gl_Position=vec4(p.x*2.-1.,1.-p.y*2.,0.,1.);}";
   // Mouth interior. va = (t: 0 at the upper lip edge .. 1 at the lower lip edge, gap in image units, |x|/halfWidth)
   const FS_RIB = PREC + CAM_GLSL + [
@@ -74,6 +109,64 @@
     "  gl_FragColor=vec4(cam(col*uLight,gl_FragCoord.xy),1.);}"
   ].join("\n");
 
+  /* ---- post-process shaders ---- */
+  const VS_QUAD = "attribute vec2 p;varying vec2 uv;void main(){uv=p*.5+.5;gl_Position=vec4(p,0.,1.);}";
+  // instanced atmosphere motes: one base quad, many procedurally-seeded instances drifting slowly upward
+  const VS_PART = [
+    "attribute vec2 q;attribute vec2 seed;attribute vec3 data;",   // data = (size, speed, depth 0..1)
+    "uniform float uT;varying vec2 vq;varying float vd;",
+    "void main(){vq=q;vd=data.z;",
+    "  float y=fract(seed.y+uT*data.y*.018);",
+    "  float x=fract(seed.x+sin((seed.y*6.283)+uT*.00006)*.035);",
+    "  vec2 c=vec2(x,y)*2.-1.;",
+    "  gl_Position=vec4(c+q*data.x*(.4+.9*data.z),0.,1.);}"
+  ].join("\n");
+  const FS_PART = PREC + [
+    "varying vec2 vq;varying float vd;",
+    "void main(){float r=length(vq);float a=1.-smoothstep(0.,1.,r);a*=a;",
+    "  vec3 col=mix(vec3(.95,.72,.42),vec3(.6,.8,1.),vd);",       // warm near, cool far
+    "  gl_FragColor=vec4(col*a*(.12+.22*vd),a);}"
+  ].join("\n");
+  const FS_BRIGHT = PREC + [
+    "uniform sampler2D S;uniform float uThresh;varying vec2 uv;",
+    "void main(){vec3 c=texture2D(S,uv).rgb;float l=dot(c,vec3(.2126,.7152,.0722));",
+    "  float k=max(l-uThresh,0.)/max(l,1e-4);gl_FragColor=vec4(c*k,1.);}"
+  ].join("\n");
+  const FS_BLUR = PREC + [
+    "uniform sampler2D S;uniform vec2 uDir;varying vec2 uv;",
+    "void main(){vec3 s=texture2D(S,uv).rgb*.227027;",
+    "  s+=texture2D(S,uv+uDir*1.3846).rgb*.316216;",
+    "  s+=texture2D(S,uv-uDir*1.3846).rgb*.316216;",
+    "  s+=texture2D(S,uv+uDir*3.2308).rgb*.070270;",
+    "  s+=texture2D(S,uv-uDir*3.2308).rgb*.070270;",
+    "  gl_FragColor=vec4(s,1.);}"
+  ].join("\n");
+  const FS_COMP = PREC + [
+    "uniform sampler2D S;uniform sampler2D B;uniform vec2 uLightP;uniform float uBloom,uVol,uRefl,uSat,uVig,uExpo;",
+    "varying vec2 uv;",
+    "vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}",
+    "void main(){",
+    "  vec3 base=texture2D(S,uv).rgb;",
+    "  vec3 bloom=texture2D(B,uv).rgb;",
+    // volumetric god-rays: march the blurred bright buffer toward an overhead source
+    "  vec3 vol=vec3(0.);vec2 dlt=(uLightP-uv)/14.;vec2 c=uv;float w=1.;",
+    "  for(int i=0;i<14;i++){c+=dlt;vol+=texture2D(B,c).rgb*w;w*=.86;}",
+    "  vol/=14.;",
+    // implied planar reflection: a soft mirrored glow rising from the base
+    "  vec3 mir=texture2D(B,vec2(uv.x,1.-uv.y)).rgb;",
+    "  float m=smoothstep(.72,1.,uv.y)*uRefl;",
+    "  vec3 col=base+bloom*uBloom+vol*uVol*vec3(1.,.86,.6)+mir*m;",
+    "  col=aces(col*uExpo);",
+    "  float l=dot(col,vec3(.2126,.7152,.0722));",
+    "  col=mix(vec3(l),col,uSat);",                               // saturation
+    "  col*=vec3(1.05,1.0,.95);",                                 // warm temperature
+    "  col=mix(col,col*vec3(.93,.99,1.06),(1.-smoothstep(0.,.5,l))*.6);", // teal in the shadows
+    "  col=pow(max(col,0.),vec3(.96));",
+    "  float vg=1.-smoothstep(.35,1.15,length(uv-.5));",
+    "  col*=mix(1.,vg,uVig);",
+    "  gl_FragColor=vec4(col,1.);}"
+  ].join("\n");
+
   function compile(gl, type, src) {
     const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error("shader: " + gl.getShaderInfoLog(s));
@@ -100,6 +193,24 @@
     } catch (e) { return 0.9; }
   }
 
+  /* Read the post-chain config from the URL. ?fx=off => direct draw (original path). */
+  function readFx(win) {
+    let q; try { q = new URLSearchParams(win.location.search); } catch (e) { q = null; }
+    const off = q && (q.get("fx") === "off" || q.get("fx") === "0");
+    const num = (k, d) => { const v = q && parseFloat(q.get(k)); return Number.isFinite(v) ? v : d; };
+    return {
+      enabled: !off,
+      relit: num("fxRelit", 1.0),
+      bloom: num("fxBloom", 0.85),
+      vol: num("fxVol", 0.5),
+      refl: num("fxRefl", 0.22),
+      sat: num("fxSat", 1.12),
+      vig: num("fxVig", 0.55),
+      expo: num("fxExpo", 1.06),
+      parts: Math.round(num("fxParts", 44))
+    };
+  }
+
   /* One mounted face. Returns an object with draw(controls) and destroy(). */
   function createView(win, host, img, lm) {
     const doc = win.document;
@@ -111,6 +222,7 @@
     const gl = canvas.getContext("webgl", { alpha: false, antialias: true, premultipliedAlpha: false, preserveDrawingBuffer: false }) ||
       canvas.getContext("experimental-webgl");
     if (!gl) throw new Error("WebGL unavailable");
+    const fx = readFx(win);
     const progMesh = program(gl, VS_MESH, FS_MESH), progRib = program(gl, VS_RIB, FS_RIB);
     const pos = new Float32Array(mesh.count * 2);
     const ribPos = new Float32Array(mesh.seamCols.length * 4), ribAttr = new Float32Array(mesh.seamCols.length * 6);
@@ -133,21 +245,29 @@
 
     const light = sampleLight(win, img, lm);
     const L = {
-      mesh: { cam: gl.getUniformLocation(progMesh, "uCam"), p: gl.getAttribLocation(progMesh, "p"), t: gl.getAttribLocation(progMesh, "t"), T: gl.getUniformLocation(progMesh, "T") },
+      mesh: { cam: gl.getUniformLocation(progMesh, "uCam"), p: gl.getAttribLocation(progMesh, "p"), t: gl.getAttribLocation(progMesh, "t"), T: gl.getUniformLocation(progMesh, "T"),
+        relit: gl.getUniformLocation(progMesh, "uRelit"), ldir: gl.getUniformLocation(progMesh, "uLightDir") },
       rib: { cam: gl.getUniformLocation(progRib, "uCam"), p: gl.getAttribLocation(progRib, "p"), a: gl.getAttribLocation(progRib, "a"),
         light: gl.getUniformLocation(progRib, "uLight"), lipH: gl.getUniformLocation(progRib, "uLipH"),
         tuck: gl.getUniformLocation(progRib, "uTuck"), teeth: gl.getUniformLocation(progRib, "uTeeth") }
     };
     const teeth = [0.80, 0.73, 0.62]; // ivory in the room's light, never bright white (that reads as a cartoon)
+    const relit = fx.enabled ? clamp(fx.relit, 0, 3) : 0;
+
+    /* ---- post-process resources (guarded: any failure disables the chain and reverts to direct draw) ---- */
+    let post = null;
+    if (fx.enabled) {
+      try { post = buildPost(gl, size, fx); } catch (e) { post = null; }
+    }
+
     let lost = false, repaired = 0, lastGap = 0;
     canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); lost = true; });
 
-    function draw(controls) {
-      if (lost || gl.isContextLost()) throw new Error("WebGL context lost");
-      const c = MeshFace.sanitize(controls, mesh.a);
-      repaired = MeshFace.deform(mesh, c, pos);
+    /* Draw the portrait + mouth. target === null draws to the given framebuffer-less screen; otherwise to post.scene. */
+    function drawScene(controls, now, seed, expo, target) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target);
       gl.viewport(0, 0, size, size);
-      const now = win.performance.now(), seed = Math.floor(now / 80) % 997 * 1.37, expo = 1 + 0.008 * Math.sin(now / 4100) + 0.005 * Math.sin(now / 1700 + 1);
+      gl.disable(gl.BLEND);
       gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
       // mouth interior first; the lips are drawn over its edges
       const n = MeshFace.ribbon(mesh, pos, ribPos, ribAttr);
@@ -160,24 +280,150 @@
         gl.bindBuffer(gl.ARRAY_BUFFER, bufRibAttr); gl.bufferSubData(gl.ARRAY_BUFFER, 0, ribAttr);
         gl.enableVertexAttribArray(L.rib.a); gl.vertexAttribPointer(L.rib.a, 3, gl.FLOAT, false, 0, 0);
         gl.uniform2f(L.rib.cam, seed, expo);
-        gl.uniform1f(L.rib.light, light); gl.uniform1f(L.rib.lipH, mesh.a.lipH); gl.uniform1f(L.rib.tuck, c.tuck);
+        gl.uniform1f(L.rib.light, light); gl.uniform1f(L.rib.lipH, mesh.a.lipH); gl.uniform1f(L.rib.tuck, controls.tuck);
         gl.uniform3f(L.rib.teeth, teeth[0], teeth[1], teeth[2]);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, n);
       }
       gl.useProgram(progMesh); gl.uniform2f(L.mesh.cam, seed, expo);
+      gl.uniform1f(L.mesh.relit, relit); gl.uniform3f(L.mesh.ldir, -0.35, -0.5, 0.82);
       gl.bindBuffer(gl.ARRAY_BUFFER, bufPos); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pos);
       gl.enableVertexAttribArray(L.mesh.p); gl.vertexAttribPointer(L.mesh.p, 2, gl.FLOAT, false, 0, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, bufTex);
       gl.enableVertexAttribArray(L.mesh.t); gl.vertexAttribPointer(L.mesh.t, 2, gl.FLOAT, false, 0, 0);
-      gl.uniform1i(L.mesh.T, 0);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(L.mesh.T, 0);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufIdx);
       gl.drawElements(gl.TRIANGLES, index.length, useU32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0);
+      // instanced atmosphere motes, additive, into the same target
+      if (post && post.particles) post.drawParticles(now);
+    }
+
+    function draw(controls) {
+      if (lost || gl.isContextLost()) throw new Error("WebGL context lost");
+      const c = MeshFace.sanitize(controls, mesh.a);
+      repaired = MeshFace.deform(mesh, c, pos);
+      const now = win.performance.now(), seed = Math.floor(now / 80) % 997 * 1.37, expo = 1 + 0.008 * Math.sin(now / 4100) + 0.005 * Math.sin(now / 1700 + 1);
+      if (!post) { drawScene(c, now, seed, expo, null); return; }     // direct path (fx off or unsupported)
+      try {
+        drawScene(c, now, seed, expo, post.scene.f);
+        post.run(tex, now);
+      } catch (e) {
+        // never let a post-chain error take down the face: drop the chain and draw directly from here on
+        try { post.destroy(); } catch (er) { /* ignore */ }
+        post = null;
+        drawScene(c, now, seed, expo, null);
+      }
     }
     return {
-      canvas, mesh, draw, size, get repaired() { return repaired; }, get gap() { return lastGap; },
+      canvas, mesh, draw, size, get repaired() { return repaired; }, get gap() { return lastGap; }, get fx() { return !!post; },
       destroy() {
+        try { post && post.destroy(); } catch (er) { /* ignore */ }
         try { const e = gl.getExtension("WEBGL_lose_context"); e && e.loseContext(); } catch (er) { /* ignore */ }
         canvas.remove();
+      }
+    };
+  }
+
+  /* Build the offscreen framebuffers, post programs and the instanced particle system. Throws if unsupported. */
+  function buildPost(gl, size, fx) {
+    const hw = Math.max(2, size >> 1);
+    function makeFBO(w, h) {
+      const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error("FBO incomplete");
+      return { f, t, w, h };
+    }
+    const scene = makeFBO(size, size), ha = makeFBO(hw, hw), hb = makeFBO(hw, hw);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+    const pBright = program(gl, VS_QUAD, FS_BRIGHT), pBlur = program(gl, VS_QUAD, FS_BLUR), pComp = program(gl, VS_QUAD, FS_COMP);
+    const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    function fsquad(prog) { const p = gl.getAttribLocation(prog, "p"); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0); }
+
+    const uB = {
+      bright: { S: gl.getUniformLocation(pBright, "S"), th: gl.getUniformLocation(pBright, "uThresh") },
+      blur: { S: gl.getUniformLocation(pBlur, "S"), dir: gl.getUniformLocation(pBlur, "uDir") },
+      comp: {
+        S: gl.getUniformLocation(pComp, "S"), B: gl.getUniformLocation(pComp, "B"), lp: gl.getUniformLocation(pComp, "uLightP"),
+        bloom: gl.getUniformLocation(pComp, "uBloom"), vol: gl.getUniformLocation(pComp, "uVol"), refl: gl.getUniformLocation(pComp, "uRefl"),
+        sat: gl.getUniformLocation(pComp, "uSat"), vig: gl.getUniformLocation(pComp, "uVig"), expo: gl.getUniformLocation(pComp, "uExpo")
+      }
+    };
+
+    // procedural instancing: one base quad + N seeded instances
+    const inst = gl.getExtension("ANGLE_instanced_arrays");
+    let particles = null;
+    const N = Math.max(0, Math.min(200, fx.parts | 0));
+    if (inst && N > 0) {
+      try {
+        const pPart = program(gl, VS_PART, FS_PART);
+        const base = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, base);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+        // deterministic seeds: size, speed, depth per mote
+        let s = 1234567; const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
+        const idata = new Float32Array(N * 5);
+        for (let i = 0; i < N; i++) {
+          const dp = rnd();
+          idata[i * 5] = rnd(); idata[i * 5 + 1] = rnd();                     // seed.xy
+          idata[i * 5 + 2] = 0.006 + 0.016 * dp;                              // size (bigger when nearer)
+          idata[i * 5 + 3] = 0.4 + 0.9 * rnd();                               // speed
+          idata[i * 5 + 4] = dp;                                              // depth
+        }
+        const ibuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, ibuf); gl.bufferData(gl.ARRAY_BUFFER, idata, gl.STATIC_DRAW);
+        const lp = { q: gl.getAttribLocation(pPart, "q"), seed: gl.getAttribLocation(pPart, "seed"), data: gl.getAttribLocation(pPart, "data"), uT: gl.getUniformLocation(pPart, "uT") };
+        particles = { pPart, base, ibuf, lp };
+        particles.draw = function (now) {
+          gl.useProgram(pPart);
+          gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+          gl.bindBuffer(gl.ARRAY_BUFFER, base); gl.enableVertexAttribArray(lp.q); gl.vertexAttribPointer(lp.q, 2, gl.FLOAT, false, 0, 0); inst.vertexAttribDivisorANGLE(lp.q, 0);
+          gl.bindBuffer(gl.ARRAY_BUFFER, ibuf);
+          gl.enableVertexAttribArray(lp.seed); gl.vertexAttribPointer(lp.seed, 2, gl.FLOAT, false, 20, 0); inst.vertexAttribDivisorANGLE(lp.seed, 1);
+          gl.enableVertexAttribArray(lp.data); gl.vertexAttribPointer(lp.data, 3, gl.FLOAT, false, 20, 8); inst.vertexAttribDivisorANGLE(lp.data, 1);
+          gl.uniform1f(lp.uT, now);
+          inst.drawArraysInstancedANGLE(gl.TRIANGLE_STRIP, 0, 4, N);
+          inst.vertexAttribDivisorANGLE(lp.seed, 0); inst.vertexAttribDivisorANGLE(lp.data, 0);
+          gl.disable(gl.BLEND);
+        };
+      } catch (e) { particles = null; }
+    }
+
+    function run(sceneTex, now) {
+      // bright-pass: scene -> ha (half res)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, ha.f); gl.viewport(0, 0, hw, hw); gl.disable(gl.BLEND);
+      gl.useProgram(pBright); fsquad(pBright);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, scene.t); gl.uniform1i(uB.bright.S, 0); gl.uniform1f(uB.bright.th, 0.62);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      // separable blur: ha -> hb (H), hb -> ha (V)
+      const texel = 1 / hw, spread = 1.5;
+      gl.useProgram(pBlur); fsquad(pBlur);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, hb.f);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, ha.t); gl.uniform1i(uB.blur.S, 0); gl.uniform2f(uB.blur.dir, texel * spread, 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, ha.f);
+      gl.bindTexture(gl.TEXTURE_2D, hb.t); gl.uniform2f(uB.blur.dir, 0, texel * spread);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      // composite to screen
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, size, size);
+      gl.useProgram(pComp); fsquad(pComp);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, scene.t); gl.uniform1i(uB.comp.S, 0);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, ha.t); gl.uniform1i(uB.comp.B, 1);
+      gl.uniform2f(uB.comp.lp, 0.5, 0.16);
+      gl.uniform1f(uB.comp.bloom, fx.bloom); gl.uniform1f(uB.comp.vol, fx.vol); gl.uniform1f(uB.comp.refl, fx.refl);
+      gl.uniform1f(uB.comp.sat, fx.sat); gl.uniform1f(uB.comp.vig, fx.vig); gl.uniform1f(uB.comp.expo, fx.expo);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.activeTexture(gl.TEXTURE0);
+    }
+
+    return {
+      scene, particles,
+      drawParticles(now) { if (particles) particles.draw(now); },
+      run,
+      destroy() {
+        [scene, ha, hb].forEach(o => { try { gl.deleteFramebuffer(o.f); gl.deleteTexture(o.t); } catch (e) {} });
       }
     };
   }
