@@ -131,6 +131,12 @@ html[data-theme="dark"] .vc-x{background:#2d2036;border-color:#4d3c53;color:#fff
   animation:vcGrain .5s steps(5) infinite}
 @keyframes vcGrain{0%{transform:translate(0,0)}20%{transform:translate(-6%,4%)}40%{transform:translate(5%,-7%)}60%{transform:translate(-3%,8%)}80%{transform:translate(7%,2%)}100%{transform:translate(0,0)}}
 .lv-is-video .avp::after{z-index:2;background:radial-gradient(ellipse 85% 75% at 50% 42%,transparent 58%,rgba(10,6,14,.32))}
+.lv-is-video .lv-frame:has(.avp img[src*="faces/dev."],.avp img[src*="faces/gauri."])::after{
+  content:"";position:absolute;inset:0;z-index:2;pointer-events:none;
+  background:rgba(25,17,24,.34);
+  mask-image:radial-gradient(ellipse 31% 45% at 50% 41%,transparent 74%,black 100%),linear-gradient(black 54%,transparent 69%);
+  mask-composite:intersect;
+}
 .vc-hud{position:absolute;top:12px;left:12px;z-index:3;display:flex;align-items:center;gap:8px;padding:5px 10px;border-radius:999px;background:rgba(18,12,22,.62);color:#fff;font:600 .74rem/1 Inter,system-ui,sans-serif;backdrop-filter:blur(6px)}
 .vc-hud .vc-live{width:7px;height:7px;border-radius:50%;background:#e5484d}
 .vc-hud .vc-time{font-variant-numeric:tabular-nums;letter-spacing:.02em}
