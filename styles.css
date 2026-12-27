@@ -269,15 +269,10 @@ html[data-theme="dark"] .mode-badge.vedic{color:#e8a867}html[data-theme="dark"] 
 @media(prefers-reduced-motion:reduce){.consultation .profile-panel,.consultation:after{transition:none}}
 
 /* Smooth Vedic <-> Western transition (same feel as the light/dark switch) */
-.consultation,.sidebar,.history-panel{transition:opacity .26s ease,transform .26s ease,filter .26s ease}
-html.mode-leaving .consultation,html.mode-leaving .sidebar,html.mode-leaving .history-panel{opacity:0;transform:translateY(6px) scale(.995);filter:blur(2px)}
-@keyframes modeEnter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-@keyframes modePillFromRight{from{transform:translateX(96%);opacity:.4}to{transform:none;opacity:1}}
-@keyframes modePillFromLeft{from{transform:translateX(-96%);opacity:.4}to{transform:none;opacity:1}}
-html[data-mode-from] .consultation{animation:modeEnter .4s ease both}
-html[data-mode-from="western"] .mode-tab.active{animation:modePillFromRight .42s cubic-bezier(.2,.8,.2,1) both,modeGlow 2.8s ease-in-out .42s infinite}
-html[data-mode-from="vedic"] .mode-tab.active{animation:modePillFromLeft .42s cubic-bezier(.2,.8,.2,1) both,modeGlow 2.8s ease-in-out .42s infinite}
-@media (prefers-reduced-motion:reduce){html.mode-leaving .consultation,html.mode-leaving .sidebar{transition:none}html[data-mode-from] .consultation,html[data-mode-from] .mode-tab.active{animation:none}}
+html.mode-leaving .mode-tab:not(.active){background:rgba(86,62,137,.12);transition:background-color .15s ease}
+@keyframes modeEnter{from{opacity:.82}to{opacity:1}}
+html[data-mode-from] .consultation{animation:modeEnter .18s ease-out}
+@media (prefers-reduced-motion:reduce){html[data-mode-from] .consultation{animation:none}html.mode-leaving .mode-tab:not(.active){transition:none}}
 
 /* Structured replies: headings, lists, tables, caveat notes */
 .bubble .msg-para{margin:0 0 .6em}.bubble .msg-para:last-child{margin-bottom:0}

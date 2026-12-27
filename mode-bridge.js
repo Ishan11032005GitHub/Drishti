@@ -33,8 +33,9 @@
     document.querySelectorAll('.mode-tab:not(.active)').forEach(tab=>tab.addEventListener('click',event=>{
       if(event.metaKey||event.ctrlKey||event.shiftKey||event.button)return;
       event.preventDefault();const target=link(tab.textContent.trim().toLowerCase(),getAuth()||{});
-      const quick=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      document.documentElement.classList.add('mode-leaving');setTimeout(()=>{location.href=target},quick?0:260)
+      document.documentElement.classList.add('mode-leaving');
+      window.addEventListener('pageshow',()=>document.documentElement.classList.remove('mode-leaving'),{once:true});
+      location.href=target;
     }));
   }
   function badge(philosophy){
