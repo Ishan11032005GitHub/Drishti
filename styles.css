@@ -278,7 +278,9 @@ html[data-mode-from="vedic"] .mode-tabs::before{animation:slideEast .25s ease-ou
 html[data-mode-from="western"] .mode-tabs::before{animation:slideWest .25s ease-out}
 @keyframes slideEast{from{transform:translateX(0)}}
 @keyframes slideWest{from{transform:translateX(calc(100% + 4px))}}
-html.mode-leaving .mode-tabs::before{animation:none}
+.mode-view{position:fixed;inset:0;width:100%;height:100%;border:0;z-index:2147483640;visibility:hidden;opacity:0;pointer-events:none;transition:opacity .16s ease,visibility 0s .16s}
+.mode-view.visible{visibility:visible;opacity:1;pointer-events:auto;transition-delay:0s}
+@media(prefers-reduced-motion:reduce){.mode-view{transition:none}}
 @media(prefers-reduced-motion:reduce){html .mode-tabs::before,html[data-mode-from] .mode-tabs::before,.mode-tabs .mode-tab{animation:none;transition:none}}
 
 /* Structured replies: headings, lists, tables, caveat notes */
