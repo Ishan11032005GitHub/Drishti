@@ -281,22 +281,7 @@ function getJourneys() {
   }
   return journeys;
 }
-// Backend kill switch. When disabled, the static frontend still serves normally but every
-// API/backend endpoint returns 503. The Render health check (/api/health) is exempt so the
-// deploy stays healthy and keeps serving the frontend. Re-enable without a code change by
-// setting BACKEND_ENABLED=1 in the environment.
-const BACKEND_DISABLED = process.env.BACKEND_ENABLED !== "1";
-
 async function handleApi(req, res, url) {
-  const p = url.pathname;
-  if (
-    BACKEND_DISABLED &&
-    p !== "/api/health" &&
-    (p === "/ops" || p.startsWith("/ops/") || p.startsWith("/social/media/") || p.startsWith("/api/"))
-  ) {
-    json(res, 503, { ok: false, error: "Backend disabled." });
-    return true;
-  }
   if (url.pathname === "/ops" || url.pathname.startsWith("/ops/")) return getOps().handle(req, res, url);
   if (req.method === "GET" && url.pathname.startsWith("/social/media/")) return getSocial().media(req, res, url);
   if (url.pathname.startsWith("/api/automation/")) return getJourneys().handle(req, res, url);
