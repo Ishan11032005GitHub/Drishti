@@ -33,8 +33,30 @@
     document.querySelectorAll('.mode-tab:not(.active)').forEach(tab=>tab.addEventListener('click',event=>{
       if(event.metaKey||event.ctrlKey||event.shiftKey||event.button)return;
       event.preventDefault();const target=link(tab.textContent.trim().toLowerCase(),getAuth()||{});
-      document.documentElement.classList.add('mode-leaving');
-      window.addEventListener('pageshow',()=>document.documentElement.classList.remove('mode-leaving'),{once:true});
+      const root=document.documentElement;
+      if(root.classList.contains('mode-leaving'))return;
+      const previous=document.querySelector('.mode-tab.active');
+      const title=document.querySelector('.jv-title span');
+      const chart=document.querySelector('.chat-kundli-button');
+      const input=document.querySelector('#messageInput');
+      const oldTitle=title?.textContent,oldChart=chart?.textContent,oldHint=input?.placeholder;
+      const western=tab.textContent.trim()==='Western';
+      function select(active,inactive){
+        inactive.classList.remove('active');inactive.removeAttribute('aria-current');
+        active.classList.add('active');active.setAttribute('aria-current','page');
+      }
+      root.classList.add('mode-leaving');
+      select(tab,previous);
+      if(title)title.textContent=tab.textContent.trim();
+      if(chart)chart.textContent=western?'View chart':'View Kundli';
+      if(input)input.placeholder=western?'Birth details or a question…':'Message Futurifly…';
+      window.addEventListener('pageshow',()=>{
+        root.classList.remove('mode-leaving');
+        select(previous,tab);
+        if(title)title.textContent=oldTitle;
+        if(chart)chart.textContent=oldChart;
+        if(input)input.placeholder=oldHint;
+      },{once:true});
       location.href=target;
     }));
   }

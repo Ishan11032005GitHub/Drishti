@@ -269,10 +269,17 @@ html[data-theme="dark"] .mode-badge.vedic{color:#e8a867}html[data-theme="dark"] 
 @media(prefers-reduced-motion:reduce){.consultation .profile-panel,.consultation:after{transition:none}}
 
 /* Smooth Vedic <-> Western transition (same feel as the light/dark switch) */
-html.mode-leaving .mode-tab:not(.active){background:rgba(86,62,137,.12);transition:background-color .15s ease}
-@keyframes modeEnter{from{opacity:.82}to{opacity:1}}
-html[data-mode-from] .consultation{animation:modeEnter .18s ease-out}
-@media (prefers-reduced-motion:reduce){html[data-mode-from] .consultation{animation:none}html.mode-leaving .mode-tab:not(.active){transition:none}}
+html .mode-tabs{position:relative;isolation:isolate;display:inline-grid;grid-template-columns:repeat(2,1fr)}
+.mode-tabs::before{content:"";position:absolute;inset:4px auto 4px 4px;width:calc(50% - 6px);background:var(--ink);border-radius:999px;z-index:-1;transition:transform .28s cubic-bezier(.22,.8,.25,1)}
+.mode-tabs:has(.mode-tab:last-child.active)::before{transform:translateX(calc(100% + 4px))}
+html[data-theme="dark"] .mode-tabs::before{background:var(--gold)}
+.mode-tabs .mode-tab,.mode-tabs .mode-tab.active,html[data-theme="dark"] .mode-tabs .mode-tab.active{justify-content:center;background:none;animation:none;transition:color .15s ease}
+html[data-mode-from="vedic"] .mode-tabs::before{animation:slideEast .25s ease-out}
+html[data-mode-from="western"] .mode-tabs::before{animation:slideWest .25s ease-out}
+@keyframes slideEast{from{transform:translateX(0)}}
+@keyframes slideWest{from{transform:translateX(calc(100% + 4px))}}
+html.mode-leaving .mode-tabs::before{animation:none}
+@media(prefers-reduced-motion:reduce){html .mode-tabs::before,html[data-mode-from] .mode-tabs::before,.mode-tabs .mode-tab{animation:none;transition:none}}
 
 /* Structured replies: headings, lists, tables, caveat notes */
 .bubble .msg-para{margin:0 0 .6em}.bubble .msg-para:last-child{margin-bottom:0}
