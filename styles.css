@@ -280,6 +280,18 @@ html[data-mode-from="western"] .mode-tabs::before{animation:slideWest .25s ease-
 @keyframes slideWest{from{transform:translateX(calc(100% + 4px))}}
 .mode-view{position:fixed;inset:0;width:100%;height:100%;border:0;z-index:2147483640;visibility:hidden;pointer-events:none}
 .mode-view.visible{visibility:visible;pointer-events:auto}
+/* Keep the two mode views aligned, including the footer's second line. */
+html .chat-panel .disclaimer{margin-bottom:max(10px,env(safe-area-inset-bottom))!important}
+html .chat-panel .jv-empty::before{animation:none;transform:none}
+html .chat-panel .jv-empty h1{text-shadow:0 1px 0 rgba(255,255,255,.35),0 3px 8px rgba(52,29,85,.07)}
+html .chat-head .mode-tabs{box-shadow:inset 0 2px 4px rgba(52,29,85,.08),0 1px 0 rgba(255,255,255,.6)}
+html .mode-tabs::before{box-shadow:inset 0 1px 1px rgba(255,255,255,.22),0 2px 4px rgba(40,19,72,.18)}
+html .chat-panel .quick-prompts button{box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 2px 0 rgba(52,29,85,.06),0 4px 9px rgba(52,29,85,.045)}
+html .chat-panel .composer{box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 3px 0 rgba(52,29,85,.045),0 9px 22px rgba(52,29,85,.09)!important}
+html .chat-panel .composer button[type="submit"]{box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 2px 0 rgba(112,49,15,.25),0 4px 8px rgba(112,49,15,.12)!important}
+html[data-theme="dark"] .chat-panel .jv-empty h1{text-shadow:none}
+html[data-theme="dark"] .chat-panel .composer,html[data-theme="dark"] .chat-panel .quick-prompts button{box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 3px 8px rgba(0,0,0,.18)!important}
+@media(prefers-reduced-motion:reduce){html .chat-panel .quick-prompts button,html .chat-panel .composer button{transition:none;transform:none!important}}
 @media(prefers-reduced-motion:reduce){html .mode-tabs::before,html[data-mode-from] .mode-tabs::before,.mode-tabs .mode-tab{animation:none;transition:none}}
 
 /* Structured replies: headings, lists, tables, caveat notes */
