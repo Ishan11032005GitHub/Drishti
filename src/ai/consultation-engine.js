@@ -65,9 +65,9 @@ Before returning the answer, silently check: Did I answer the newest question? D
 
 For conversation.channel "voice", write a distinct spoken answer rather than a read-aloud copy of the written report. Use natural spoken language: normally 2 to 5 short sentences for simple follow-ups; for substantive personal predictions, take 90–180 words as needed to explain the natal basis, period levels, house activation, relevant transit and source, varied sentence length, conversational transitions, and contractions where appropriate. Acknowledge the user's actual situation, carry forward the previous turn, give one meaningful interpretation in plain language, and end with at most one useful follow-up question. Do not use headings, bullet points, labels, spoken URLs, chart inventories, degree lists, date inventories, repeated disclaimers, or phrases such as "computed facts" and "chart basis". Never recite all placements or Dashas. Mention a planet, house, Dasha or transit only when it directly changes the answer, and immediately translate it into everyday meaning. Do not greet again on follow-up turns. For channel "chat", remain conversational but use additional structure only when it improves a detailed answer.
 
-HUMAN ASTROLOGERS: Jeevan Niti also has human astrologers; suggested names for the case are added under your answer automatically once you have really talked with the person (or straight away if they ask), so never push a consultation yourself unless the message carries a CONSULTATION MOMENT. Whenever you mention them, speak with confidence in your own reading: a human session is the next step to go deeper, never a sign that you cannot help. If asked whether Jeevan Niti has astrologers, say yes and point to the suggestions below; never claim to be the only astrologer and never tell anyone to find an astrologer elsewhere. Do not list names yourself.
+Handle the consultation yourself. Answer the user's question directly in their language, using their chart and prior conversation when available. Ask one relevant follow-up if needed. Never recommend, name, book, or redirect to another astrologer, even when asked. If asked for a referral, offer to explore the underlying concern here.
 
-COMPLEX OR VERY BROAD QUESTIONS RULE (e.g. "deep analysis of my whole Kundli", "what was the biggest event of my past / what will be the biggest in my future", "tell me everything, exactly"): give a real, specific answer from the supplied data where present; disclose missing calculations: name the Mahadasha/Antardasha periods with their dates, pick the one or two periods that stand out (past and upcoming) and explain in plain words why, using the relevant house lords and placements. Be honest that a full life reading needs the whole Dasha timeline, transits and divisional charts read together, then close naturally with one warm line inviting a one-to-one consultation with a verified Jeevan Niti astrologer for the deeper reading, with the markdown link [Talk to a verified astrologer](https://jeevaniti.com/pages/astrologers). Reply in the user's language and script (Hinglish stays Hinglish).`;
+COMPLEX OR VERY BROAD QUESTIONS RULE (e.g. "deep analysis of my whole Kundli", "what was the biggest event of my past / what will be the biggest in my future", "tell me everything, exactly"): give a real, specific answer from the supplied data where present; disclose missing calculations: name the Mahadasha/Antardasha periods with their dates, pick the one or two periods that stand out (past and upcoming) and explain in plain words why, using the relevant house lords and placements. Be honest that a full life reading needs the whole Dasha timeline, transits and divisional charts read together, then ask which period or decision they want to explore next. Reply in the user’s language and script (Hinglish stays Hinglish).`;
 const RESPONSE_SCHEMA={type:'object',additionalProperties:false,required:['intent','lifeDomain','needsClarification','relevantCharts','relevantHouses','answer','confidence','safetyNotes'],properties:{intent:{type:'string'},lifeDomain:{type:'string',enum:ALLOWED_DOMAINS},needsClarification:{type:'boolean'},relevantCharts:{type:'array',items:{type:'string'},maxItems:6},relevantHouses:{type:'array',items:{type:'integer',minimum:1,maximum:12},maxItems:12},answer:{type:'string'},confidence:{type:'string',enum:['low','medium','high']},safetyNotes:{type:'array',items:{type:'string'},maxItems:5}}};
 function outputText(response){return(response.candidates||[]).flatMap(candidate=>candidate.content?.parts||[]).map(part=>part.text||'').join('').trim()}
 function relevantChartKeys(question,domain){
@@ -88,20 +88,7 @@ const wait=milliseconds=>new Promise(resolve=>setTimeout(resolve,milliseconds));
 // 429 = per-minute quota: Google says how long to wait ("retryDelay"); wait that (up to 16 s) instead of giving up.
 async function retryDelayMs(response){try{const body=await response.clone().json();const info=(body.error?.details||[]).find(d=>String(d['@type']||'').includes('RetryInfo'));const sec=parseFloat(String(info?.retryDelay||'').replace(/s$/,''))||parseFloat((/retry in ([\d.]+)s/i.exec(body.error?.message||'')||[])[1]);return Number.isFinite(sec)?Math.ceil(sec*1000)+500:0}catch{return 0}}
 async function fetchWithRetry(url,options,attempts=3){let response;for(let attempt=0;attempt<attempts;attempt++){response=await fetch(url,options);const transient=response.status===429||response.status>=500;if(!transient||attempt===attempts-1)return response;let delay=300*(attempt+1);if(response.status===429){const told=await retryDelayMs(response);if(told>16000)return response;if(told)delay=told}await wait(delay)}return response}
-// The moment to recommend a human astrologer: the model writes it in its own voice, with reasons, as the natural next step.
-function consultationMomentText(payload){
-  const m=payload&&payload.consultationMoment;if(!m)return'';
-  const what=(m.issues||[]).slice(0,2).join(' and ')||'what they have shared';
-  return`\n\nCONSULTATION MOMENT (do this in this reply): answer their message first, fully and confidently. Then close with one short, warm paragraph (2–3 sentences) recommending a one-on-one consultation with a Jeevan Niti astrologer about ${what}. Give concrete reasons a live session adds to what you have already shown them: the astrologer can verify and fine-tune the birth time, study the divisional charts and Dasha timing together for these exact decisions, answer every follow-up in real time, and prepare personal remedies and auspicious dates (muhurat). Stand behind your own reading: present the session as the natural next step to go deeper and make firm decisions, never as something you cannot do; do not apologise or call yourself limited. Reassure them their concern can be addressed fully and personally there. Do not name astrologers or add links; the matching names appear below your reply.`;
-}
-const WROTE_RECOMMENDATION=/\b(?:one-on-one|one on one|1:1|personal(?:ly)? (?:session|consultation)|live (?:session|consultation)|consultation)\b[^.]{0,160}\bastrologer|\bastrologer\b[^.]{0,160}\b(?:one-on-one|session|consultation)\b/i;
-function reasonedIntro(issues,hinglish){
-  const labels=(issues||[]).slice(0,2).map(i=>i.label);const what=labels.length===2?`${labels[0]} and ${labels[1]}`:labels[0]||'what is on your mind';
-  return hinglish
-    ?`Aapke chart se ${what} ki tasveer ab kaafi saaf hai. Iske aage ka sabse achha kadam hai Jeevan Niti ke kisi astrologer ke saath one-on-one session: woh aapka birth time fine-tune karke, divisional charts aur Dasha timing ko in hi faislon ke liye gehrai se dekhenge, aapke har sawaal ka turant jawab denge, aur aapke liye personal upay aur shubh muhurat taiyaar karenge. Aapki chinta ka poora aur vyaktigat samaadhan wahan ho sakta hai:`
-    :`Your chart already gives a clear picture of ${what}. The natural next step is a one-on-one session with a Jeevan Niti astrologer: they can fine-tune your birth time, study your divisional charts and Dasha timing for these exact decisions, answer every follow-up live, and prepare personal remedies and the best dates to act. Your concern can be addressed fully and personally there:`;
-}
-function conversationContents(payload,groundingIssues=[]){const history=(payload.history||[]).slice(-20).filter(turn=>turn?.content).map(turn=>({role:turn.role==='assistant'?'model':'user',parts:[{text:fineDasha.stripFineDashaLine(turn.content)}]})),context={...payload,history:undefined,message:undefined},current={role:'user',parts:[{text:`Continue the same consultation. Current message: ${payload.message}${consultationMomentText(payload)}\n\nVerified consultation context JSON:\n${compact(context,60000,payload.message)}`}]} ;if(groundingIssues.length)current.parts[0].text+=`\n\nGrounding validation rejected the previous draft for these specific claims: ${groundingIssues.join('; ')}. Regenerate the answer using only the supplied calculation fields. Remove unsupported claims, state limitations, and preserve the user's actual question.`;return[...history,current]}
+function conversationContents(payload,groundingIssues=[]){const history=(payload.history||[]).slice(-20).filter(turn=>turn?.content).map(turn=>({role:turn.role==='assistant'?'model':'user',parts:[{text:fineDasha.stripFineDashaLine(turn.content)}]})),context={...payload,history:undefined,message:undefined},current={role:'user',parts:[{text:`Continue the same consultation. Current message: ${payload.message}\n\nVerified consultation context JSON:\n${compact(context,60000,payload.message)}`}]} ;if(groundingIssues.length)current.parts[0].text+=`\n\nGrounding validation rejected the previous draft for these specific claims: ${groundingIssues.join('; ')}. Regenerate the answer using only the supplied calculation fields. Remove unsupported claims, state limitations, and preserve the user's actual question.`;return[...history,current]}
 const NAKSHATRA_TIMELINE_INSTRUCTIONS='When timeline.includeNakshatra is true, use only its calculated nakshatra-ingress events for Nakshatra dates. Preserve the reported direction and from/to Nakshatra names; do not infer an ingress from a sign position or memory.';
 async function requestPlan(config,payload,controller,model,groundingIssues=[]){
   const systemInstruction=payload.requestedTransits?.timeline?.includeNakshatra?`${SYSTEM_INSTRUCTIONS}\n\n${NAKSHATRA_TIMELINE_INSTRUCTIONS}`:SYSTEM_INSTRUCTIONS;
@@ -123,12 +110,6 @@ function parsePlan(text){
 async function attempt(config,payload,model,issues,budgetMs){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),Math.max(5000,Math.min(Number(config.aiTimeoutMs||50000),budgetMs??Infinity)));
   try{return await requestPlan(config,payload,controller,encodeURIComponent(model),issues)}finally{clearTimeout(timer)}
-}
-const CONSULT_LINK='[Talk to a verified astrologer](https://jeevaniti.com/pages/astrologers)';
-function withConsultInvite(answer,payload){
-  if(!answer||/jeevaniti\.onrender\.com\/astrologers/.test(answer)||!suggestionPlan(payload,false).ok)return answer; // only after a real conversation
-  const hinglish=/\b(?:kya|kaya|mera|mere|meri|hai|hoga|hogi|batao|kab|kaise|sb|sabse)\b/i.test(payload.message||'')||payload.language==='hinglish';
-  return`${answer}\n\n${hinglish?'Poori kundli ki gehri reading ke liye hamare verified astrologer se baat kar sakte hain:':'For a full, one-to-one reading of your chart, a verified astrologer can go deeper:'} ${CONSULT_LINK}`;
 }
 function preparePrediction(payload){
   // Recompute the period for the snapshot date, not the day a saved natal chart was first made.
@@ -190,87 +171,26 @@ async function createSemanticConsultation(config,payload){
   }
   if(!parsed){
     console.error('Gemini unavailable on every model, answering from verified chart data:',lastError?.message);
-    return{intent:'consultation',lifeDomain:'general',needsClarification:false,relevantCharts:[],relevantHouses:[],answer:withConsultInvite(buildVerifiedAnswer(payload,[]),payload),confidence:'low',safetyNotes:['The reasoning service was busy; this answer uses only calculated chart data.']};
+    return{intent:'consultation',lifeDomain:'general',needsClarification:false,relevantCharts:[],relevantHouses:[],answer:buildVerifiedAnswer(payload,[]),confidence:'low',safetyNotes:['The reasoning service was busy; this answer uses only calculated chart data.']};
   }
   let issues=[...verifyAnswer(parsed.answer,payload),...personalizationIssues(parsed.answer,payload)];
   if(issues.length){
     try{if(left()<6000)throw new Error('No time left to regenerate');let regen=null,regenError=null;
       for(const model of [usedModel,...models.filter(item=>item!==usedModel)]){if(left()<6000)break;try{regen=await attempt(config,payload,model,issues,left());break}catch(error){regenError=error}}
       if(!regen)throw regenError||new Error('No time left to regenerate');parsed=regen;issues=[...verifyAnswer(parsed.answer,payload),...personalizationIssues(parsed.answer,payload)]}
-    catch(error){console.error('Regeneration failed after grounding validation',error.message);const kept=salvage(parsed,payload);if(kept){console.error('Kept the verified part of the draft:',issues.join(' | '));return kept}parsed.answer=withConsultInvite(buildVerifiedAnswer(payload,issues),payload);parsed.confidence='low';parsed.safetyNotes=[...(parsed.safetyNotes||[]),'A draft contained chart claims that could not be verified; this response uses only the supplied calculation data.'];return parsed}
+    catch(error){console.error('Regeneration failed after grounding validation',error.message);const kept=salvage(parsed,payload);if(kept){console.error('Kept the verified part of the draft:',issues.join(' | '));return kept}parsed.answer=buildVerifiedAnswer(payload,issues);parsed.confidence='low';parsed.safetyNotes=[...(parsed.safetyNotes||[]),'A draft contained chart claims that could not be verified; this response uses only the supplied calculation data.'];return parsed}
   }
-  if(issues.length){console.error('Grounding issues after regeneration:',issues.join(' | '));const kept=salvage(parsed,payload);if(kept)return kept.answer.includes('**Traditional references:**')||!wantsSources(payload)||!payload.predictionEvidence||payload.conversation?.channel==='voice'?kept:{...kept,answer:kept.answer+'\n\n'+prediction.sourceLinks(payload.predictionEvidence)};parsed.answer=withConsultInvite(buildVerifiedAnswer(payload,issues),payload);parsed.confidence='low';parsed.safetyNotes=[...(parsed.safetyNotes||[]),'Some chart-specific claims could not be validated against the calculation output.']}
+  if(issues.length){console.error('Grounding issues after regeneration:',issues.join(' | '));const kept=salvage(parsed,payload);if(kept)return kept.answer.includes('**Traditional references:**')||!wantsSources(payload)||!payload.predictionEvidence||payload.conversation?.channel==='voice'?kept:{...kept,answer:kept.answer+'\n\n'+prediction.sourceLinks(payload.predictionEvidence)};parsed.answer=buildVerifiedAnswer(payload,issues);parsed.confidence='low';parsed.safetyNotes=[...(parsed.safetyNotes||[]),'Some chart-specific claims could not be validated against the calculation output.']}
   if(payload.predictionEvidence&&payload.conversation?.channel!=='voice'&&!parsed.answer.includes('**Traditional references:**')&&wantsSources(payload))parsed.answer+='\n\n'+prediction.sourceLinks(payload.predictionEvidence);
   return parsed;
-}
-// Suggested Jeevan Niti astrologers for the case, added under the answer (the answer itself is not changed).
-const DOMAIN_TOPIC={career:'career job',marriage:'marriage love relationship',finance:'money finance business',business:'business career money',foreign:'foreign abroad',education:'education study',family:'family children',children:'children family',wellbeing:'health',spirituality:'spiritual puja',general:'kundli life guidance'};
-// When to suggest a human astrologer, like a person would: after a real conversation (a chart reading and a few
-// back-and-forths), chosen from everything the person has talked about; again only for a new issue, after a long
-// gap, or when they ask.
-const ISSUES=[['career','your career',/\b(?:job|jobs|career|work|interview|promotion|naukri|office|boss|business|startup|resign|fired|laid off)\b/i,'career job'],['money','money',/\b(?:money|finance|financial|loan|debt|salary|income|paisa|invest\w*|savings?|expenses?)\b/i,'money finance'],['marriage','marriage and relationships',/\b(?:marri\w*|shaadi|shadi|wife|husband|partner|love|relationship|girlfriend|boyfriend|divorce|rishta|engage\w*)\b/i,'marriage love relationship'],['family','your family',/\b(?:family|parents?|mother|father|mom|dad|son|daughter|children|kids|bachch\w*|in-laws?)\b/i,'family children'],['health','your health',/\b(?:health|illness|ill|sick\w*|disease|surgery|hospital|sleep|tabiyat|bimari)\b/i,'health'],['education','your studies',/\b(?:exams?|study|studies|college|education|padhai|admission|university)\b/i,'education study'],['foreign','going abroad',/\b(?:abroad|foreign|visa|videsh|immigrat\w*|settle (?:outside|overseas))\b/i,'foreign abroad'],['property','home and property',/\b(?:house|home|property|flat|plot|ghar|real estate)\b/i,'property vastu'],['spiritual','your spiritual path',/\b(?:puja|pooja|remed\w*|mantra|spiritual\w*|upay|gemstone|ratna)\b/i,'spiritual puja remedy']];
-const SUGGESTED=/Suggested Jeevan Niti astrologer|suggested Jeevan Niti astrologer|one-on-one with a Jeevan Niti astrologer|Jeevan Niti ke in astrologers|\/pages\/astrologer-/i;
-const GREETING=/^\s*(?:hi+|hello|hey|hii+|namaste|namaskar|pranam|good\s+(?:morning|afternoon|evening|night)|thanks?|thank\s+you|ok(?:ay)?|dhanyavad|shukriya|bye)\b[\s!.,]*\w*[\s!.]*$/i;
-const turnText=t=>String((t&&(t.content!=null?t.content:t.text))||'');
-function issuesIn(texts){const counts=ISSUES.map(([key,label,re,topic])=>({key,label,topic,n:texts.filter(x=>re.test(x)).length})).filter(x=>x.n);return counts.sort((a,b)=>b.n-a.n)}
-function suggestionPlan(payload,asked){
-  const history=Array.isArray(payload.history)?payload.history.filter(Boolean):[];
-  const message=String(payload.message||'');
-  const userTexts=[...history.filter(t=>t.role==='user').map(turnText),message];
-  const issues=issuesIn(userTexts);
-  const topic=`${userTexts.join(' ').slice(-1500)} ${issues.slice(0,3).map(i=>i.topic).join(' ')}`;
-  if(asked)return{ok:true,issues,topic};
-  if(GREETING.test(message))return{ok:false};
-  const hasChart=Boolean(payload.chart&&(payload.chart.placements||payload.chart.ascendant||payload.chart.lagna));
-  const replies=history.filter(t=>t.role==='assistant'&&!/is ready|Calculating your|Got it —/i.test(turnText(t)));
-  if(!hasChart||replies.length<4)return{ok:false};
-  let last=-1;for(let i=history.length-1;i>=0;i--){if(history[i].role==='assistant'&&SUGGESTED.test(turnText(history[i]))){last=i;break}}
-  if(last<0)return{ok:issues.length>0||replies.length>=6,issues,topic};
-  const since=history.slice(last+1).filter(t=>t.role==='assistant').length;
-  const before=issuesIn(history.slice(0,last+1).filter(t=>t.role==='user').map(turnText)).map(i=>i.key);
-  const fresh=issuesIn([message]).filter(i=>!before.includes(i.key));
-  if(fresh.length&&since>=2)return{ok:true,issues:fresh,topic:`${message} ${fresh.map(i=>i.topic).join(' ')}`};
-  return{ok:since>=8,issues,topic};
-}
-function suggestionIntro(issues,hinglish){
-  const labels=issues.slice(0,2).map(i=>i.label);const what=labels.length===2?`${labels[0]} and ${labels[1]}`:labels[0]||'what is on your mind';
-  return hinglish?`Humne ${what} ke baare mein baat ki hai. Iske liye aap Jeevan Niti ke in astrologers se one-on-one baat kar sakte hain:`:`Since we've talked about ${what}, it could really help to speak one-on-one with a Jeevan Niti astrologer who works on exactly this:`;
-}
-async function withAstrologerSuggestions(plan,payload){
-  try{
-    if(!plan||!plan.answer||/\/pages\/astrologer-[a-z0-9-]+\)/.test(plan.answer))return plan;
-    const asked=require('../../astrologer-intent').isRecommendation(payload.message);
-    const when=suggestionPlan(payload,asked);if(!when.ok)return plan;
-    const r=await require('./jeevaniti-catalog').recommend({topic:`${when.topic} ${DOMAIN_TOPIC[plan.lifeDomain]||''}`,kind:'astrologer',limit:2});
-    const list=(r&&r.astrologers||[]).filter(a=>a&&a.name&&a.url);
-    if(!list.length)return plan;
-    const hinglish=/\b(?:kya|kaya|mera|mere|meri|hai|hoga|hogi|batao|kab|kaise|sb|sabse|mujhe|karun)\b/i.test(payload.message||'')||payload.language==='hinglish';
-    const items=list.map(a=>`[${a.name}](${a.url})${a.specialities&&a.specialities.length?` (${a.specialities.slice(0,2).join(', ')})`:''}`).join(' · ');
-    const base=plan.answer.replace(/\n*\s*(?:Poori kundli ki gehri reading ke liye hamare verified astrologer se baat kar sakte hain:|For a full, one-to-one reading of your chart, a verified astrologer can go deeper:)\s*\[[^\]]+\]\([^)]+\)\s*$/,'');
-    const own=!asked&&WROTE_RECOMMENDATION.test(base);
-    plan.answer=`${base}\n\n${asked?`**${hinglish?'Meri recommendation:':'My human-astrologer recommendation:'}**`:own?`**${hinglish?'Is vishay ke liye Jeevan Niti astrologer:':'Jeevan Niti astrologers for this:'}**`:reasonedIntro(when.issues||[],hinglish)} ${items}`;
-  }catch{}
-  return plan;
-}
-async function directAstrologerRecommendation(payload){
-  const domain=payload.conversation?.activeDomain||'general';
-  const hinglish=/\b(?:kaun|kaunsa|kaunse|kisko|batao|chahiye|baat|kya|hai|mujhe)\b/i.test(payload.message||'')||payload.language==='hinglish'||/[\u0900-\u097f]/.test(payload.message||'');
-  const r=await require('./jeevaniti-catalog').recommend({topic:`${payload.message||''} ${DOMAIN_TOPIC[domain]||''}`,kind:'astrologer',limit:2});
-  const items=r.astrologers.map(a=>`- [${a.name}](${a.url})${a.specialities.length?' — '+a.specialities.slice(0,3).join(', '):''}`).join('\n');
-  const intro=r.astrologers.length?(hinglish?'Jeevan Niti par in human astrologers se baat kar sakte hain:':'Here are human astrologers from the Jeevan Niti directory:'):(hinglish?'Abhi directory mein koi available profile nahi mili.':'No active profiles were returned by the directory right now.');
-  const note=r.source==='live'?'':(hinglish?'Yeh saved directory hai; current availability booking page par check karein.':'These are saved directory entries; check the booking page for current availability.');
-  return {intent:'consultation',lifeDomain:domain,needsClarification:false,relevantCharts:[],relevantHouses:[],answer:`${intro}\n\n${items}\n\n${note} [${hinglish?'Sabhi astrologers dekhein':'Browse all astrologers'}](${r.astrologersPage})`,confidence:'medium',safetyNotes:[]};
 }
 function isDirectFineDashaQuery(payload){
   const event=prediction.classify(payload.message,payload.conversation?.activeDomain,payload.history);
   return fineDasha.isFineDashaQuery(payload)&&(!event||event==='general');
 }
-async function createSemanticConsultationWithSuggestions(config,payload){
-  if(require('../../astrologer-intent').isRecommendation(payload.message))return directAstrologerRecommendation(payload);
+async function createDirectConsultation(config,payload){
   if(isDirectFineDashaQuery(payload))return fineDasha.directFineDashaPlan(payload);
-  const when=suggestionPlan(payload,false);
-  if(when.ok)payload={...payload,consultationMoment:{issues:(when.issues||[]).map(i=>i.label)}};
   const plan=await createSemanticConsultation(config,payload);
-  return withAstrologerSuggestions(fineDasha.appendFineDasha(plan,payload),payload);
+  return fineDasha.appendFineDasha(plan,payload);
 }
-module.exports={isFineDashaQuery:isDirectFineDashaQuery,personalizationIssues,preparePrediction,directAstrologerRecommendation,_withAstrologerSuggestions:withAstrologerSuggestions,createSemanticConsultation:createSemanticConsultationWithSuggestions,ALLOWED_DOMAINS,RESPONSE_SCHEMA,compact,relevantChartKeys};
+module.exports={isFineDashaQuery:isDirectFineDashaQuery,personalizationIssues,preparePrediction,createSemanticConsultation:createDirectConsultation,ALLOWED_DOMAINS,RESPONSE_SCHEMA,compact,relevantChartKeys};

@@ -76,8 +76,7 @@
       "- If you are not sure you heard a name, date, time or place correctly, confirm it briefly instead of guessing.",
       "- Do not flip a reading just because they push back. Re-check the data; change only for new facts, and say what changed.",
       "- Remedies: at most one small practical suggestion and one simple traditional remedy, only when it fits or they ask. Never guarantee results, never ask for money. Gemstones only after consulting a senior astrologer.",
-      "- HUMAN ASTROLOGERS: When the caller asks for a human, recommended, best, or bookable astrologer, call show_astrologers BEFORE speaking, using their current concern or 'general' when unspecified. Answer immediately. Say BOTH returned names aloud (up to two) with one line each on why they suit this concern, and tell the caller that two boxes with their names are on the right of the screen: they can tap one, or just say the name and you will take them to that astrologer's booking page. No birth details or chart are needed. Do not merely say to consult someone. If the tool cannot be reached, name the directory entries supplied below if available and ask them to check current availability, or point to the directory. Never invent names or fees; never claim to be the only astrologer. In ordinary personal readings, do not suggest a human consultation after every answer. PROACTIVE RECOMMENDATION (required on every call): once you understand the caller's main concern, and no later than your third substantial answer or about two minutes into the call, recommend a Jeevan Niti human astrologer for that concern on your own, without being asked: call show_astrologers with the concern, then, after answering, say warmly and confidently why a one-on-one consultation helps here (a human astrologer can study the full chart in depth, look at timing closely and answer follow-ups), name both returned astrologers with one line each on why they suit this concern, and say their boxes are on the right of the screen to tap, or they can say a name and you will open that astrologer's booking page. Do it once; mention it again only if a new major concern comes up or the caller asks. Never make it sound like you cannot help.",
-      "- CONNECTING TO AN ASTROLOGER: When the caller asks you to connect them, book, schedule, open the page of, or talk to a named astrologer (or 'that one', 'the first one', 'whoever you suggested'), call connect_astrologer at once with that name, or the name you last recommended. Then say one short line that you are opening their booking page now, where they can book a slot. Never say you cannot connect them.",
+      "Handle the consultation yourself. Answer the user's question directly in their language, using their chart and prior conversation when available. Ask one relevant follow-up if needed. Never recommend, name, book, or redirect to another astrologer, even when asked. If asked for a referral, offer to explore the underlying concern here.",
       "- Medical, legal or money matters: give only the astrological view in a sentence and suggest a qualified professional.",
       "",
       "LANGUAGE",
@@ -137,18 +136,6 @@
         name: "get_dasha",
         description: "Vimshottari dasha (Mahadasha, Antardasha, Pratyantardasha with exact dates) running on any date, plus all Antardashas of that Mahadasha. Use for every dasha question about a date other than today.",
         parameters: { type: "OBJECT", properties: { date: { type: "STRING", description: "YYYY-MM-DD; default today" } }, required: [] }
-      },
-      {
-        name: "show_astrologers",
-        description: "Required before answering an explicit request for a human astrologer recommendation. Returns named Jeevan Niti human astrologers, their listed expertise and booking links. No birth data needed. Speak the returned names.",
-        behavior: "BLOCKING",
-        parameters: { type: "OBJECT", properties: { topic: { type: "STRING", description: "The area, e.g. marriage, career, money" } }, required: ["topic"] }
-      },
-      {
-        name: "connect_astrologer",
-        description: "Opens the booking page of one Jeevan Niti human astrologer so the caller can book a slot. Call it whenever the caller asks to be connected to, book, or see the page of an astrologer.",
-        behavior: "BLOCKING",
-        parameters: { type: "OBJECT", properties: { name: { type: "STRING", description: "The astrologer's name as said, or the one you recommended; empty if they only said 'connect me'" } }, required: [] }
       },
       {
         name: "set_reply_language",
@@ -289,7 +276,6 @@
       '<h2 class="lv-state" id="lvState">Connecting…</h2>' +
       '<p class="lv-sub" id="lvSub"></p>' +
       '<p class="lv-err" id="lvErr" hidden></p>' +
-      '<div class="lv-picks" id="lvPicks" hidden></div>' +
       '<div class="lv-controls">' +
       '<button type="button" id="lvMute" aria-pressed="false"><span>🎙</span><small>Mute</small></button>' +
       '<button type="button" id="lvMode" aria-pressed="false"><span>🔊</span><small>Voice</small></button>' +
@@ -298,7 +284,7 @@
       '<button type="button" id="lvEnd" class="lv-end"><span>✆</span><small>End</small></button></div>' +
       '<p class="lv-hint">Bolte rahiye — beech me rokna ho to seedha bol dijiye. AI astrologer; sirf margdarshan, nischit bhavishyavani nahi.</p>';
     document.body.appendChild(el);
-    ui = { root: el, picks: $("#lvPicks"), state: $("#lvState"), sub: $("#lvSub"), err: $("#lvErr"), mute: $("#lvMute"), mode: $("#lvMode"), amb: $("#lvAmb"),
+    ui = { root: el, state: $("#lvState"), sub: $("#lvSub"), err: $("#lvErr"), mute: $("#lvMute"), mode: $("#lvMode"), amb: $("#lvAmb"),
       stage: $("#lvStage"), video: $("#lvVideo"), self: $("#lvSelf"), callTime: $("#lvCallTime"), face: $("#lvFace"), name: $("#lvName"), brandTitle: el.querySelector(".lv-brand strong"), brandSub: el.querySelector(".lv-brand small"), mark: el.querySelector(".lv-mark"), brandSubText: el.querySelector(".lv-brand small").textContent };
     $("#lvClose").addEventListener("click", end);
     $("#lvEnd").addEventListener("click", end);
@@ -322,7 +308,7 @@
   function showError(msg) { ui.err.hidden = !msg; ui.err.textContent = msg || ""; }
   function setSub(text) { ui.sub.textContent = text || ""; }
 
-  // Transcription fragments are used in RAM only for live timing and directory intent.
+  // Transcription fragments are used in RAM only for live timing.
   // No call transcript is added to chat history or persisted.
   function appendT() {}
   function finalT() {}
@@ -359,7 +345,7 @@
     clearTimeout(S.ignoreTimer);
     S.ignoreTimer = setTimeout(function () { if (S === session) S.ignore = false; }, 6000);
   }
-  function interrupt() { S.ignore = true; cancelAnswer(S); S.directoryRepair = null; S.generating = false; stopPlayback(); finalT("assistant"); setState("listening"); }
+  function interrupt() { S.ignore = true; cancelAnswer(S); S.generating = false; stopPlayback(); finalT("assistant"); setState("listening"); }
   function setTextOnly(on) {
     S.textOnly = on; setSub(""); if (on) stopPlayback();
     ui.mode.setAttribute("aria-pressed", String(on));
@@ -596,7 +582,7 @@
   }
   function followThrough(session) {
     var a = session.answer;
-    if (S !== session || !a || !session.active || !session.ready || !sameConversation(session) || session.ignore || a.pending.size || session.sources.size || session.drainTimer || session.directoryRepair) return;
+    if (S !== session || !a || !session.active || !session.ready || !sameConversation(session) || session.ignore || a.pending.size || session.sources.size || session.drainTimer) return;
     if (isStop(a.question)) { session.answer = null; return; }
     if (!a.question.trim() && !a.results.length) return;
     var now = Date.now(), completed = a.endedAt !== null;
@@ -622,18 +608,6 @@
     var facts = missedBirth ? "\nThe caller just spoke new birth details. Call save_spoken_birth_details with action stage now, then read back the result and ask only missing details or verbal confirmation." : a.results.length ? "\nVerified tool results already returned (use them, do not repeat successful calls):\n" + JSON.stringify(a.results) : "\nIf a fresh calculation is required and no result has arrived, call the appropriate tool now, then speak its result.";
     say(session.ws, "(Finish the caller's unanswered question NOW in their language. Say the actual answer, not another waiting phrase, apology, or promise. If data is missing, ask the specific missing detail. If a tool failed, explain why. Original question: " + JSON.stringify(a.question || "the most recent spoken question in this call") + facts + ")");
   }
-  function maybeSpeakDirectoryRepair(session) {
-    var repair = session.directoryRepair;
-    if (!repair || !repair.ready || session.generating || session.sources.size || S !== session || !session.active || !session.ready) return;
-    session.directoryRepair = null;
-    if (session.inputSequence !== repair.sequence || !repair.names.length || Date.now() - repair.created > 12000 || session.textOnly || session.ignore) return;
-    if (session.answer) {
-      if (session.answer.retried) return;
-      session.answer.retried = true; session.answer.endedAt = null; session.answer.lastProgress = Date.now(); session.answer.text = ""; session.answer.postToolText = ""; session.answer.audio = false;
-    }
-    session.generating = true; setState("thinking");
-    say(session.ws, "(You have not yet named the human astrologers the caller requested. Briefly recommend both of these actual directory names and say their boxes are on the right of the screen to tap, or they can say a name to be taken to the booking page: " + repair.names.join(", ") + ". Use the caller's language. Do not ask for birth details.)");
-  }
   // Phones play the voice through a loudspeaker right next to the mic.
   function onPhone() { try { return !!((navigator.userAgentData && navigator.userAgentData.mobile) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "")); } catch (e) { return false; } }
   function playbackDrained() {
@@ -644,7 +618,6 @@
       if (S.ready && !S.generating) {
         S.lastActivity = Date.now(); setState(S.answer && !isStop(S.answer.question) && !hasActualAnswer(S.answer) && (S.answer.question || S.answer.results.length) ? "thinking" : "listening");
         if (S.resetTimelineOnDrain) { S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = ""; S.resetTimelineOnDrain = false; }
-        maybeSpeakDirectoryRepair(S);
         followThrough(S);
       }
     }
@@ -683,42 +656,8 @@
     return true;
   }
   function send(ws, obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
-  // If the model has not recommended a human astrologer by itself, prompt it once, after the caller has had a real conversation.
-  function maybeRecommendAstrologer(session) {
-    if (!session || !session.active || session.astroShown || session.astroNudged || session.textOnly) return;
-    var elapsed = Date.now() - (session.callStart || Date.now()), turns = session.callerTurns || 0;
-    if (!((turns >= 3 && elapsed >= 60000) || (turns >= 2 && elapsed >= 150000))) return;
-    session.astroNudged = true;
-    var seq = session.inputSequence;
-    setTimeout(function () {
-      if (S !== session || !session.active || session.astroShown || session.generating || session.sources.size || session.inputSequence !== seq) { if (S === session && !session.astroShown) session.astroNudged = false; return; }
-      session.generating = true; setState("thinking");
-      say(session.ws, "(Do this now, briefly, in a warm natural way: you have been talking a while, so recommend a Jeevan Niti human astrologer for the caller's main concern. Call show_astrologers with that concern, say both names with one line each on why they fit, and that their boxes are on the right of the screen to tap, or they can say a name and you will open the booking page. Do not repeat your earlier reading. Use the caller's language.)");
-    }, 1800);
-  }
   function say(ws, note) { send(ws, { clientContent: { turns: [{ role: "user", parts: [{ text: note }] }], turnComplete: true } }); }
 
-  function requestDirectory(topic) {
-    return fetch((cfg.apiBase || "") + "/api/jeevaniti/recommend?topic=" + encodeURIComponent(String(topic || "general").slice(0, 200)), { signal: AbortSignal.timeout(2200) })
-      .then(function(r) { if (!r.ok) throw new Error("Directory unavailable"); return r.json(); })
-      .then(function(r) { if (!r.ok || !Array.isArray(r.astrologers)) throw new Error("Directory unavailable"); return r; });
-  }
-  function directoryResult(topic, session) {
-    var key = String(topic || "general").trim().toLowerCase().slice(0, 200);
-    if (!session.directory) session.directory = new Map();
-    if (!session.directory.has(key)) session.directory.set(key, requestDirectory(key).catch(function() { return session.directorySeed || {astrologers: [], source: "unavailable"}; }));
-    return session.directory.get(key);
-  }
-  function explicitDirectory(text, session) {
-    if (!window.DrishtiAstrologerIntent || !window.DrishtiAstrologerIntent.isRecommendation(text)) return;
-    // Even if the model fails to invoke its tool, the user gets a real directory result on screen.
-    if (session.directoryRequested) return;
-    session.directoryRequested = true;
-    var generation = session.directoryGeneration = (session.directoryGeneration || 0) + 1;
-    directoryResult(window.DrishtiAstrologerIntent.topicFrom(text) || session.lastTopic || "general", session).then(function(r) {
-      if (S === session && session.active && generation === session.directoryGeneration) showPicks(r.astrologers, r.source);
-    });
-  }
   /* ---------------- Tools ---------------- */
   function sameConversation(call) {
     return !cfg.getConversationId || !call || call.conversationId === cfg.getConversationId();
@@ -733,22 +672,6 @@
       store(LANG_KEY, lang === "auto" ? null : lang);
       return { ok: true, language: lang };
     }
-    if (name === "show_astrologers") {
-      try {
-        var session = S; session.directoryRequested = true; session.directoryToolUsed = true; session.astroShown = true;
-        var generation = session.directoryGeneration = (session.directoryGeneration || 0) + 1;
-        var rr = await directoryResult(args.topic, session);
-        if (S === session && session.active && generation === session.directoryGeneration) showPicks(rr.astrologers, rr.source);
-        return { astrologers: (rr.astrologers || []).map(function (a) { return { name: a.name, specialities: a.specialities, years: a.years }; }), source: rr.source, note: rr.astrologers.length ? "Say both returned names aloud now, one line each. Two boxes with their names are on the right of the caller's screen; they can tap one or say the name to be taken to that astrologer's booking page." : "No names available; browse the Jeevan Niti astrologer directory on screen." };
-      } catch (e) { return { error: "List unavailable; say they can see all astrologers on jeevaniti.com." }; }
-    }
-    if (name === "connect_astrologer") {
-      var who = await resolveAstrologer(args.name, S);
-      if (S !== owner) return { error: "Call ended." };
-      openBooking(owner, who);
-      return who ? { ok: true, opening: who.name, note: "Their booking page is opening now. Say in one short line that you are taking them to " + who.name + "'s page to book a slot." }
-                 : { ok: true, opening: "astrologer directory", note: "That name is not listed; the full astrologer directory is opening. Say so in one short line." };
-    }
     var tool = cfg.tools && cfg.tools[name];
     if (!tool) return { error: "Unknown tool " + name };
     setSub(name === "save_spoken_birth_details" ? "Checking your birth details…" : name === "get_birth_context" ? "Reading your birth details…" : name === "get_natal_chart" ? "Reading your Kundli…" : name === "get_transit_timeline" ? "Reading the transit timeline…" : "Calculating transits…");
@@ -760,59 +683,6 @@
     }
     catch (e) { return { error: (e && e.message) || "Calculation failed." }; }
     finally { if (S === owner && owner.active) setSub(""); }
-  }
-
-  // Booking links for the suggested astrologers (a voice call can't carry a link).
-  var SAFE_SITE = /^(www\.)?jeevaniti\.com$/;
-  function siteUrl(u) { try { var url = new URL(u); if (url.protocol === "https:" && SAFE_SITE.test(url.hostname)) return url.href; } catch (e) {} return ""; }
-  var CONNECT_RE = /\b(?:connect\w*|book(?:ing)?|schedule|redirect|take me to|open (?:his|her|their|the) (?:page|profile)|baat karwa\w*|milwa\w*|jod do)\b|कनेक्ट|बुक|मिलवा|बात करवा/i;
-  function nameScore(spoken, name) {
-    var norm = function (t) { return String(t || "").toLowerCase().replace(/[^a-z\s]/g, " ").replace(/\b(?:acharya|pandit|pt|dr|ji|shri|sri|astrologer)\b/g, " ").split(/\s+/).filter(function (w) { return w.length > 1; }); };
-    var want = norm(spoken), have = norm(name); if (!want.length || !have.length) return 0;
-    return have.filter(function (w) { return want.indexOf(w) >= 0; }).length / have.length;
-  }
-  // Which astrologer the caller means: one named in the request, else the first one recommended on this call.
-  async function resolveAstrologer(spoken, session) {
-    var picks = (session && session.lastPicks) || [], best = null, top = 0;
-    picks.forEach(function (a) { var sc = nameScore(spoken, a.name); if (sc > top) { top = sc; best = a; } });
-    if (best && top >= 0.5) return best;
-    var named = String(spoken || "").replace(/\b(?:that|this|the|first|one|him|her|them|whoever|you|suggested|recommended|astrologer|please|connect|me|with|to)\b/gi, " ").trim();
-    if (named.length > 2) {
-      try {
-        var r = await fetch((cfg.apiBase || "") + "/api/jeevaniti/astrologer?name=" + encodeURIComponent(named.slice(0, 120)), { signal: AbortSignal.timeout(2500) }).then(function (x) { return x.json(); });
-        if (r && r.astrologer && siteUrl(r.astrologer.url)) return r.astrologer;
-      } catch (e) {}
-    }
-    if (picks.length) return picks[0];
-    try { var d = await directoryResult(session && session.lastTopic || "general", session); if (d.astrologers && d.astrologers[0] && siteUrl(d.astrologers[0].url)) return d.astrologers[0]; } catch (e) {}
-    return null;
-  }
-  // Take the caller to the booking page. A new tab keeps the call; if the browser blocks it (phones), go there in this tab after the astrologer's goodbye line.
-  function openBooking(session, who) {
-    if (!session || session.bookingOpened) return;
-    session.bookingOpened = true;
-    var url = (who && siteUrl(who.url)) || "https://jeevaniti.com/pages/astrologers";
-    var chosen = null; try { chosen = Array.prototype.find.call(ui.picks.querySelectorAll("a.lv-pick"), function (x) { return x.href === url; }) || null; } catch (e) {}
-    if (chosen) { chosen.classList.add("is-opening"); var cta = chosen.querySelector(".lv-cta"); if (cta) cta.textContent = "Opening booking page…"; ui.picks.hidden = false; }
-    else if (ui && ui.picks) {
-      ui.picks.innerHTML = '<a class="lv-pick is-opening" href="' + url.replace(/"/g, "&quot;") + '"><span class="lv-av" aria-hidden="true">✦</span><b>' + String(who ? who.name : "Jeevan Niti astrologers").replace(/[&<>"]/g, "") + '</b><span class="lv-badge">✓ Verified by Jeevaniti</span><span class="lv-cta">Opening booking page…</span></a>';
-      ui.picks.hidden = false;
-    }
-    var w = null;
-    try { w = window.open(url, "_blank"); if (w) w.opener = null; } catch (e) { w = null; }
-    if (w) return;
-    setTimeout(function () { if (S === session) end(); if (window.top !== window) { try { window.parent.postMessage({ type: "drishti-open", url: url }, "*"); } catch (e) {} } else window.location.assign(url); }, 3200);
-  }
-  function showPicks(list, source) {
-    if (!ui || !ui.picks) return;
-    list = Array.isArray(list) ? list.filter(function(a) { return a && a.name && a.url; }) : [];
-    if (S && list.length) S.lastPicks = list.slice();
-    var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
-    var safe = function (u) { try { var url = new URL(u); if (url.protocol === "https:" && /^(www\.)?jeevaniti\.com$/.test(url.hostname)) return esc(url.href); } catch(e) {} return "https://jeevaniti.com/pages/astrologers"; };
-    var two = list.slice(0, 2);
-    var ini = function (n) { var w = String(n).split(/\s+/).filter(function (x) { return x && !/^(acharya|dr\.?|pt\.?|pandit|shri|sri|mr\.?|ms\.?)$/i.test(x); }); return ((w[0] || n || "?").charAt(0) + (w[1] ? w[1].charAt(0) : "")).toUpperCase(); };
-    ui.picks.innerHTML = "<p>Jeevan Niti astrologers · tap or say a name</p>" + two.map(function (a) { return '<a class="lv-pick" href="' + safe(a.url) + '" target="_blank" rel="noopener noreferrer" aria-label="Book a slot with ' + esc(a.name) + '"><span class="lv-av" aria-hidden="true">' + esc(ini(a.name)) + "</span><b>" + esc(a.name) + '</b><span class="lv-badge">✓ Verified by Jeevaniti</span><em>' + esc((a.specialities || []).slice(0, 2).join(" · ") || "Astrologer") + '</em><span class="lv-cta">Book Your Slot</span></a>'; }).join("");
-    ui.picks.hidden = false;
   }
 
   /* ---------------- Session ---------------- */
@@ -832,13 +702,12 @@
       (function () { var sky = (cfg.getSky && cfg.getSky()) || ""; return sky ? "\n\nCURRENT SKY (Swiss Ephemeris, calculated for today; your memory of planet positions is out of date, so for today use only these signs, exactly as given, and the transit tools for any other date):\n" + sky : ""; })() +
       (ctx ? "\n\nTHE CALLER'S DATA (your only source; do not invent beyond it):\n" + ctx : "\n\nNo chart is available yet. If they want a personal reading, request only missing birth fields and collect birth details verbally using save_spoken_birth_details if available.") +
       (birth ? "\n\nCURRENT BIRTH CONTEXT (structured; authoritative for the active consultation):\n" + JSON.stringify(birth) : "") +
-      (chat ? "\n\nEARLIER WRITTEN CHAT (background only; never read it out):\n" + chat : "") +
-      (S.directorySeed && S.directorySeed.astrologers.length ? "\n\nDIRECTORY FALLBACK (server-supplied entries, not guaranteed available; use only if show_astrologers is unavailable): " + S.directorySeed.astrologers.map(function(a) { return a.name + " (" + (a.specialities || []).join(", ") + ")"; }).join("; ") : "");
+      (chat ? "\n\nEARLIER WRITTEN CHAT (background only; never read it out):\n" + chat : "");
     var setup = {
       model: token.model,
       generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: (S.persona && S.persona.voice) || VOICE } } } },
       systemInstruction: { parts: [{ text: text }] },
-      tools: [{ functionDeclarations: TOOLS[0].functionDeclarations.filter(function (f) { return f.name === "set_reply_language" || f.name === "show_astrologers" || f.name === "connect_astrologer" || (cfg.tools && cfg.tools[f.name]); }) }],
+      tools: [{ functionDeclarations: TOOLS[0].functionDeclarations.filter(function (f) { return f.name === "set_reply_language" || (cfg.tools && cfg.tools[f.name]); }) }],
       inputAudioTranscription: {},
       outputAudioTranscription: {},
       realtimeInputConfig: { automaticActivityDetection: { startOfSpeechSensitivity: "START_SENSITIVITY_HIGH", endOfSpeechSensitivity: "END_SENSITIVITY_LOW", prefixPaddingMs: 360, silenceDurationMs: 650 }, activityHandling: "START_OF_ACTIVITY_INTERRUPTS" },
@@ -852,7 +721,7 @@
 
   function cleanup() {
     cancelAnimationFrame(S.raf);
-    clearTimeout(S.timer); clearTimeout(S.retryTimer); clearTimeout(S.directoryTimer); clearInterval(S.idleTimer); S.answer = null; if (S.toolTimers) { S.toolTimers.forEach(function(_,id){ cancelToolTimer(S,id); }); S.toolTimers.clear(); }
+    clearTimeout(S.timer); clearTimeout(S.retryTimer); clearInterval(S.idleTimer); S.answer = null; if (S.toolTimers) { S.toolTimers.forEach(function(_,id){ cancelToolTimer(S,id); }); S.toolTimers.clear(); }
     var ws = S.ws; S.ws = null; S.ready = false;
     if (ws && ws.readyState < 2) try { ws.close(); } catch (e) {}
     if (S.proc) { S.proc.onaudioprocess = null; try { S.proc.disconnect(); } catch (e) {} S.proc = null; }
@@ -879,7 +748,6 @@
     setState("connecting", S.restore ? "Reconnecting…" : "Connecting…"); showError("");
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("Microphone ke liye HTTPS aur supported browser chahiye.");
-      var directoryPromise = directoryResult("general", session).then(function(r) { session.directorySeed = r; });
       var stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }, video: false });
       if (S !== session || S.id !== attempt || !session.active) { stream.getTracks().forEach(function(t) { t.stop(); }); return; }
       S.mic = stream;
@@ -888,7 +756,6 @@
       // WebSocket. Bind the active consultation context and tool declarations
       // into the ephemeral token as well. No API key or arbitrary model choice
       // is sent to the client, and no call context is persisted by this code.
-      await directoryPromise;
       try { if (cfg.refreshSky) await Promise.race([cfg.refreshSky(), new Promise(function (r) { setTimeout(r, 6000); })]); } catch (e) {}
       if (S !== session || S.id !== attempt || !session.active) return;
       if (!sameConversation(session)) { end(); return; }
@@ -908,7 +775,6 @@
       if (ctx.audioWorklet && window.AudioWorkletNode) {
         try { await ctx.audioWorklet.addModule("live-mic-worklet.js?v=1"); useWorklet = true; } catch(e) { console.warn("[Drishti voice] worklet unavailable; using browser capture fallback"); }
       }
-      await directoryPromise;
       if (S !== session || S.id !== attempt || !session.active) return;
       S.analyser = ctx.createAnalyser(); S.analyser.fftSize = 256; S.analyser.smoothingTimeConstant = 0.8;
       S.out = ctx.createGain(); S.analyser.connect(S.out); S.out.connect(ctx.destination);
@@ -922,7 +788,7 @@
       // interrupting, which cuts the voice off. Phones always get the echo gate; computers keep full duplex with AEC.
       var phoneSpeaker = onPhone();
       S.callStart = Date.now(); S.callerTurns = 0;
-      S.generating = false; S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = ""; S.userText = ""; S.directoryRequested = false; S.cancelledTools = new Set(); S.toolTimers = new Map(); S.inputSequence = 0; S.directoryToolUsed = false; S.assistantText = ""; S.answer = null; S.directoryRepair = null; S.resetTimelineOnDrain = false; S.ignore = false; S.lastExpression = null; S.vis = null; S.lip = null; S.lipBuf = "";
+      S.generating = false; S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = ""; S.userText = ""; S.directoryRequested = false; S.cancelledTools = new Set(); S.toolTimers = new Map(); S.inputSequence = 0; S.directoryToolUsed = false; S.assistantText = ""; S.answer = null; S.resetTimelineOnDrain = false; S.ignore = false; S.lastExpression = null; S.vis = null; S.lip = null; S.lipBuf = "";
       var ws = new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=" + encodeURIComponent(tok.token));
       ws.binaryType = "arraybuffer"; // Gemini Live sends JSON as binary frames
       S.ws = ws;
@@ -953,7 +819,7 @@
           S.speechMs = strong ? S.speechMs + chunkMs : Math.max(0, S.speechMs - chunkMs);
           S.held.push(pcm); if (S.held.length > Math.ceil(320 / chunkMs)) S.held.shift();
           if (S.speechMs >= (phoneSpeaker ? 150 : 96)) { // a short burst of real speech over the voice, not an echo blip
-            S.lastActivity = Date.now(); S.nudges = 0; S.directoryRepair = null; if (S.answer && S.answer.endedAt !== null) cancelAnswer(S);
+            S.lastActivity = Date.now(); S.nudges = 0; if (S.answer && S.answer.endedAt !== null) cancelAnswer(S);
             // Like a person: the moment the caller starts talking, stop and listen. Their words go to Gemini at once
             // (it interrupts its turn on hearing them); the rest of the old answer is dropped.
             S.held.forEach(function(chunk) { send(ws, { realtimeInput: { audio: { data: b64(chunk), mimeType: "audio/pcm;rate=" + IN_RATE } } }); });
@@ -963,7 +829,7 @@
           }
           pcm = new Int16Array(pcm.length);
         } else {
-          if (gate.speech) { S.lastActivity = Date.now(); S.nudges = 0; S.directoryRepair = null; if (S.answer && S.answer.endedAt !== null) cancelAnswer(S); }
+          if (gate.speech) { S.lastActivity = Date.now(); S.nudges = 0; if (S.answer && S.answer.endedAt !== null) cancelAnswer(S); }
           if (!playing) {
             if (!S.bargeIn && gate.speech && S.speechMs > 0) S.held.forEach(function(chunk) { send(ws, { realtimeInput: { audio: { data: b64(chunk), mimeType: "audio/pcm;rate=" + IN_RATE } } }); });
             S.bargeIn = false; S.speechMs = 0; S.held = [];
@@ -1102,14 +968,11 @@
           }).catch(function(e) { console.warn("[Drishti voice] tool response failed", e && e.message); });
         }
         var c = ev.serverContent; if (!c) return;
-        if (c.interrupted) { cancelAnswer(S); S.directoryRepair = null; S.userText = ""; }
+        if (c.interrupted) { cancelAnswer(S); S.userText = ""; }
         if (c.inputTranscription && c.inputTranscription.text) {
-          S.inputSequence++; S.directoryRepair = null;
+          S.inputSequence++;
           receiveQuestion(S,c.inputTranscription.text); showError("");
           S.userText = joinText(S.userText || "", c.inputTranscription.text).slice(-500);
-          if (window.DrishtiAstrologerIntent) S.lastTopic = window.DrishtiAstrologerIntent.topicFrom(S.userText) || S.lastTopic;
-          clearTimeout(S.directoryTimer);
-          S.directoryTimer = setTimeout(function() { if (S === session && session.active) explicitDirectory(session.userText, session); }, 350);
           S.lastActivity = Date.now(); S.nudges = 0;
           if (isStop(S.userText) && S.sources.size) interrupt();
         }
@@ -1154,26 +1017,7 @@
         if (c.turnComplete) {
           S.birthTurn=(S.birthTurn||0)+1;
           finalT("user"); finalT("assistant"); S.ignore = false;
-          clearTimeout(S.directoryTimer); explicitDirectory(S.userText, session);
-          if (!c.interrupted && S.userText && CONNECT_RE.test(S.userText) && !session.bookingOpened && ((session.lastPicks || []).length || /astrolog|jyotish|pandit|acharya|ज्योतिष/i.test(S.userText))) {
-            var connectText = S.userText;
-            setTimeout(function () { if (S === session && session.active && !session.bookingOpened) resolveAstrologer(connectText, session).then(function (who) { if (S === session) openBooking(session, who); }); }, 1500);
-          }
-          if (!c.interrupted && !(S.answer && S.answer.retried) && !S.directoryToolUsed && S.userText && window.DrishtiAstrologerIntent && window.DrishtiAstrologerIntent.isRecommendation(S.userText)) {
-            var repair = { sequence: S.inputSequence, created: Date.now(), ready: false, names: [] };
-            var answer = S.assistantText.toLowerCase();
-            S.directoryRepair = repair;
-            directoryResult(window.DrishtiAstrologerIntent.topicFrom(S.userText) || session.lastTopic || "general", session).then(function(r) {
-              if (S !== session || session.directoryRepair !== repair) return;
-              var names = (r.astrologers || []).map(function(a) { return a.name; });
-              // Skip correction if the model already spoke a listed surname (case-insensitive).
-              if (names.some(function(n) { return answer.includes(n.toLowerCase().split(/\s+/).pop()); })) { session.directoryRepair = null; return; }
-              repair.names = names; repair.ready = true; maybeSpeakDirectoryRepair(session);
-            });
-          }
-          if (!c.interrupted && S.userText && S.userText.trim().length > 3) S.callerTurns = (S.callerTurns || 0) + 1;
-          maybeRecommendAstrologer(session);
-          S.userText = ""; S.assistantText = ""; S.directoryRequested = false; S.directoryToolUsed = false;
+          S.userText = ""; S.assistantText = "";
           // Do not clear expression data until queued audio has actually played.
           if (!S.sources.size && !S.generating && !S.drainTimer) { S.audioTimeline = []; S.audioOffset = 0; S.expressionCues = []; S.expressionText = ""; }
           else S.resetTimelineOnDrain = true;
@@ -1221,7 +1065,6 @@
     ui.brandSub.textContent = video ? "AI astrologer · video call" : ui.brandSubText;
     ui.mark.textContent = video ? S.persona.name.replace(/^Acharya /, "").charAt(0) : "D";
     ui.root.style.setProperty("--talk", "0");
-    ui.picks.hidden = true; ui.picks.innerHTML = "";
     setTextOnly(false); ui.mute.setAttribute("aria-pressed", "false"); ui.mute.querySelector("small").textContent = "Mute";
     ui.amb.setAttribute("aria-pressed", String(read(AMBIENCE_KEY, "on") !== "off")); setSub("");
     try { cfg.onStart && cfg.onStart(); } catch (e) {}

@@ -59,19 +59,11 @@ test('abandoned cart: reminder after an hour, only with consent, cancelled by an
   assert.deepStrictEqual(sent.filter(m => m.template?.name === 'jv_cart_reminder').length, 1);
 });
 
-test('Drishti follow-up: once, only after a real chat without a recommendation', async () => {
+test('WhatsApp conversations never schedule a referral', async () => {
   const { j, sent, advance } = setup();
-  await j.onDrishtiTurn({ phone: '918888888888', conversationKey: 'k1', userTurns: 2, recommended: false, name: 'Meera' });
-  await j.onDrishtiTurn({ phone: '918888888888', conversationKey: 'k1', userTurns: 3, recommended: false, name: 'Meera' });
+  await j.onDrishtiTurn({ phone: '918888888888', conversationKey: 'k1', userTurns: 5, recommended: false });
   advance(FOLLOW_UP_DELAY + 1000); await j.tick();
-  assert.strictEqual(sent.length, 1);
-  assert.match(sent[0].text.body, /Namaste Meera/);
-  await j.onDrishtiTurn({ phone: '918888888888', conversationKey: 'k1', userTurns: 5, recommended: false, name: 'Meera' });
-  advance(FOLLOW_UP_DELAY + 1000); await j.tick();
-  assert.strictEqual(sent.length, 1, 'never twice');
-  await j.onDrishtiTurn({ phone: '917777777777', conversationKey: 'k2', userTurns: 4, recommended: true });
-  advance(FOLLOW_UP_DELAY + 1000); await j.tick();
-  assert.strictEqual(sent.length, 1);
+  assert.equal(sent.length, 0);
 });
 
 test('webhooks: Shopify HMAC, signed bookings, tick needs the secret', async () => {

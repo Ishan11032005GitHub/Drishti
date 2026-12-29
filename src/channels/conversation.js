@@ -4,13 +4,8 @@
    (web-chat-logic.js loads them from app.js); the network steps the browser makes (/api/locations, /api/chart,
    /api/transits, /api/transit-timeline, /api/consult) call the same server functions directly. */
 const Birth = require('../../birth-parser');
-const Intent = require('../../astrologer-intent');
 const { bind } = require('./web-chat-logic');
 
-const JEEVANITI = { productsUrl: 'https://jeevaniti.com/collections/all', servicesUrl: 'https://jeevaniti.com/pages/astrologers', astrologers: [
-  { name: 'Acharya Mahesh Joshi', url: 'https://jeevaniti.com/pages/astrologer-acharya-mahesh-joshi' },
-  { name: 'Acharya Dhanush Mishra', url: 'https://jeevaniti.com/pages/astrologer-dhanush-mishra' },
-  { name: 'Manish Mishra', url: 'https://jeevaniti.com/pages/astrologer-manish-mishra' }] };
 const CALCULATION_FAILED = 'I could not re-verify the requested chart or transit calculation through the ephemeris service, so I will not repeat the disputed position or timing. Please try again when calculation is available.';
 const TRANSIT_LIMITATION = 'I could not retrieve the requested sidereal transit calculations from the ephemeris service, so I cannot verify the positions or timing. I will not estimate them from memory; please try again when calculation is available.';
 
@@ -26,19 +21,13 @@ function createConversationEngine({ config, searchLocations, calculateChart, cal
       language: state.language || 'english', profile: { name: state.name || '', birthDate: state.dob, birthTime: state.time, birthplace: state.place, timeZone: state.utcOffset ?? 5.5 },
       history: L.semanticHistory(), memory: session.memory?.statements?.slice(-12) || [], chart: L.semanticChartContext(),
       transit: state.lastTransit ? { targetUtc: state.lastTransit.targetUtc, conventions: state.lastTransit.conventions, ascendant: state.lastTransit.ascendant, moonSign: state.lastTransit.moonSign, placements: state.lastTransit.placements, derived: state.lastTransit.derived } : null,
-      requestedTransits, jeevaniti: JEEVANITI };
-    const directory = Intent.isRecommendation(text);
-    if (!config.geminiApiKey && !directory && !isFineDashaQuery(payload)) return { unavailable: true, answer: L.coherentLocalResponse(text) };
+      requestedTransits };
+    if (!config.geminiApiKey && !isFineDashaQuery(payload)) return { unavailable: true, answer: L.coherentLocalResponse(text) };
     let plan;
     try { plan = await createSemanticConsultation(config, payload); }
     catch (error) { if (error.code === 'GEMINI_BILLING_REQUIRED' || error.code === 'SEMANTIC_REASONING_NOT_CONFIGURED') return { unavailable: true, answer: L.coherentLocalResponse(text) }; throw error; }
     if (plan?.lifeDomain && plan.lifeDomain !== 'general') session.active = plan.lifeDomain;
     return plan;
-  }
-
-  async function directoryReply(c, text) {
-    try { const plan = await createSemanticConsultation(config, { message: text, language: c.state.language || 'english', conversation: { activeDomain: c.session.active || null, channel: 'chat' } }); if (plan?.answer) return plan.answer; } catch {}
-    return 'The astrologer directory could not be loaded right now. You can [browse and book human astrologers](https://jeevaniti.com/pages/astrologers) directly.';
   }
 
   async function resolveBirthplace(birth) {
@@ -157,7 +146,6 @@ function createConversationEngine({ config, searchLocations, calculateChart, cal
     const out = [], say = t => { c.session.turns.push({ role: 'guide', text: t, at: stamp() }); out.push(t); };
     if (!text || !text.trim()) return out;
     const clean = text.trim();
-    if (Intent.isRecommendation(clean)) { c.session.turns.push({ role: 'user', text: clean, at: stamp() }); say(await directoryReply(c, clean)); return out; }
     const L = bind(c);
     const parsed = Birth.parse(clean, { awaiting: c.awaitingBirth, expect: c.awaitingBirth ? Birth.expecting(c.pendingBirth) : '' });
     if (L.birthChatIntent(clean, parsed)) { c.session.turns.push({ role: 'user', text: clean, at: stamp() }); await handleBirthChat(c, clean, parsed, say); return out; }

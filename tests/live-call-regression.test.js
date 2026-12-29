@@ -7,13 +7,9 @@ const intent = require('../astrologer-intent');
 const dir = path.resolve(__dirname, '..');
 const source = fs.readFileSync(path.join(dir, 'live-voice.js'), 'utf8');
 
-test('explicit human astrologer requests route without birth details, including Hindi and Hinglish', () => {
-  for (const phrase of ['Recommend human astrologers', 'Who is the best astrologer for marriage?', 'Suggest an astrologer', 'Jeevan Niti ke kaunse astrologer se baat karun?', 'मुझे एक अच्छा ज्योतिषी बताइए', 'book an astrologer']) {
-    assert.equal(intent.isRecommendation(phrase), true, phrase);
-  }
-  for (const phrase of ['Are you a real astrologer?', 'Explain my Mahadasha', 'What is an astrologer?', 'How to become an astrologer?', 'What are the marriage transits?']) {
-    assert.equal(intent.isRecommendation(phrase), false, phrase);
-  }
+test('live agents handle the consultation directly',()=>{
+  const setup=createHarness().live._test.setup();
+  assert.match(setup.systemInstruction.parts[0].text,/Handle the consultation yourself/);
 });
 
 function createHarness({worklet=false,aec=false,latency=0,config={},userAgent=''}={}) {
@@ -68,7 +64,7 @@ test('voice/video setup requests input and output transcripts and omits unsuppor
   assert.ok(setup.outputAudioTranscription);
   assert.equal(setup.enableAffectiveDialog,undefined);
   assert.equal(setup.realtimeInputConfig.automaticActivityDetection.startOfSpeechSensitivity,'START_SENSITIVITY_HIGH');
-  assert.ok(setup.tools[0].functionDeclarations.find(x=>x.name==='show_astrologers'));
+  assert.ok(!setup.tools[0].functionDeclarations.some(x=>/astrologer/.test(x.name)));
 });
 test('audio playback and expressions use continuous audio-clock scheduling even after rebuffering', () => {
   const {live}=createHarness(), t=live._test;
@@ -112,56 +108,19 @@ test('voice and video do not switch to listening in the middle of streamed gener
     } finally {h.live.end()}
   }
 });
-test('voice and video tool returns actual named directory entries and renders booking links', async()=>{
+for(const [name,phrase] of [['show_astrologers','Recommend a human astrologer'],['connect_astrologer','Book a consultation'],['other','What about my career?']])test('call stays with the AI: '+phrase,async()=>{
   for(const video of [false,true]){
     const h=createHarness();
     try{
-      h.live.start(video?{video:true,persona:{name:'Test',voice:'Gacrux',gender:'female'},faceHtml:''}:undefined);
-      for(let i=0;i<10&&!h.sockets.length;i++)await h.wait();
-      const ws=h.sockets[0];ws.onopen();ws.emit({setupComplete:{}});
-      ws.emit({toolCall:{functionCalls:[{id:'directory-1',name:'show_astrologers',args:{topic:'career'}}]}});
+      const ws=await openCall(h,video);
+      ws.emit({serverContent:{inputTranscription:{text:phrase}}});
+      if(name!=='other')ws.emit({toolCall:{functionCalls:[{id:'old',name,args:{}}]}});
       await h.wait();await h.wait();
-      const response=ws.sent.findLast(x=>x.toolResponse).toolResponse.functionResponses[0].response.result;
-      assert.equal(response.astrologers[0].name,'Test Directory Expert');
-      assert.match(h.dom.get('#lvPicks').innerHTML,/Test Directory Expert/);
-      assert.equal(h.dom.get('#lvPicks').hidden,false);
-    } finally {h.live.end()}
+      assert.equal(h.opened.length,0);
+      assert.equal(h.requests.some(r=>String(r.url).includes('jeevaniti')),false);
+      assert.equal(h.dom.has('#lvPicks'),false);
+    }finally{h.live.end()}
   }
-});
-test('asking to connect opens the recommended astrologer booking page (tool and missed-tool fallback)', async()=>{
-  for(const viaTool of [true,false]){
-    const h=createHarness();
-    try{
-      h.live.start();for(let i=0;i<10&&!h.sockets.length;i++)await h.wait();
-      const ws=h.sockets[0];ws.onopen();ws.emit({setupComplete:{}});
-      ws.emit({toolCall:{functionCalls:[{id:'directory-1',name:'show_astrologers',args:{topic:'career'}}]}});
-      await h.wait();await h.wait();
-      if(viaTool){
-        ws.emit({toolCall:{functionCalls:[{id:'c1',name:'connect_astrologer',args:{name:'Test Expert ji'}}]}});
-        await h.wait();await h.wait();
-        const r=ws.sent.findLast(x=>x.toolResponse).toolResponse.functionResponses[0].response.result;
-        assert.equal(r.opening,'Test Directory Expert');
-      } else {
-        ws.emit({serverContent:{inputTranscription:{text:'Please connect me with him'}}});
-        ws.emit({serverContent:{outputTranscription:{text:'Sure.'},turnComplete:true}});
-        await new Promise(r=>setTimeout(r,1600));await h.wait();await h.wait();
-      }
-      assert.deepEqual(h.opened,['https://jeevaniti.com/pages/astrologer-test']);
-      assert.match(h.dom.get('#lvPicks').innerHTML,/Book Your Slot|Opening booking page/);
-    } finally {h.live.end()}
-  }
-});
-test('explicit speech recommendation still displays and asks for spoken names if model misses its tool',async()=>{
-  const h=createHarness();
-  try{
-    h.live.start();for(let i=0;i<10&&!h.sockets.length;i++)await h.wait();
-    const ws=h.sockets[0];ws.onopen();ws.emit({setupComplete:{}});
-    ws.emit({serverContent:{inputTranscription:{text:'Recommend a human astrologer for career'}}});
-    ws.emit({serverContent:{outputTranscription:{text:'You can talk to an astrologer.'},turnComplete:true}});
-    await h.wait();await h.wait();
-    assert.match(h.dom.get('#lvPicks').innerHTML,/Test Directory Expert/);
-    assert.ok(ws.sent.some(x=>JSON.stringify(x).includes('You have not yet named the human astrologers')));
-  }finally{h.live.end()}
 });
 
 function audioChunk(seconds=0.1,rate=24000,amplitude=.18) {
@@ -479,30 +438,16 @@ test('interrupting like a person: the voice stops at once and listens; the rest 
     }finally{h.live.end()}
   }
 });
-test('voice call recommends a human astrologer on its own after a real conversation, once, and not if already shown', async()=>{
-  const talk=async(h,ws,text)=>{ws.emit({serverContent:{inputTranscription:{text}}});ws.emit({serverContent:{outputTranscription:{text:'I see.'},turnComplete:true}});await h.wait();};
-  const nudges=ws=>ws.sent.filter(x=>JSON.stringify(x).includes('recommend a Jeevan Niti human astrologer for the caller')).length;
-  {
-    const h=createHarness();
-    try{
-      const ws=await openCall(h,false);
-      await talk(h,ws,'I lost my job last month');h.advance(30000);
-      await talk(h,ws,'Will I find a new one soon?');h.advance(40000);
-      await talk(h,ws,'What should I focus on?');
-      await new Promise(r=>setTimeout(r,2000));await h.wait();
-      assert.equal(nudges(ws),1);
-      h.advance(60000);await talk(h,ws,'Thanks, anything else?');await new Promise(r=>setTimeout(r,2000));
-      assert.equal(nudges(ws),1,'only once per call');
-    }finally{h.live.end()}
-  }
-  {
-    const h=createHarness();
-    try{
-      const ws=await openCall(h,false);
-      ws.emit({toolCall:{functionCalls:[{id:'d1',name:'show_astrologers',args:{topic:'career'}}]}});await h.wait();await h.wait();
-      await talk(h,ws,'I lost my job');h.advance(40000);await talk(h,ws,'When will it improve?');h.advance(40000);await talk(h,ws,'Okay');
-      await new Promise(r=>setTimeout(r,2000));
-      assert.equal(nudges(ws),0);
-    }finally{h.live.end()}
-  }
+test('long calls never prompt a booking',async()=>{
+  const h=createHarness();
+  try{
+    const ws=await openCall(h,false);
+    for(const text of ['My career','My family','What next?']){
+      h.advance(80000);
+      ws.emit({serverContent:{inputTranscription:{text}}});
+      ws.emit({serverContent:{outputTranscription:{text:'Let us explore that.'},turnComplete:true}});
+    }
+    await h.wait();
+    assert.doesNotMatch(JSON.stringify(ws.sent),/show_astrologers|connect_astrologer|booking page/);
+  }finally{h.live.end()}
 });

@@ -398,11 +398,10 @@ async function handleApi(req, res, url) {
           ok: false,
           error: "A consultation message is required.",
         });
-      const directoryIntent = require("./astrologer-intent").isRecommendation(input.message);
-      if (!config.geminiApiKey && !directoryIntent && !isFineDashaQuery(input))
+      if (!config.geminiApiKey && !isFineDashaQuery(input))
         return json(res, 503, { ok: false, code: "SEMANTIC_REASONING_NOT_CONFIGURED", error: "Semantic consultation requires a server-side GEMINI_API_KEY." });
       const plan = await createSemanticConsultation(config, input);
-      json(res, 200, { ok: true, provider: directoryIntent ? "jeevaniti-directory" : plan?.intent === "descriptive-vimshottari" ? "vimshottari-calculation" : "gemini", plan });
+      json(res, 200, { ok: true, provider: plan?.intent === "descriptive-vimshottari" ? "vimshottari-calculation" : "gemini", plan });
     } catch (error) {
       if (error.code !== "GEMINI_BILLING_REQUIRED")
         console.error("/api/consult", error.message);

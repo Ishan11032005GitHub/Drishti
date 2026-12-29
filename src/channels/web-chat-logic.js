@@ -14,13 +14,13 @@ const SINGLE_LINE = [
   // the web chat's local reply, used when the reasoning service is unavailable (coherentLocalResponse and what it calls)
   'const tokenize', 'function classify', 'function learnFacts', 'function timelineEventLabel', 'function policyGate',
   'const NICHE_RULES', 'const TOPIC_RULES', 'function selectedQuestionRule', 'function selectedChart',
-  'function coherentLocalResponse', 'const ASTRO_URL', 'function fmtMonth', 'function smartFallback',
+  'function coherentLocalResponse', 'function fmtMonth', 'function smartFallback',
 ];
 const EXPORTS = ['nativeIdentityChanged', 'hasCompleteNative', 'offsetForTimeZone', 'requiredBirthContext', 'requiresTransitVerification', 'isAstrologyCorrection',
   'requestedTransitPlan', 'semanticChartContext', 'semanticHistory', 'wantsKundli', 'isPersonalQuestion', 'ASK_BIRTH', 'birthChatIntent', 'transitRequestBody', 'coherentLocalResponse'];
 
 function extract(source) {
-  const lines = source.split('\n'), out = [];
+  const lines = source.split(/\r?\n/), out = [];
   for (const head of SINGLE_LINE) {
     const found = lines.filter(line => line.startsWith(head + '(') || line.startsWith(head + '=') || line.startsWith(head + ' '));
     if (found.length !== 1) throw new Error(`web chat logic: expected one "${head}" in app.js, found ${found.length}`);

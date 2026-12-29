@@ -3,14 +3,12 @@
    - Shopify orders: confirmed (orders/create), shipped + delivered (orders/updated)
    - Abandoned cart: checkouts/create|update → reminder after CART_DELAY if not completed (marketing consent only)
    - Bookings (Jeevaniti app backend → signed POST): confirmed, ~1 hour reminder, cancelled
-   - Drishti follow-up: after a WhatsApp chat, one nudge to book a human astrologer inside the 24h reply window
    Delayed messages are jobs in Postgres (in memory without a database), run by /api/automation/tick and a timer. */
 const crypto = require('crypto');
 const { createWaApi, normalizePhone } = require('./wa-api');
 
 const T = { orderConfirmed: 'jv_order_confirmed', orderShipped: 'jv_order_shipped', orderDelivered: 'jv_order_delivered', cartReminder: 'jv_cart_reminder', bookingConfirmed: 'jv_booking_confirmed', bookingReminder: 'jv_booking_reminder', bookingCancelled: 'jv_booking_cancelled' };
 const CART_DELAY = 60 * 60 * 1000, FOLLOW_UP_DELAY = 20 * 60 * 60 * 1000, MAX_BODY = 2 * 1024 * 1024;
-const ASTRO_URL = 'https://jeevaniti.com/pages/astrologers';
 
 const firstName = (...names) => { for (const n of names) { const v = String(n || '').trim().split(/\s+/)[0]; if (v) return v.slice(0, 40); } return 'there'; };
 const money = (amount, currency) => { const n = Number(amount); return Number.isFinite(n) ? `${currency === 'INR' || !currency ? '₹' : currency + ' '}${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : String(amount || ''); };
@@ -119,21 +117,13 @@ function createJourneys({ db = null, env = process.env, fetchImpl = globalThis.f
     return 'ignored';
   }
 
-  // ---- Drishti WhatsApp follow-up (called by the WhatsApp channel after each reply) ----
-  async function onDrishtiTurn({ phone, conversationKey, userTurns, recommended, name }) {
-    const id = `followup:${conversationKey}`;
-    if (recommended || userTurns < 3) { if (recommended) await cancel(id); return; }
-    if (db) { const r = await db.query('SELECT 1 FROM automation_sent WHERE key=$1', [id]); if (r.rowCount) return; } else if (mem.sent.has(id)) return;
-    await schedule(id, 'followup', now() + FOLLOW_UP_DELAY, { phone, name: firstName(name), lastAt: now() });
+  async function onDrishtiTurn({ conversationKey }) {
+    await cancel(`followup:${conversationKey}`);
   }
 
   async function runJob(job) {
     const p = job.payload || {};
     if (job.kind === 'cart') return deliver(job.id, p.phone, () => wa.template(p.phone, T.cartReminder, [p.name], String(p.url).replace(/^https:\/\/[^/]+\//, '')), { marketing: true });
-    if (job.kind === 'followup') {
-      if (now() - Number(p.lastAt || 0) > 23.5 * 60 * 60 * 1000) return 'skipped';   // outside WhatsApp's free-reply window
-      return deliver(job.id, p.phone, () => wa.text(p.phone, `Namaste ${p.name} 🙏\n\nThank you for talking with Drishti yesterday. If you'd like a deeper, personal reading, our verified Jeevan Niti astrologers can look at your full chart and answer your questions live.\n\nBook a session: ${ASTRO_URL}\n\nReply STOP to stop these reminders.`), { marketing: true });
-    }
     return 'skipped';
   }
 

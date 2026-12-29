@@ -37,7 +37,7 @@ test('birth details → Kundli, then the held question is answered with the char
   const payload = calls[calls.length - 1];
   assert.strictEqual(payload.conversation.channel, 'chat');
   assert.strictEqual(payload.profile.birthplace, 'Raipur, Chhattisgarh, India');
-  assert.strictEqual(payload.jeevaniti.astrologers.length, 3);
+  assert.equal(payload.jeevaniti, undefined);
   assert.ok(payload.chart, 'chart context is sent');
   assert.strictEqual(c.heldQuestion, '');
 });
@@ -50,10 +50,10 @@ test('missing birth details are asked for, one by one', async () => {
   assert.match(out.join('\n'), /time|place/i);
 });
 
-test('astrologer recommendation requests go to the directory reply', async () => {
-  const { engine, calls } = engineWith(() => ({ answer: 'Here are astrologers' }));
+test('referral requests continue the WhatsApp conversation', async () => {
+  const { engine, calls } = engineWith(() => ({ answer: 'What would you like to explore together?' }));
   const out = await engine.respond(engine.newConversation(), 'Recommend me a human astrologer');
-  assert.deepStrictEqual(out, ['Here are astrologers']);
+  assert.deepStrictEqual(out, ['What would you like to explore together?']);
   assert.strictEqual(calls[0].conversation.channel, 'chat');
 });
 
